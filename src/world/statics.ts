@@ -3,6 +3,8 @@ import { part, size } from '../gfx/models';
 import type { Mesh, Scene } from '../gfx/babylon';
 import type { Mats } from '../gfx/materials';
 import { SURF } from '../gfx/surface';
+import { FacadeGeo } from '../gfx/facade';
+import { building } from './buildings';
 import { GROUPS, RAPIER, type Physics } from '../physics/physics';
 
 const CELL = 128, wallGeo = () => { const g = new Geo(); g.wallSurf = SURF.wall; return g; };
@@ -11,6 +13,9 @@ export class Statics {
   private cells = new Map<string, { near: Geo; far: Geo }>();
   constructor(public phys: Physics) {}
   private cell(x: number, z: number) { const k = `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`; let c = this.cells.get(k); if (!c) this.cells.set(k, (c = { near: wallGeo(), far: wallGeo() })); return c; }
+  /** Window walls are only a few triangles, so they are merged into much larger tiles. */
+  private faceCells = new Map<string, FacadeGeo>();
+  private walls(x: number, z: number) { const k = `${Math.floor((x + 330) / 660)},${Math.floor((z + 140) / 600)}`; let c = this.faceCells.get(k); if (!c) this.faceCells.set(k, (c = new FacadeGeo())); return c; }
   near(x: number, z: number) { return this.cell(x, z).near; }
   /** Draws the same shape near and far. */
   both(x: number, z: number, f: (g: Geo) => void) { const c = this.cell(x, z); f(c.near); f(c.far); }
@@ -21,6 +26,10 @@ export class Statics {
       const k = typeof at.s === 'number' ? at.s : 1, a = ((p.min[0] + p.max[0]) / 2) * k, b = ((p.min[2] + p.max[2]) / 2) * k, w = at.yaw ?? 0; at = { ...at, x: at.x - a * Math.cos(w) - b * Math.sin(w), z: at.z - b * Math.cos(w) + a * Math.sin(w) };
     }
     const c = this.cell(at.x, at.z), kind = name.slice(0, name.indexOf('/')), base = kind === 'nature' ? (/rock|stone|statue|cliff/.test(name) ? SURF.rock : /tent|sign|campfire|log|fence|bridge/.test(name) ? SURF.plain : SURF.leaf) : SURF.plain;
+    if (/^(com|sub|ind)\/building/.test(name)) {
+      const s = at.s ?? 1, [sx, sy, sz] = typeof s === 'number' ? [s, s, s] : s, [w, h, d] = size(name), yaw = at.yaw ?? 0, mx = ((p.min[0] + p.max[0]) / 2) * sx, mz = ((p.min[2] + p.max[2]) / 2) * sz, plot = { x: at.x + mx * Math.cos(yaw) + mz * Math.sin(yaw), y: at.y, z: at.z + mz * Math.cos(yaw) - mx * Math.sin(yaw), hx: (w * sx * 0.94) / 2, hz: (d * sz * 0.94) / 2, h: h * sy, yaw };
+      building(name, plot, o.wall ?? o.tint ?? [214, 208, 198], c.near, c.far, this.walls(plot.x, plot.z)); if (o.collide) this.phys.box(plot.x, plot.y + plot.h / 2, plot.z, plot.hx, plot.h / 2, plot.hz, yaw); return;
+    }
     // Warm-coloured buildings read as brick, the rest as plaster.
     const w0 = o.wall, wall = w0 && w0[0] - w0[2] > 55 && w0[0] < 235 ? SURF.brick : SURF.wall; for (const g of [c.near, c.far]) { g.surf = base; g.wallSurf = wall; }
     c.near.part(p, at, o.wall, o.tint);
@@ -28,16 +37,13 @@ export class Statics {
     const s = at.s ?? 1, [sx, sy, sz] = typeof s === 'number' ? [s, s, s] : s, [w, h, d] = size(name), yaw = at.yaw ?? 0;
     const mx = ((p.min[0] + p.max[0]) / 2) * sx, mz = ((p.min[2] + p.max[2]) / 2) * sz, cx = at.x + mx * Math.cos(yaw) + mz * Math.sin(yaw), cz = at.z + mz * Math.cos(yaw) - mx * Math.sin(yaw), k = o.shrink ?? 0.94;
     if (far === 'box') c.far.box(cx, at.y + (h * sy) / 2, cz, (w * sx * k) / 2, (h * sy) / 2, (d * sz * k) / 2, o.farColor ?? o.wall ?? [225, 226, 234], { yaw, top: [88, 90, 104] });
-    if (far === 'box' && name.startsWith('com/')) this.windows(c.far, cx, at.y, cz, (w * sx * k) / 2 + 0.06, h * sy, (d * sz * k) / 2 + 0.06, yaw);
     for (const g of [c.near, c.far]) { g.surf = SURF.plain; g.wallSurf = SURF.wall; }
     if (o.collide === 'trunk') this.phys.cylinder(at.x, at.y + 2, at.z, 2, 0.32);
     else if (o.collide) this.phys.box(cx, at.y + (h * sy) / 2, cz, (w * sx * k) / 2, (h * sy) / 2, (d * sz * k) / 2, yaw);
   }
-  /** Rows of windows for the simple far-away version of a building. */
-  private windows(g: Geo, x: number, y: number, z: number, hx: number, h: number, hz: number, yaw: number) {
-    const rows = Math.min(9, Math.floor(h / 4.2)), c = Math.cos(yaw), s = Math.sin(yaw), step = (h - 1.5) / Math.max(1, rows);
-    for (let f = 0; f < 4; f++) { const wide = f % 2 ? hz : hx, out = f % 2 ? hx : hz, cols = Math.max(2, Math.min(4, Math.round(wide / 2.6))), a = (f * Math.PI) / 2, ca = Math.cos(a), sa = Math.sin(a), at = (u: number, v: number) => { const lx = u * ca + out * sa, lz = out * ca - u * sa; return { x: x + lx * c + lz * s, y: v, z: z + lz * c - lx * s }; };
-      for (let r = 0; r < rows; r++) for (let q = 0; q < cols; q++) { const u = ((q + 0.5) / cols - 0.5) * wide * 1.8, w = (wide / cols) * 0.55, y0 = y + 1.6 + r * step, y1 = y0 + step * 0.45; g.quad(at(u - w, y0), at(u + w, y0), at(u + w, y1), at(u - w, y1), [104, 134, 176], 254); } }
+  /** Four window walls around an upright box: front (+z), right, back, left. */
+  faces(x: number, z: number, hx: number, hz: number, y0: number, y1: number, col: RGB, styles: [number, number, number, number], bay: number, floor: number, seed: number) {
+    const w = this.walls(x, z), c = [{ x: x - hx, z: z + hz }, { x: x + hx, z: z + hz }, { x: x + hx, z: z - hz }, { x: x - hx, z: z - hz }]; for (let i = 0; i < 4; i++) { const a = c[i], b = c[(i + 1) % 4], L = Math.hypot(b.x - a.x, b.z - a.z); w.wall(a, b, y0, y1, col, { style: styles[i], bays: Math.max(1, Math.round(L / bay)), floors: Math.max(1, Math.round((y1 - y0) / floor)), seed: seed + i }); }
   }
   /** Stunt ramp: a wedge that rises along yaw, with a matching collider. */
   ramp(x: number, y: number, z: number, yaw: number) {
@@ -60,6 +66,7 @@ export class Statics {
       if (c.far.n) { const f = c.far.mesh('f' + k, scene, mats.world); f.freezeWorldMatrix(); m.addLODLevel(nearDist, f); } else m.addLODLevel(nearDist, null);
       yield m;
     }
-    this.cells.clear();
+    for (const [k, c] of this.faceCells) { const w = c.mesh('w' + k, scene, mats.facade); w.freezeWorldMatrix(); w.receiveShadows = true; yield w; }
+    this.cells.clear(); this.faceCells.clear();
   }
 }

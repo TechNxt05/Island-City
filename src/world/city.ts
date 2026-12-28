@@ -1,5 +1,6 @@
 import { hex, type RGB } from '../gfx/geo';
 import { size } from '../gfx/models';
+import { FACE } from '../gfx/facade';
 import { pick, rng } from '../core/math';
 import { BLOCKS, CITY_X, CITY_Z, IND_X, IND_Z, SUB_X, SUB_Z, isDowntown } from './layout';
 import type { Statics } from './statics';
@@ -135,7 +136,7 @@ function civic(s: Statics, cx: number, cz: number, y: number, kind: 'police' | '
   // North side of the block, facing the street at -z.
   const z = cz - 34, pol = kind === 'police', main: RGB = pol ? [198, 208, 226] : [244, 246, 248], trim: RGB = pol ? [44, 72, 140] : [214, 62, 62];
   s.solid(cx, y + 6.5, z, 26, 6.5, 11, main, { top: [96, 98, 110] }); s.solid(cx, y + 13.6, z, 26.4, 0.6, 11.4, trim, { collide: false });
-  const g = s.near(cx, z); for (const f of [2.2, 6.2, 10.2]) for (let k = -5; k <= 5; k++) if (f > 3 || Math.abs(k) > 1) g.box(cx + k * 4.4, y + f + 0.8, z - 11, 1.5, 1.1, 0.12, [118, 170, 232], { flag: 254 });
+  const g = s.near(cx, z); s.faces(cx, z, 26.04, 11.04, y, y + 4, main, [FACE.lobby, FACE.masonry, FACE.lobby, FACE.masonry], 4.4, 4, pol ? 41 : 44); s.faces(cx, z, 26.04, 11.04, y + 4, y + 13, main, pol ? [FACE.masonry, FACE.masonry, FACE.masonry, FACE.masonry] : [FACE.ribbon, FACE.ribbon, FACE.ribbon, FACE.ribbon], 3, 4.5, pol ? 61 : 65);
   g.box(cx, y + 1.7, z - 11.1, 3, 1.7, 0.15, [90, 140, 200], { flag: 254 }); s.solid(cx, y + 3.8, z - 13, 5, 0.25, 2.4, trim, { collide: false });
   if (pol) { g.cyl(cx + 20, y + 14, z, 0.1, 0.05, 9, DARK); for (const a of [-20, -14, 14, 20]) parking.push({ x: cx + a, z: cz - 50.5, yaw: Math.PI / 2, zone: 'city' }); }
   else { s.both(cx, z, (q) => { q.box(cx, y + 17, z - 9, 1, 3, 0.4, trim); q.box(cx, y + 17, z - 9, 3, 1, 0.4, trim); }); s.near(cx, z).cyl(cx + 16, y + 14.2, z, 7, 7, 0.12, [90, 92, 104], { seg: 18 }); }

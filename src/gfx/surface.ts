@@ -6,11 +6,13 @@ import type { SubMesh } from '@babylonjs/core/Meshes/subMesh';
 import type { AbstractEngine } from '@babylonjs/core/Engines/abstractEngine';
 import { Texture, type Scene, type StandardMaterial } from './babylon';
 import { ENV_GLSL, env } from './env';
+import { FACADE_GLSL, signTexture } from './facade';
 
 /** What a vertex is made of. Stored in the second texture coordinate by Geo. */
-export const SURF = { plain: 0, glass: 1, paint: 2, wall: 3, brick: 4, leaf: 5, rock: 6, chrome: 7, rubber: 8, lamp: 9, tail: 10, cabin: 11, amber: 12, alloy: 13, cloth: 14, shade: 15 } as const;
+export const SURF = { plain: 0, glass: 1, paint: 2, wall: 3, brick: 4, leaf: 5, rock: 6, chrome: 7, rubber: 8, lamp: 9, tail: 10, cabin: 11, amber: 12, alloy: 13, cloth: 14, shade: 15, /** Roof tiles. */ tile: 16 } as const;
 /** Slices of the scanned texture strips. Same order as tools/bake-textures.py. */
 const LAYER = { asphalt: 0, concrete: 1, plaster: 2, brick: 3, grass: 4, sand: 5, rock: 6, leaves: 7 } as const, SIZE = 512;
+let signs: ReturnType<typeof signTexture> | null = null;
 let detail: RawTexture2DArray | null = null, relief: RawTexture2DArray | null = null;
 
 /** Loads the scanned surfaces. Without them the world falls back to plain colour, so a failed download is harmless. */
@@ -22,30 +24,31 @@ export async function loadSurfaces(scene: Scene) {
   try { [detail, relief] = await Promise.all([one('detail'), one('relief')]); } catch (e) { console.warn('Detailed surfaces did not load; using plain ones.', e); }
 }
 
-export type Kind = 'world' | 'vehicle' | 'glass' | 'ground' | 'road' | 'dirt' | 'skin' | 'scaly';
+export type Kind = 'world' | 'vehicle' | 'glass' | 'ground' | 'road' | 'dirt' | 'skin' | 'scaly' | 'facade';
 /** Shared shading for everything solid: scanned detail, sky reflections, wet ground, sun haze and colour grading, all in one pass. */
 export class Surface extends MaterialPluginBase {
-  constructor(m: StandardMaterial, private kind: Kind, /** Scales per metre, for 'scaly'. */ private cells = 12) { super(m, 'Surface', 200, { SURFACE: false, TONED: false, CLEAR: false, SCANNED: false, K_WORLD: false, K_GROUND: false, K_ROAD: false, K_SKIN: false, K_SCALY: false, SCALES: 0 }); this.registerForExtraEvents = true; this._enable(true); }
+  constructor(m: StandardMaterial, private kind: Kind, /** Scales per metre, for 'scaly'. */ private cells = 12) { super(m, 'Surface', 200, { SURFACE: false, TONED: false, CLEAR: false, SCANNED: false, K_WORLD: false, K_GROUND: false, K_ROAD: false, K_SKIN: false, K_SCALY: false, SCALES: 0, K_FACADE: false }); this.registerForExtraEvents = true; this._enable(true); }
   override getClassName() { return 'Surface'; }
   private get toned() { return this.kind === 'vehicle' || this.kind === 'glass'; }
   private get tagged() { return this.kind === 'world' || this.toned; }
   private get scanned() { return !!detail && !!relief && this.kind !== 'skin' && this.kind !== 'scaly' && !this.toned; }
-  override prepareDefinesBeforeAttributes(d: MaterialDefines) { if (this.tagged) d._needUVs = true; d.SURFACE = true; d.TONED = this.toned; d.CLEAR = this.kind === 'glass'; d.SCANNED = this.scanned; d.K_WORLD = this.tagged; d.K_GROUND = this.kind === 'ground'; d.K_ROAD = this.kind === 'road'; d.K_SKIN = this.kind === 'skin' || this.kind === 'scaly'; d.K_SCALY = this.kind === 'scaly'; d.SCALES = this.cells; }
-  override getAttributes(a: string[]) { if (this.toned) a.push('tone', 'wear'); }
+  override prepareDefinesBeforeAttributes(d: MaterialDefines) { if (this.tagged) d._needUVs = true; d.SURFACE = true; d.TONED = this.toned; d.CLEAR = this.kind === 'glass'; d.SCANNED = this.scanned; d.K_WORLD = this.tagged; d.K_GROUND = this.kind === 'ground'; d.K_ROAD = this.kind === 'road'; d.K_SKIN = this.kind === 'skin' || this.kind === 'scaly'; d.K_SCALY = this.kind === 'scaly'; d.SCALES = this.cells; d.K_FACADE = this.kind === 'facade'; }
+  override getAttributes(a: string[]) { if (this.toned) a.push('tone', 'wear'); if (this.kind === 'facade') a.push('fa', 'fb'); }
   override getUniformBuffersNames(u: string[]) { u.push('Env'); }
-  override getSamplers(s: string[]) { s.push('scanA', 'scanB'); }
-  override hardBindForSubMesh(_u: UniformBuffer, _s: Scene, _e: AbstractEngine, sub: SubMesh) { const e = sub.effect; env.bind(e); if (e && this.scanned) { e.setTexture('scanA', detail); e.setTexture('scanB', relief); } }
+  override getSamplers(s: string[]) { s.push('scanA', 'scanB', 'signs'); }
+  override hardBindForSubMesh(_u: UniformBuffer, _s: Scene, _e: AbstractEngine, sub: SubMesh) { const e = sub.effect; env.bind(e); if (e && this.kind === 'facade') e.setTexture('signs', (signs ??= signTexture(_s))); if (e && this.scanned) { e.setTexture('scanA', detail); e.setTexture('scanB', relief); } }
   override getCustomCode(type: string): Record<string, string> | null {
     if (type === 'vertex') return {
-      CUSTOM_VERTEX_DEFINITIONS: `#ifdef K_SCALY\nvarying vec3 vRest; varying vec3 vRestN; varying float vSkin;\n#endif\n#ifdef K_WORLD\nvarying float vSurf;\n#endif\n#ifdef TONED\nattribute vec4 tone; attribute vec4 wear; varying vec4 vTone; varying vec3 vLocal; varying float vDent;
+      CUSTOM_VERTEX_DEFINITIONS: `#ifdef K_FACADE\nattribute vec4 fa; attribute vec4 fb; varying vec4 vFa; varying vec4 vFb;\n#endif\n#ifdef K_SCALY\nvarying vec3 vRest; varying vec3 vRestN; varying float vSkin;\n#endif\n#ifdef K_WORLD\nvarying float vSurf;\n#endif\n#ifdef TONED\nattribute vec4 tone; attribute vec4 wear; varying vec4 vTone; varying vec3 vLocal; varying float vDent;
 float dn(vec3 p){ return sin(p.x*4.1+p.z*2.3+1.)*sin(p.y*5.3+p.x*1.7)+.6*sin(p.z*7.9-p.y*3.1+p.x*5.7); }
 /* How badly the panel at p is crushed. */
 float crush(vec3 p){ return wear.x*smoothstep(1.,2.3,p.z)+wear.y*smoothstep(1.,2.3,-p.z)+wear.z*smoothstep(.55,.95,p.x)*(1.-smoothstep(1.2,2.,abs(p.z)))+wear.w*smoothstep(.55,.95,-p.x)*(1.-smoothstep(1.2,2.,abs(p.z))); }\n#endif`,
       CUSTOM_VERTEX_UPDATE_POSITION: `#ifdef TONED\nvDent=0.; { float sid=uv.y*255.; float c=dot(wear,vec4(1.))>.001&&sid!=15.?crush(positionUpdated):0.; if(c>.001){ vec3 p=positionUpdated; float d=.5+.5*dn(p*1.3); vDent=c*d; positionUpdated.z-=sign(p.z)*(wear.x*step(0.,p.z)+wear.y*step(p.z,0.))*smoothstep(1.,2.4,abs(p.z))*(.05+.13*d); positionUpdated.x-=sign(p.x)*(p.x>0.?wear.z:wear.w)*smoothstep(.55,.95,abs(p.x))*.11*d; positionUpdated.y+=(wear.x*step(0.,p.z)+wear.y*step(p.z,0.))*smoothstep(1.2,2.2,abs(p.z))*.03*dn(p*2.1); } }\n#endif`,
-      CUSTOM_VERTEX_MAIN_END: `#ifdef K_SCALY\nvRest=position; vRestN=normal; vSkin=color.a;\n#endif\n#ifdef K_WORLD\nvSurf=uv.y*255.;\n#endif\n#ifdef TONED\nvTone=tone; vLocal=position;\n#endif`,
+      CUSTOM_VERTEX_MAIN_END: `#ifdef K_FACADE\nvFa=fa; vFb=fb;\n#endif\n#ifdef K_SCALY\nvRest=position; vRestN=normal; vSkin=color.a;\n#endif\n#ifdef K_WORLD\nvSurf=uv.y*255.;\n#endif\n#ifdef TONED\nvTone=tone; vLocal=position;\n#endif`,
     };
     return {
-      CUSTOM_FRAGMENT_DEFINITIONS: `#ifdef K_WORLD\nvarying float vSurf;\n#endif
+      CUSTOM_FRAGMENT_DEFINITIONS: `#ifdef K_FACADE\nvarying vec4 vFa; varying vec4 vFb; uniform sampler2D signs;\n#endif
+#ifdef K_WORLD\nvarying float vSurf;\n#endif
 #ifdef K_SCALY\nvarying vec3 vRest; varying vec3 vRestN; varying float vSkin;\n#endif
 #ifdef TONED\nvarying vec4 vTone; varying vec3 vLocal; varying float vDent;\n#endif
 #ifdef SCANNED\nuniform highp sampler2DArray scanA; uniform highp sampler2DArray scanB;\n#endif
@@ -62,6 +65,13 @@ vec3 around(vec3 r,vec3 p,float blur){ vec3 c=skyAt(r); float a=atan(r.x,r.z)*5.
 #ifdef K_WORLD
 surf=int(vSurf+.5);
 #endif
+#ifdef K_WORLD
+if(surf==16){ vec3 up=vec3(0,1,0),tn=normalize(cross(up,normalW)+vec3(1e-5,0,0)); vec2 q=vec2(dot(vPositionW,tn),vPositionW.y/max(.2,length(normalW.xz)))*vec2(3.6,3.3); float w=length(fwidth(q)),k=1.-smoothstep(.25,.9,w); q.x+=.5*mod(floor(q.y),2.); vec2 f=fract(q); float h=hash2(floor(q)); float e=smoothstep(0.,.16,f.y)*(.75+.25*smoothstep(0.,.07,min(f.x,1.-f.x))); baseColor.rgb*=mix(.88,(.62+.38*e)*(.8+.36*h),k); normalW=normalize(normalW+tn*(f.x-.5)*.28*k+up*(.5-f.y)*.3*k); rough=.7; }
+#endif
+vec3 facE=vec3(0.); float facG=0.;
+#ifdef K_FACADE
+${FACADE_GLSL}
+#endif
 #ifdef K_SCALY
 { float kind=vSkin; if(kind>.35&&kind<.65){ gloss=1.; f0=.06; rough=.06; } else if(kind<.35){ gloss=.2; rough=.4; } else {
  gloss=.22; rough=.62; vec3 an=abs(normalize(vRestN)); vec2 q=an.x>max(an.y,an.z)?vRest.zy:an.y>an.z?vRest.xz:vRest.xy; q*=float(SCALES); q+=(vec2(vnoise(q*.3),vnoise(q*.3+9.))-.5)*1.5; float w=length(fwidth(q)),near=1.-smoothstep(.16,.6,w),mid=1.-smoothstep(.9,2.6,w*.3);
@@ -77,6 +87,9 @@ float dirtK=vTone.a>.5?vTone.a-1.:-vTone.a;
 if(dirtK>.02&&surf!=15&&surf!=11&&surf!=14){ float low=1.-smoothstep(.15,1.25,vLocal.y),dk=clamp(dirtK*(low*1.5+.12)+(vnoise(vLocal.zy*7.)+vnoise(vLocal.xz*9.)-1.)*.5*dirtK,0.,.88); if(surf==1) dk*=.45; baseColor.rgb=mix(baseColor.rgb,vec3(.34,.27,.19),dk); gloss*=1.-dk; rough=mix(rough,.95,dk); f0*=1.-dk*.7; }
 #endif
 if(surf==1){ gloss=1.; f0=.16; rough=.12;
+#ifdef K_FACADE
+f0=-facG;
+#endif
 #ifdef TONED
 if(baseColor.r<.4) baseColor.rgb=vec3(.05,.06,.07); f0=.075; rough=.08;
 #endif
@@ -95,7 +108,10 @@ if(surf!=1&&eyeD<320.){
  float gr=baseColor.g-baseColor.r, sd=baseColor.r-baseColor.b; q=vPositionW.xz; T=vec3(1,0,0); B=vec3(0,0,1);
  if(gr>.05){ lay=baseColor.g<.5?${LAYER.leaves}.:${LAYER.grass}.; sc=.3; amt=.75; bump=.7; baseColor.rgb*=vec3(.86,.8,.78); } else if(sd>.17){ lay=${LAYER.sand}.; sc=.22; amt=1.; bump=.5; } else if(normalW.y<.985){ lay=${LAYER.rock}.; sc=.11; amt=1.; bump=1.; if(an.y<max(an.x,an.z)*1.6){ if(an.x>an.z){ q=vPositionW.zy; T=vec3(0,0,1); B=vec3(0,1,0); } else { q=vPositionW.xy; B=vec3(0,1,0); } } }
  #endif
- #ifdef K_WORLD
+ #ifdef K_FACADE
+ if(surf==0) amt=.35;
+ #endif
+ #if defined(K_WORLD) || defined(K_FACADE)
  if(surf==0&&an.y>=.6){ if(baseColor.g-baseColor.r>.05){ lay=${LAYER.grass}.; sc=.3; amt=.75; bump=.7; baseColor.rgb*=vec3(.86,.8,.78); } else baseColor.rgb*=.9; }
  if(surf==3||(surf==0&&an.y<.6)){ lay=${LAYER.plaster}.; sc=.3; amt=.8; bump=.5; } else if(surf==4){ if(an.y<.6){ lay=${LAYER.brick}.; sc=.42; amt=.75; bump=1.; } } else if(surf==5){ lay=${LAYER.leaves}.; sc=.5; amt=.7; bump=.9; } else if(surf==6){ lay=${LAYER.rock}.; sc=.2; amt=1.; bump=1.; }
  #endif
@@ -103,6 +119,9 @@ if(surf!=1&&eyeD<320.){
  vec3 dt=mix(texture(scanA,vec3(q*sc*.21,lay)).rgb,texture(scanA,vec3(q*sc,lay)).rgb,.35+.5*near)*2.; baseColor.rgb*=mix(vec3(1.),dt,amt*mid);
  if(near>.0){ vec3 rl=texture(scanB,vec3(q*sc,lay)).rgb; vec2 nm=(rl.xy-.5)*2.*bump*near; normalW=normalize(normalW+T*nm.x+B*nm.y); rough=mix(.85,rl.z,near); }
 }
+#endif
+#ifdef K_FACADE
+if(facG>0.){ gloss=max(gloss,facG*1.3); f0=.12; rough=.2; }
 #endif
 #if defined(K_ROAD) || defined(K_GROUND) || defined(K_WORLD)
 if(eSunC.w>.02&&normalW.y>.6&&surf!=5){ float lush=smoothstep(.02,.07,baseColor.g-baseColor.r),pud=smoothstep(.5,.72,vnoise(vPositionW.xz*.17)+vnoise(vPositionW.xz*.61)*.25)*(1.-lush);
@@ -119,6 +138,9 @@ if(eSunC.w>.02&&normalW.y>.6&&surf!=5){ float lush=smoothstep(.02,.07,baseColor.
  if(surf==2||surf==1||surf==7) color.rgb+=eSunC.rgb*pow(max(dot(normalW,H),0.),1400.)*3.*sunV*(1.-eSun.w); /* sun glint on the clear coat */
 #endif
  if(gloss>.01){ float fr=f0+(1.-f0)*pow(1.-max(dot(normalW,V),0.),5.); vec3 R=reflect(-V,normalW); vec3 sk=skyAt(R);
+#ifdef K_FACADE
+if(surf==1||facG>0.) sk=around(R,vPositionW,.06);
+#endif
 #ifdef TONED
 sk=around(R,vPositionW,rough*rough); if(surf==7||surf==13) sk*=baseColor.rgb*1.45;
 #endif
@@ -127,6 +149,9 @@ sk*=.75+.25*aggShadow;
 floor0=baseColor.r>.4?.05:.5; if(vDent>.12){ vec2 g=vLocal.xy*9.+vLocal.z*6.; float w1=abs(vnoise(g)-.5),w2=abs(vnoise(g*2.3+4.)-.5); float ck=(1.-smoothstep(.0,.035,min(w1,w2)))*min(1.,vDent*2.); color.rgb=mix(color.rgb,vec3(.75,.8,.82),ck); floor0=max(floor0,ck*.8); } clearA=fr+(1.-fr)*floor0; color.rgb=(sk*fr+color.rgb*(1.-fr)*floor0)/max(clearA,.001); fr=0.;
 #endif
 if(surf==1) sk*=.8+.35*vnoise(R.xz*3.+vPositionW.xz*.05); color.rgb=mix(color.rgb,sk,clamp(fr*gloss,0.,1.)); }
+#ifdef K_FACADE
+color.rgb+=facE;
+#endif
 #else
  float rim=pow(1.-max(dot(normalW,V),0.),3.); color.rgb+=eHor.rgb*rim*.18;
 #endif
