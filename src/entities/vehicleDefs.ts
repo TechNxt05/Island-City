@@ -8,16 +8,20 @@ export interface VehicleDef {
   /** Baked model, or a builder id from craftModels. */
   model?: string; built?: string; scale?: [number, number, number];
   handling?: Handling; craft?: CraftSpec;
+  /** Where the head and tail lamps are: side, height, forward. */
+  lamps?: { head: [number, number, number]; tail: [number, number, number] };
   /** Can be repainted. */
   paint?: boolean; siren?: boolean; engine: 'car' | 'sport' | 'truck' | 'bike' | 'boat' | 'heli' | 'prop' | 'jet' | 'sub';
 }
 const S: [number, number, number] = [1.42, 1.42, 1.75];
 const H = (mass: number, accel: number, top: number, grip: number, drive: CarSpec['drive'], offroad: number, o: Partial<Handling> = {}): Handling => ({ mass, accel, top, brake: 21, steer: 0.6, grip, drive, offroad, ...o });
 const car = (id: string, name: string, cls: VehicleClass, model: string, price: number, handling: Handling, o: Partial<VehicleDef> = {}): VehicleDef => ({ id, name, cls, model: 'car/' + model, scale: S, price, handling, health: 100, paint: true, engine: 'car', ...o });
+/** Uses one of the detailed models built by tools/cars. */
+const auto = (name: string, o: Partial<VehicleDef> = {}): Partial<VehicleDef> => ({ model: 'auto/' + name, scale: [1, 1, 1], ...o });
 const craft = (id: string, name: string, cls: VehicleClass, price: number, spec: CraftSpec, engine: VehicleDef['engine'], o: Partial<VehicleDef> = {}): VehicleDef => ({ id, name, cls, price, craft: spec, engine, health: 100, ...o });
 
 const list: VehicleDef[] = [
-  car('sedan', 'Corvan', 'car', 'sedan', 4000, H(1300, 8.6, 41, 2.2, 'front', 0.35)),
+  car('sedan', 'Corvan', 'car', 'sedan', 4000, H(1300, 8.6, 41, 2.2, 'front', 0.35), auto('saloon', { lamps: { head: [0.65, 0.7, 2.13], tail: [0.72, 0.85, -2.19] } })),
   car('hatch', 'Pico GT', 'sport', 'hatchback-sports', 9500, H(1100, 11, 49, 2.5, 'front', 0.3)),
   car('sports', 'Viento', 'sport', 'sedan-sports', 22000, H(1250, 13.5, 58, 2.75, 'rear', 0.2), { engine: 'sport' }),
   car('suv', 'Ridgeback', 'offroad', 'suv', 12000, H(1900, 9.6, 41, 2.3, 'all', 0.85, { suspension: 0.42 }), { health: 140 }),

@@ -17,6 +17,8 @@ export function makeMaterials(scene: Scene) {
   world.emissiveTexture = lights; world.useEmissiveAsIllumination = true; lights.level = 0;
   /** Vehicles, props that move, code-built craft. */
   const paint = std('paint', scene); paint.specularColor = new Color3(0.35, 0.35, 0.38); paint.specularPower = 48; new Surface(paint, 'vehicle');
+  /** See-through vehicle windows and lamp covers. The shader sets the real opacity. */
+  const glass = std('glass', scene); glass.alpha = 0.5; glass.specularColor = Color3.Black(); glass.zOffset = -2; new Surface(glass, 'glass');
 
   const tex = (name: string, w: number, h: number, draw: (c: CanvasRenderingContext2D) => void, alpha = false) => {
     const t = new DynamicTexture(name, { width: w, height: h }, scene, true); draw(t.getContext() as unknown as CanvasRenderingContext2D); t.update(false); t.hasAlpha = alpha; t.wrapU = t.wrapV = Texture.WRAP_ADDRESSMODE; t.anisotropicFilteringLevel = 8; return t;
@@ -42,7 +44,7 @@ export function makeMaterials(scene: Scene) {
   }, true);
   dirt.useAlphaFromDiffuseTexture = true; dirt.zOffset = -1;
   const marks = std('marks', scene); new Surface(marks, 'road'); marks.zOffset = -2;
-  const mats = { world, paint, ground, street: road('street'), highway: road('highway'), plain: road('plain'), track: road('track'), dirt, marks };
+  const mats = { world, paint, glass, ground, street: road('street'), highway: road('highway'), plain: road('plain'), track: road('track'), dirt, marks };
   return { ...mats, lights };
 }
 /** Once shadows are set up, their settings never change, so the renderer can skip re-checking them. Call markDirty(true) after editing one. */

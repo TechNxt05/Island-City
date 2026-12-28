@@ -8,7 +8,7 @@ import { Texture, type Scene, type StandardMaterial } from './babylon';
 import { ENV_GLSL, env } from './env';
 
 /** What a vertex is made of. Stored in the second texture coordinate by Geo. */
-export const SURF = { plain: 0, glass: 1, paint: 2, wall: 3, brick: 4, leaf: 5, rock: 6 } as const;
+export const SURF = { plain: 0, glass: 1, paint: 2, wall: 3, brick: 4, leaf: 5, rock: 6, chrome: 7, rubber: 8, lamp: 9, tail: 10, cabin: 11, amber: 12, alloy: 13, cloth: 14, shade: 15 } as const;
 /** Slices of the scanned texture strips. Same order as tools/bake-textures.py. */
 const LAYER = { asphalt: 0, concrete: 1, plaster: 2, brick: 3, grass: 4, sand: 5, rock: 6, leaves: 7 } as const, SIZE = 512;
 let detail: RawTexture2DArray | null = null, relief: RawTexture2DArray | null = null;
@@ -22,43 +22,47 @@ export async function loadSurfaces(scene: Scene) {
   try { [detail, relief] = await Promise.all([one('detail'), one('relief')]); } catch (e) { console.warn('Detailed surfaces did not load; using plain ones.', e); }
 }
 
-export type Kind = 'world' | 'vehicle' | 'ground' | 'road' | 'dirt' | 'skin';
+export type Kind = 'world' | 'vehicle' | 'glass' | 'ground' | 'road' | 'dirt' | 'skin';
 /** Shared shading for everything solid: scanned detail, sky reflections, wet ground, sun haze and colour grading, all in one pass. */
 export class Surface extends MaterialPluginBase {
-  constructor(m: StandardMaterial, private kind: Kind) { super(m, 'Surface', 200, { SURFACE: false, TONED: false, SCANNED: false, K_WORLD: false, K_GROUND: false, K_ROAD: false, K_SKIN: false }); this.registerForExtraEvents = true; this._enable(true); }
+  constructor(m: StandardMaterial, private kind: Kind) { super(m, 'Surface', 200, { SURFACE: false, TONED: false, CLEAR: false, SCANNED: false, K_WORLD: false, K_GROUND: false, K_ROAD: false, K_SKIN: false }); this.registerForExtraEvents = true; this._enable(true); }
   override getClassName() { return 'Surface'; }
-  private get tagged() { return this.kind === 'world' || this.kind === 'vehicle'; }
-  private get scanned() { return !!detail && !!relief && this.kind !== 'skin' && this.kind !== 'vehicle'; }
-  override prepareDefinesBeforeAttributes(d: MaterialDefines) { if (this.tagged) d._needUVs = true; d.SURFACE = true; d.TONED = this.kind === 'vehicle'; d.SCANNED = this.scanned; d.K_WORLD = this.tagged; d.K_GROUND = this.kind === 'ground'; d.K_ROAD = this.kind === 'road'; d.K_SKIN = this.kind === 'skin'; }
-  override getAttributes(a: string[]) { if (this.kind === 'vehicle') a.push('tone'); }
+  private get toned() { return this.kind === 'vehicle' || this.kind === 'glass'; }
+  private get tagged() { return this.kind === 'world' || this.toned; }
+  private get scanned() { return !!detail && !!relief && this.kind !== 'skin' && !this.toned; }
+  override prepareDefinesBeforeAttributes(d: MaterialDefines) { if (this.tagged) d._needUVs = true; d.SURFACE = true; d.TONED = this.toned; d.CLEAR = this.kind === 'glass'; d.SCANNED = this.scanned; d.K_WORLD = this.tagged; d.K_GROUND = this.kind === 'ground'; d.K_ROAD = this.kind === 'road'; d.K_SKIN = this.kind === 'skin'; }
+  override getAttributes(a: string[]) { if (this.toned) a.push('tone'); }
   override getUniformBuffersNames(u: string[]) { u.push('Env'); }
   override getSamplers(s: string[]) { s.push('scanA', 'scanB'); }
   override hardBindForSubMesh(_u: UniformBuffer, _s: Scene, _e: AbstractEngine, sub: SubMesh) { const e = sub.effect; env.bind(e); if (e && this.scanned) { e.setTexture('scanA', detail); e.setTexture('scanB', relief); } }
   override getCustomCode(type: string): Record<string, string> | null {
     if (type === 'vertex') return {
-      CUSTOM_VERTEX_DEFINITIONS: `#ifdef K_WORLD\nvarying float vSurf;\n#endif\n#ifdef TONED\nattribute vec4 tone; varying vec4 vTone;\n#endif`,
-      CUSTOM_VERTEX_MAIN_END: `#ifdef K_WORLD\nvSurf=uv.y*255.;\n#endif\n#ifdef TONED\nvTone=tone;\n#endif`,
+      CUSTOM_VERTEX_DEFINITIONS: `#ifdef K_WORLD\nvarying float vSurf;\n#endif\n#ifdef TONED\nattribute vec4 tone; varying vec4 vTone; varying vec3 vLocal;\n#endif`,
+      CUSTOM_VERTEX_MAIN_END: `#ifdef K_WORLD\nvSurf=uv.y*255.;\n#endif\n#ifdef TONED\nvTone=tone; vLocal=position;\n#endif`,
     };
     return {
       CUSTOM_FRAGMENT_DEFINITIONS: `#ifdef K_WORLD\nvarying float vSurf;\n#endif
-#ifdef TONED\nvarying vec4 vTone;\n#endif
+#ifdef TONED\nvarying vec4 vTone; varying vec3 vLocal;\n#endif
 #ifdef SCANNED\nuniform highp sampler2DArray scanA; uniform highp sampler2DArray scanB;\n#endif
 ${ENV_GLSL}
 float hash2(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
-float vnoise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hash2(i),hash2(i+vec2(1,0)),f.x),mix(hash2(i+vec2(0,1)),hash2(i+vec2(1,1)),f.x),f.y); }`,
+float vnoise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hash2(i),hash2(i+vec2(1,0)),f.x),mix(hash2(i+vec2(0,1)),hash2(i+vec2(1,1)),f.x),f.y); }
+/* What a shiny surface sees: sky, a rough skyline, and dark ground below. */
+vec3 around(vec3 r,vec3 p,float blur){ vec3 c=skyAt(r); float a=atan(r.x,r.z)*5.+(p.x+p.z)*.012,h=.05+.2*vnoise(vec2(floor(a*2.)*.73,3.)),b=.015+blur*.25; vec3 far=eHor.rgb*.42,low=eHor.rgb*mix(.2,.34,smoothstep(-.7,0.,r.y)); c=mix(c,far,(1.-smoothstep(h-b,h+b,r.y))*.75); return mix(low,c,smoothstep(-b,b,r.y)); }`,
       CUSTOM_FRAGMENT_UPDATE_DIFFUSE: `int surf=0; float gloss=0.,f0=.04,rough=.85,eyeD=length(vEyePosition.xyz-vPositionW);
 #ifdef K_WORLD
 surf=int(vSurf+.5);
 #endif
 #ifdef TONED
-if(surf==2){ if(vTone.a>.5) baseColor.rgb=vTone.rgb*min(1.,max(baseColor.r,max(baseColor.g,baseColor.b))*1.0366); gloss=.9; f0=.07; rough=.28; } else if(surf==0){ gloss=.25; rough=.5; }
+if(surf==2){ if(vTone.a>.5) baseColor.rgb=vTone.rgb*min(1.,max(baseColor.r,max(baseColor.g,baseColor.b))*1.0366); gloss=1.; f0=.10; rough=.16; float fc=max(dot(normalW,viewDirectionW),0.); baseColor.rgb*=mix(.62,1.12,fc); if(eyeD<7.) baseColor.rgb*=1.+(hash2(floor(vLocal.xy*700.)+floor(vLocal.z*700.)*7.13)-.5)*.2*fc*(1.-eyeD/7.); }
+else if(surf==0){ gloss=.25; rough=.5; } else if(surf==7){ gloss=1.; f0=.74; rough=.12; baseColor.rgb*=.75; } else if(surf==13){ gloss=1.; f0=.42; rough=.34; baseColor.rgb*=.85; } else if(surf==8){ gloss=.22; rough=.62; } else if(surf==9){ gloss=.8; f0=.12; rough=.15; } else if(surf==10||surf==12){ gloss=1.; f0=.06; rough=.12; } else if(surf==14&&vTone.a>.5) baseColor.rgb*=.35+.5*vTone.rgb;
 #endif
 if(surf==1){ gloss=1.; f0=.16; rough=.12;
 #ifdef TONED
-baseColor.rgb=vec3(.07,.085,.105); f0=.09;
+if(baseColor.r<.4) baseColor.rgb=vec3(.05,.06,.07); f0=.075; rough=.08;
 #endif
 }
-float wet=0.;
+float wet=0.,clearA=1.,shadeA=baseColor.r;
 #ifdef SCANNED
 if(surf!=1&&eyeD<320.){
  vec3 an=abs(normalW); float lay=1.,sc=.33,amt=.5,bump=.5; vec2 q=vPositionW.xz; vec3 T=vec3(1,0,0),B=vec3(0,0,1);
@@ -88,10 +92,22 @@ if(eSunC.w>.02&&normalW.y>.6&&surf!=5){ float lush=smoothstep(.02,.07,baseColor.
  #endif
  wet=eSunC.w; baseColor.rgb*=1.-wet*.32; gloss=max(gloss,wet*mix(.35,.95,pud)*(1.-lush*.88)); rough=mix(rough,mix(.45,.08,pud),wet); normalW=normalize(mix(normalW,vec3(0,1,0),pud*wet)); f0=max(f0,.05); }
 #endif`,
-      CUSTOM_FRAGMENT_BEFORE_FOG: `{ vec3 V=viewDirectionW,H=normalize(V+eSun.xyz); float sunV=clamp(aggShadow*2.-1.,0.,1.),ex=mix(160.,6.,rough*rough);
+      CUSTOM_FRAGMENT_BEFORE_FOG: `{ vec3 V=viewDirectionW,H=normalize(V+eSun.xyz); float sunV=clamp(aggShadow*2.-1.,0.,1.),floor0=0.,ex=mix(160.,6.,rough*rough);
 #ifndef K_SKIN
  color.rgb+=eSunC.rgb*pow(max(dot(normalW,H),0.),ex)*(1.-rough)*sunV*step(0.,dot(normalW,eSun.xyz))*mix(.35,1.1,gloss);
- if(gloss>.01){ float fr=f0+(1.-f0)*pow(1.-max(dot(normalW,V),0.),5.); vec3 R=reflect(-V,normalW); vec3 sk=skyAt(R)*(.75+.25*aggShadow); if(surf==1) sk*=.8+.35*vnoise(R.xz*3.+vPositionW.xz*.05); color.rgb=mix(color.rgb,sk,clamp(fr*gloss,0.,1.)); }
+
+#ifdef TONED
+ if(surf==2||surf==1||surf==7) color.rgb+=eSunC.rgb*pow(max(dot(normalW,H),0.),1400.)*3.*sunV*(1.-eSun.w); /* sun glint on the clear coat */
+#endif
+ if(gloss>.01){ float fr=f0+(1.-f0)*pow(1.-max(dot(normalW,V),0.),5.); vec3 R=reflect(-V,normalW); vec3 sk=skyAt(R);
+#ifdef TONED
+sk=around(R,vPositionW,rough*rough); if(surf==7||surf==13) sk*=baseColor.rgb*1.45;
+#endif
+sk*=.75+.25*aggShadow;
+#ifdef CLEAR
+floor0=baseColor.r>.4?.05:.5; clearA=fr+(1.-fr)*floor0; color.rgb=(sk*fr+color.rgb*(1.-fr)*floor0)/max(clearA,.001); fr=0.;
+#endif
+if(surf==1) sk*=.8+.35*vnoise(R.xz*3.+vPositionW.xz*.05); color.rgb=mix(color.rgb,sk,clamp(fr*gloss,0.,1.)); }
 #else
  float rim=pow(1.-max(dot(normalW,V),0.),3.); color.rgb+=eHor.rgb*rim*.18;
 #endif
@@ -100,7 +116,13 @@ if(eSunC.w>.02&&normalW.y>.6&&surf!=5){ float lush=smoothstep(.02,.07,baseColor.
 #ifdef FOG
 color.rgb+=sunHaze(-viewDirectionW)*(1.-CalcFogFactor());
 #endif
-color.rgb=grade(color.rgb);`,
+#ifdef TONED
+if(surf==9) color.rgb+=baseColor.rgb*eSun.w*.9; else if(surf==10) color.rgb+=vec3(.55,.02,.02)*(.12+eSun.w*.7); else if(surf==12) color.rgb+=vec3(.3,.12,.0)*eSun.w*.4;
+#endif
+color.rgb=grade(color.rgb);
+#ifdef CLEAR
+color.a=clamp(clearA,0.,1.); if(surf==15) color=vec4(0.,0.,0.,shadeA);
+#endif`,
     };
   }
 }

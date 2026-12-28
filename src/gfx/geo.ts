@@ -41,7 +41,7 @@ export class Geo {
     this.col[i * 4] = r; this.col[i * 4 + 1] = g; this.col[i * 4 + 2] = b; this.col[i * 4 + 3] = 255;
     // Glass picks a cell of the night-light texture; everything else reads the black cell.
     if (cell >= 0) this.uv[i * 4] = cell; else if (flag === GLASS) { const h = Math.imul(Math.floor(y / 3.1) * 7 + Math.floor((x + 5000) / 4) * 131 + Math.floor((z + 5000) / 4) * 17, 2654435761) >>> 0; this.uv[i * 4] = 8 + (h % 240); } else this.uv[i * 4] = 0;
-    this.uv[i * 4 + 1] = flag === GLASS ? 1 : flag === PAINT ? this.wallSurf : this.surf;
+    this.uv[i * 4 + 1] = flag === GLASS ? 1 : flag === PAINT ? this.wallSurf : flag > 239 && flag < 250 ? 255 - flag /* vehicle parts, see tools/cars/kit.py */ : this.surf;
     return i;
   }
 
@@ -58,7 +58,7 @@ export class Geo {
       let r = p.col[i * 4], g = p.col[i * 4 + 1], u = p.col[i * 4 + 2]; const f = p.col[i * 4 + 3];
       if (wall && f === PAINT) { const l = Math.max(r, g, u) / 246; r = Math.min(255, wall[0] * l); g = Math.min(255, wall[1] * l); u = Math.min(255, wall[2] * l); }
       else if (tint) { r = (r * tint[0]) / 255; g = (g * tint[1]) / 255; u = (u * tint[2]) / 255; }
-      this.vert(at.x + x, at.y + y, at.z + z, nx, ny, nz, r, g, u, f, f !== GLASS ? -1 : panes.tall[i] ? 1 + ((panes.id[i] + seed) & 3) : 8 + (((Math.imul((panes.id[i] + 1) ^ Math.imul(seed + 77, 40503), 2654435761) >>> 0) >>> 9) % 240));
+      this.vert(at.x + x, at.y + y, at.z + z, nx, ny, nz, r, g, u, tint && f < 250 ? 255 : f, f !== GLASS ? -1 : panes.tall[i] ? 1 + ((panes.id[i] + seed) & 3) : 8 + (((Math.imul((panes.id[i] + 1) ^ Math.imul(seed + 77, 40503), 2654435761) >>> 0) >>> 9) % 240));
     }
     for (let i = 0; i < p.idx.length; i++) this.idx[this.t++] = base + p.idx[i];
   }
