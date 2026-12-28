@@ -1,3 +1,4 @@
+import type { InstancedMesh } from '../gfx/babylon';
 import type { Game } from './game';
 import type { Vehicle } from '../entities/vehicle';
 import type { Character } from '../entities/character';
@@ -11,7 +12,7 @@ import { Wanted, evadeTime, policeUnits } from './wanted';
 import { clamp, damp, dist2, pick, wrapAngle } from '../core/math';
 
 interface Unit { v: Vehicle; path: PathFollower; nav: number; sees: boolean; look: number; cop: Cop | null; idle: number }
-interface Cop { c: Character; x: number; y: number; z: number; yaw: number; vx: number; vz: number; down: number; hp: number; cd: number; armed: boolean; shot: number; clear?: boolean }
+interface Cop { c: Character; x: number; y: number; z: number; yaw: number; vx: number; vz: number; down: number; hp: number; cd: number; armed: boolean; shot: number; clear?: boolean; held?: InstancedMesh; lost?: boolean }
 export class Police {
   wanted = new Wanted(); units: Unit[] = []; heli: Vehicle | null = null; arrest = 0; visible = false; enabled = true; private spawnT = 0;
   constructor(private g: Game) {
@@ -54,15 +55,17 @@ export class Police {
   /** Officer on foot runs the player down. Returns true while in arresting range. */
   private chase(u: Unit, dt: number) {
     const g = this.g, c = u.cop!, f = g.focus; if (c.down > 0) { c.down -= dt; c.c.update(dt); if (c.down <= 0 && c.hp > 0) c.hp = 60; return false; }
-    for (const v of g.fleet.list) if (v.driver === 'player' && Math.abs(v.speed) > 4 && dist2(v.pos.x, v.pos.z, c.x, c.z) < 2.2) { c.down = 9; c.c.act('die', 1.4); g.audio?.thud(c, v.speed); g.bus.emit('crime', { type: 'hitCop', at: c, seen: true }); return false; }
+    for (const v of g.fleet.list) if (v.driver === 'player' && Math.abs(v.speed) > 4 && dist2(v.pos.x, v.pos.z, c.x, c.z) < 2.2) { c.down = 9; c.c.act('die', 1.4); this.disarm(c); g.audio?.thud(c, v.speed); g.bus.emit('crime', { type: 'hitCop', at: c, seen: true }); return false; }
     // From three stars officers draw a pistol, keep their distance and fire when they have a clear line.
-    const stars = this.wanted.stars, gap = dist2(c.x, c.z, f.x, f.z); if (stars >= 3 && !c.armed) { c.armed = true; const m = g.combat.model('pistol')!; m.parent = c.c.grip('Hand.R'); m.position.set(-0.1, -0.02, 0.02); }
+    const stars = this.wanted.stars, gap = dist2(c.x, c.z, f.x, f.z); if (stars >= 3 && !c.armed && !c.lost) { c.armed = true; const m = g.combat.model('pistol')!; m.parent = c.c.grip('Hand.R'); m.position.set(-0.1, -0.02, 0.02); c.held = m; }
     if (c.armed && stars >= 3 && gap > 5 && gap < 34) { c.shot -= dt; const clear = c.shot > 0 ? c.clear !== false : (c.clear = g.combat.incoming({ x: c.x + Math.sin(c.yaw) * 0.8, y: c.y + 1.4, z: c.z + Math.cos(c.yaw) * 0.8 }, 6 + stars, stars)); if (c.shot <= 0) c.shot = clear ? 0.75 + Math.random() * 0.8 : 0.5; if (clear) { c.c.upper('aim'); c.yaw += wrapAngle(Math.atan2(f.x - c.x, f.z - c.z) - c.yaw) * damp(10, dt); this.move(c, f.x, f.z, gap > 20 ? 2.2 : 0, dt); return false; } } else if (c.armed) c.c.upper('pistol');
     const r = gap, pv = g.player.vehicle, stop = pv ? pv.radius + 0.6 : 1.2; this.move(c, f.x, f.z, r > stop ? 6.9 : 0, dt); c.cd -= dt; const same = Math.abs(f.y - c.y) < 2.2; if (r < 1.9 && same && !pv && c.cd <= 0 && this.wanted.stars >= 2) { c.cd = 1.2; c.c.act('cross', 1.5); g.hurt(5 + this.wanted.stars * 2, true, true); g.audio?.punch(); } return r < stop + 1.1 && same;
   }
+  /** A drawn pistol falls when an officer goes down. They do not get another. */
+  private disarm(c: Cop) { if (!c.armed) return; c.armed = false; c.lost = true; c.c.upper(''); if (c.held) { c.held.parent = null; this.g.bank.release(c.held); c.held = undefined; } this.g.drops.add('pistol', c, 12); }
   private recall(u: Unit, dt: number) { const c = u.cop!, d = u.v.door(1); if (c.down > 0) { c.down -= dt; c.c.update(dt); return; } this.move(c, d.x, d.z, 6.5, dt); if (dist2(c.x, c.z, d.x, d.z) < 1.8 || this.g.time % 9 < dt) this.dropCop(u); }
   /** Officers on foot that combat can hit. */
-  targets() { const g = this.g, l: Target[] = []; for (const u of this.units) { const c = u.cop; if (!c || c.down > 0) continue; l.push({ x: c.x, y: c.y, z: c.z, hurt: (dmg, d, how) => { if (c.down > 0) return; if (how === 'sleep') { c.down = 24; c.c.act('die', 1); } else { c.hp -= how === 'melee' ? dmg * 1.3 : dmg; c.vx += d.x; c.vz += d.z; if (c.hp <= 0) { c.down = 12; c.c.act('die', 1.3); g.bus.emit('ko', { at: c, cop: true }); } else c.c.act('hit', 1.6); } c.c.upper(''); g.bus.emit('crime', { type: how === 'shot' ? 'shootCop' : 'hitCop', at: c, seen: true }); } }); } return l; }
+  targets() { const g = this.g, l: Target[] = []; for (const u of this.units) { const c = u.cop; if (!c || c.down > 0) continue; l.push({ x: c.x, y: c.y, z: c.z, hurt: (dmg, d, how) => { if (c.down > 0) return; if (how === 'sleep') { c.down = 24; c.c.act('die', 1); this.disarm(c); } else { c.hp -= how === 'melee' ? dmg * 1.3 : dmg; c.vx += d.x; c.vz += d.z; if (c.hp <= 0) { c.down = 12; c.c.act('die', 1.3); this.disarm(c); g.bus.emit('ko', { at: c, cop: true }); } else c.c.act('hit', 1.6); } c.c.upper(''); g.bus.emit('crime', { type: how === 'shot' ? 'shootCop' : 'hitCop', at: c, seen: true }); } }); } return l; }
   get evade() { const s = this.wanted.stars; return s ? clamp(this.wanted.hidden / evadeTime(s), 0, 1) : 0; }
   clear() { this.wanted.clear(); this.arrest = 0; for (const u of this.units) { this.dropCop(u); this.g.fleet.remove(u.v); } this.units = []; if (this.heli) this.g.fleet.remove(this.heli); this.heli = null; }
 }

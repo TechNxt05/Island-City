@@ -34,3 +34,8 @@ export const hitChance = (d: number, speed: number, crouch: boolean, stars: numb
 export function hitPerson(o: V3, d: V3, foot: V3, tall = 1.8, r = 0.36): { t: number; h: number } | null {
   const ox = o.x - foot.x, oz = o.z - foot.z, a = d.x * d.x + d.z * d.z, b = ox * d.x + oz * d.z, c = ox * ox + oz * oz - r * r; if (a < 1e-9) return null; const q = b * b - a * c; if (q < 0) return null; const t = (-b - Math.sqrt(q)) / a; if (t < 0) return null; const h = o.y + d.y * t - foot.y; return h < 0 || h > tall ? null : { t, h };
 }
+/** Adds a weapon found on the ground. Returns 'new', the number of rounds gained, or 'full' when nothing was taken. */
+export function take(all: Weapons, id: WeaponId, rounds: number): 'new' | 'full' | number {
+  const w = WEAPONS[id], h = all[id]; if (id === 'fists') return 'full'; if (!h) { const mag = Math.min(w.mag, rounds); all[id] = { mag, ammo: Math.min(w.ammo * AMMO_CAP, rounds - mag) }; return 'new'; }
+  const n = Math.min(rounds, w.ammo * AMMO_CAP - h.ammo); if (n <= 0) return 'full'; h.ammo += n; return n;
+}

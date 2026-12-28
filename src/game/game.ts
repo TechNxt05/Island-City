@@ -41,6 +41,7 @@ import { Races } from './races';
 import { Combat } from './combat';
 import { Isle } from '../dino/isle';
 import { Life } from './life';
+import { Drops } from './drops';
 import { LifeMenus } from '../ui/lifeMenus';
 import { buildStreetLife } from '../world/streetlife';
 import { loadPack } from '../gfx/models';
@@ -61,7 +62,7 @@ import { PAINTS, TRAFFIC } from '../entities/vehicleDefs';
 const tick = () => new Promise((r) => setTimeout(r, 0));
 export class Game {
   engine: Engine; scene: Scene; mats!: Mats; phys!: Physics; bank!: Bank; cast!: Cast; fx!: Fx; sky!: Sky; water!: Water; player!: Player; camera!: CameraRig; input: Input; fleet!: Fleet; bus = new Bus();
-  state!: State; traffic!: Traffic; peds!: Peds; police!: Police; races!: Races; combat!: Combat; isle!: Isle; life!: Life; lifeMenus!: LifeMenus; private cellSet!: Set<AbstractMesh>; story!: Story; jobs!: Jobs; garage!: Garage; interact!: Interact; audio!: Sound; map!: GameMap; hud!: Hud; menus!: Menus; signals!: Signals; glow!: Glow; wheel!: Wheel; markers!: Markers;
+  state!: State; traffic!: Traffic; peds!: Peds; police!: Police; races!: Races; combat!: Combat; isle!: Isle; life!: Life; drops = new Drops(this); lifeMenus!: LifeMenus; private cellSet!: Set<AbstractMesh>; story!: Story; jobs!: Jobs; garage!: Garage; interact!: Interact; audio!: Sound; map!: GameMap; hud!: Hud; menus!: Menus; signals!: Signals; glow!: Glow; wheel!: Wheel; markers!: Markers;
   /** Vehicles that clean-up must leave alone. */
   reserved = new Set<Vehicle>(); inside: { room: Room; back: V3; yaw: number } | null = null; started = false; startedAt = 0; frozen = false; lastAggro = -99; debug = new URLSearchParams(location.search).has('debug');
   onRecord: ((race: string, value: number) => void) | null = null; hasSave = false; private gems: { m: AbstractMesh; y: number }[] = []; private chute: AbstractMesh | null = null; private hurtAt = -99; private saveT = 30; private weatherT = 200; private busy = false; private titleAt: V3 = { x: 0, y: 7, z: 190 };
@@ -113,7 +114,7 @@ export class Game {
   applySettings() { void this.applyExtras(); this.input.sens = this.settings.sens; this.input.invertY = this.settings.invertY; this.audio.apply(); }
   /** Leaves the title screen and drops the player into the world. */
   async begin(fresh = false) {
-    if (fresh) { await eraseSave(); this.state.d = freshSave(); } const d = this.state.d, pl = this.player; this.traffic.clear(); this.peds.clear(); pl.setSkin(d.skin); let { x, z } = d; if (heightAt(x, z) < 0.8 || Math.max(Math.abs(x), Math.abs(z)) > 1200) { x = -240; z = -211; } pl.teleport({ x, y: this.groundAt(x, z) + 0.1, z }, d.yaw); pl.health = 100; this.sky.hour = d.hour; this.camera.yaw = d.yaw; this.camera.cut(); this.started = true; this.startedAt = this.time; this.hud.show(true); this.setPaused(false); this.input.lock(); this.map.setWay(null);
+    if (fresh) { await eraseSave(); this.state.d = freshSave(); } const d = this.state.d, pl = this.player; this.drops.clear(); this.traffic.clear(); this.peds.clear(); pl.setSkin(d.skin); let { x, z } = d; if (heightAt(x, z) < 0.8 || Math.max(Math.abs(x), Math.abs(z)) > 1200) { x = -240; z = -211; } pl.teleport({ x, y: this.groundAt(x, z) + 0.1, z }, d.yaw); pl.health = 100; this.sky.hour = d.hour; this.camera.yaw = d.yaw; this.camera.cut(); this.started = true; this.startedAt = this.time; this.hud.show(true); this.setPaused(false); this.input.lock(); this.map.setWay(null);
   }
   setPaused(on: boolean) { this.paused = on; this.input.enabled = !on; this.audio.mute(on); if (on) this.input.unlock(); }
   private menuAt = 0; private pauseMenu(tab?: string) { this.menuAt = performance.now(); this.menus.pause(tab); }
@@ -183,7 +184,7 @@ export class Game {
     const raw = this.engine.getDeltaTime() / 1000, dt = Math.min(0.1, raw), i = this.input; this.frameMs += (raw * 1000 - this.frameMs) * 0.05; this.fps = 1000 / this.frameMs; i.poll(dt); this.menus.nav(dt);
     if (this.started) { const esc = i.hitAny('pause'), map = i.hitAny('map'); if (esc || map) { if (this.menus.isOpen) { if (performance.now() - this.menuAt > 250) this.menus.close(); } else if (!this.busy) this.pauseMenu(map ? 'map' : undefined); } }
     if (!this.paused) {
-      this.time += dt; if (this.started) this.play(dt); if (!this.inside) { this.traffic.update(dt); this.peds.update(dt); if (this.started) { this.police.update(dt); this.life.gangs.update(dt); } this.isle.update(dt); }
+      this.time += dt; if (this.started) this.play(dt); if (!this.inside) { this.traffic.update(dt); this.peds.update(dt); if (this.started) { this.police.update(dt); this.life.gangs.update(dt); this.drops.update(dt); } this.isle.update(dt); }
       this.update?.(dt); this.phys.update(dt); this.fleet.view(this.phys.alpha, dt); this.player.view(this.phys.alpha, dt); const pl = this.player;
       this.chute!.setEnabled(pl.chute); if (pl.chute) { const p = pl.at(this.phys.alpha); this.chute!.position.set(p.x, p.y, p.z); this.chute!.rotationQuaternion = null; this.chute!.rotation.y = pl.yaw; }
       const v = pl.vehicle, t = v ? v.root.position : pl.at(this.phys.alpha);

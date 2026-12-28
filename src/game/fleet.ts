@@ -43,7 +43,7 @@ export class Fleet {
   view(alpha: number, dt: number) {
     const g = this.g, e = g.camera.eye, far = g.preset.view * 0.75;
     for (const v of this.list) {
-      const p = v.pos, d = Math.hypot(p.x - e.x, p.z - e.z), vis = d < far; v.setVisible(vis); if (!vis) continue; v.view(alpha, dt); if (d > 130) continue;
+      const p = v.pos, d = Math.hypot(p.x - e.x, p.z - e.z), vis = d < far || v === g.player.vehicle; /* the camera follows the drawn car, so the player's own must never be skipped */ v.setVisible(vis); if (!vis) continue; v.view(alpha, dt); if (d > 130) continue;
       if (v.health < v.maxHealth * 0.3 || v.dead) { const o = rotate(v.phys.body.rotation(), { x: 0, y: 0.9, z: v.length * 0.36 }), q = { x: p.x + o.x, y: p.y + o.y, z: p.z + o.z }; if (v.dead ? Math.random() < dt * 5 : Math.random() < dt * 14) g.fx.smoke(q, v.health <= 0 ? 1 : 0.5, 1); if (v.burning > 0 && !v.dead) g.fx.fire(q, 2); }
       const c = v.phys; if (c instanceof CarBody) { const slide = Math.abs(c.slip) > 4 || (c.controls.handbrake && Math.abs(c.speed) > 5); for (let i = 2; i < 4; i++) { const id = v.id + ':' + i; if (slide && c.vc.wheelIsInContact(i)) { const q = c.vc.wheelContactPoint(i); if (q) { g.fx.mark(id, q.x, q.y + 0.09, q.z); if (Math.random() < dt * 16) g.fx.smoke({ x: q.x, y: q.y + 0.2, z: q.z }, 0.1, 1); } } else g.fx.lift(id); } }
       else if ((v.kind === 'boat') && Math.abs(v.speed) > 6 && v.phys.grounded > 0 && Math.random() < dt * 30) { const o = rotate(v.phys.body.rotation(), { x: 0, y: 0.2, z: -v.length * 0.5 }); g.fx.splash({ x: p.x + o.x, y: g.water.heightAt(p.x, p.z), z: p.z + o.z }, 3); }

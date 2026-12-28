@@ -1,11 +1,13 @@
 import type { Game } from '../game/game';
 import type { Blip } from './map';
 import { svg } from './icons';
-import { regionAt, ALL_PLACES, placeById } from '../world/layout';
+import { regionAt, ALL_PLACES, PARTY, placeById } from '../world/layout';
 import { clock, ordinal } from '../game/races';
 import { DEFS } from '../entities/vehicleDefs';
 import { heightAt } from '../world/terrain';
 import { GANGS, GANG_IDS } from '../game/underworld';
+import { WEAPONS } from '../game/weapons';
+import { kindOf } from './mapKey';
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 export const cash = (n: number) => '$' + Math.round(n).toLocaleString('en-US');
@@ -28,10 +30,10 @@ export class Hud {
   talk(l: { who: string; text: string }[], done: () => void) { this.lines = [...l]; this.lineDone = done; this.lineT = 0; this.nextLine(); } private nextLine() { const l = this.lines.shift(); if (!l) { this.set('talk', null); const d = this.lineDone; this.lineDone = null; d?.(); return; } this.lineT = 1.9 + l.text.length * 0.048; this.set('talk', `<b>${esc(l.who)}</b>${esc(l.text)}<small>Enter to skip</small>`); } skip() { if (this.lineDone) this.nextLine(); } get talking() { return !!this.lineDone; } hush() { this.lines = []; this.lineDone = null; this.set('talk', null); }
   async fade(cls: '' | 'bust' | 'dead', text: string, sub: string, mid: () => void, hold = 350) { const f = this.el.fade; f.className = 'fade ' + cls; f.innerHTML = text ? `<div>${esc(text)}<small>${esc(sub)}</small></div>` : ''; void f.offsetWidth; f.classList.add('on'); await new Promise((r) => setTimeout(r, 380 + hold)); mid(); await new Promise((r) => setTimeout(r, 160)); f.classList.remove('on'); }
   blips(all = false): Blip[] {
-    const g = this.g, b: Blip[] = []; for (const p of ALL_PLACES) b.push({ x: p.x, z: p.z, color: '#f7f7fa', icon: p.icon, size: 9 }); if (!g.story.run && !g.races.active) for (const m of g.story.open) { const p = g.story.marker(m); b.push({ ...p, color: '#ffc94d', letter: m.giver.replace('Officer ', '').replace('Captain ', '').replace('Dr. ', '')[0], size: 11, edge: true }); }
-    for (const u of g.police.units) b.push({ x: u.v.pos.x, z: u.v.pos.z, color: Math.sin(g.time * 9) > 0 ? '#ff5a52' : '#5b9bff', size: 6 }); if (g.police.heli) b.push({ x: g.police.heli.pos.x, z: g.police.heli.pos.z, color: '#5b9bff', size: 8 }); for (const r of g.races.racers) b.push({ x: r.v.pos.x, z: r.v.pos.z, color: '#ff7a45', size: 6 }); const o = g.garage.active; if (o && o !== g.player.vehicle) b.push({ x: o.pos.x, z: o.pos.z, color: '#3fc1b0', icon: 'car', size: 9, edge: true });
-    for (const t of g.life.gangs.list) if (t.mad && !t.down) b.push({ x: t.x, z: t.z, color: '#ff5a52', size: 5 }); if (!g.story.run) for (const id of GANG_IDS) if (!g.state.d.life.turf.includes(id)) b.push({ x: GANGS[id].x, z: GANGS[id].z, color: GANGS[id].color, icon: 'skull', size: 9 });
-    for (const q of g.goals()) b.push({ x: q.p.x, z: q.p.z, color: '#ff7a45', size: 9, edge: true, icon: all ? 'pin' : undefined }); if (g.map.way) b.push({ x: g.map.way.x, z: g.map.way.z, color: '#ff7a45', icon: 'pin', size: 9, edge: true }); return b;
+    const g = this.g, b: Blip[] = []; for (const p of ALL_PLACES) b.push({ x: p.x, z: p.z, color: p.id === 'dinocentre' ? '#8fd06a' : '#f7f7fa', icon: p.icon, size: 9, kind: kindOf(p.id), id: p.id, name: p.name }); if (all) b.push({ x: PARTY.x, z: PARTY.z, color: '#ff8ac0', icon: 'music', size: 9, kind: 'party', id: 'party', name: 'Sunset Beach party' }); if (!g.story.run && !g.races.active) for (const m of g.story.open) { const p = g.story.marker(m); b.push({ ...p, color: '#ffc94d', letter: m.giver.replace('Officer ', '').replace('Captain ', '').replace('Dr. ', '')[0], size: 11, edge: true, kind: 'mission', name: m.name, note: `${m.giver} has work for you.` }); }
+    for (const u of g.police.units) b.push({ x: u.v.pos.x, z: u.v.pos.z, color: Math.sin(g.time * 9) > 0 ? '#ff5a52' : '#5b9bff', size: 6, kind: 'police' }); if (g.police.heli) b.push({ x: g.police.heli.pos.x, z: g.police.heli.pos.z, color: '#5b9bff', size: 8, kind: 'police' }); for (const r of g.races.racers) b.push({ x: r.v.pos.x, z: r.v.pos.z, color: '#ff7a45', size: 6, kind: 'enemy', name: r.name }); const o = g.garage.active; if (o && o !== g.player.vehicle) b.push({ x: o.pos.x, z: o.pos.z, color: '#3fc1b0', icon: 'car', size: 9, edge: true, kind: 'mine', name: o.def.name });
+    for (const t of g.life.gangs.list) if (t.mad && !t.down) b.push({ x: t.x, z: t.z, color: '#ff5a52', size: 5, kind: 'enemy' }); for (const d of g.drops.list) b.push({ x: d.x, z: d.z, color: '#ffd36b', size: 5, kind: 'drop', name: WEAPONS[d.id].name }); if (!g.story.run) for (const id of GANG_IDS) if (!g.state.d.life.turf.includes(id)) b.push({ x: GANGS[id].x, z: GANGS[id].z, color: GANGS[id].color, icon: 'skull', size: 9, kind: 'gang', name: GANGS[id].name });
+    for (const q of g.goals()) b.push({ x: q.p.x, z: q.p.z, color: '#ff7a45', size: 9, edge: true, icon: all ? 'pin' : undefined, kind: 'goal' }); if (g.map.way) b.push({ x: g.map.way.x, z: g.map.way.z, color: '#ff7a45', icon: 'pin', size: 9, edge: true, kind: 'way' }); return b;
   }
   update(dt: number) {
     const g = this.g, pl = g.player, v = pl.vehicle, st = g.state, f = g.focus; if (this.bigT > 0 && (this.bigT -= dt) <= 0) this.el.big.classList.remove('on'); if (this.warnT > 0 && (this.warnT -= dt) <= 0) this.set('warn', null); if (this.deltaT > 0 && (this.deltaT -= dt) <= 0) this.el.delta.style.opacity = '0'; if (this.lineDone) { this.lineT -= dt; const pad = !!navigator.getGamepads?.().find((p) => p)?.buttons[0]?.pressed; if (pad && !this.prevPad && !v) this.nextLine(); this.prevPad = pad; if (this.lineT <= 0) this.nextLine(); }

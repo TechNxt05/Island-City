@@ -9,7 +9,7 @@ import type { V2 } from '../core/math';
 import { DINO, isleGround, onIsle } from '../dino/layout';
 
 const S = 1600, K = S / (HALF * 2); // map pixels per metre
-export interface Blip { x: number; z: number; color: string; icon?: string; letter?: string; edge?: boolean; size?: number; yaw?: number }
+export interface Blip { x: number; z: number; color: string; icon?: string; letter?: string; edge?: boolean; size?: number; yaw?: number; kind?: string; id?: string; name?: string; note?: string }
 const paths = new Map<string, Path2D>(); const icon = (n: string) => { let p = paths.get(n); if (!p) paths.set(n, (p = new Path2D(ICON[n]))); return p; };
 export class GameMap {
   base: HTMLCanvasElement; way: V2 | null = null; route: V2[] = []; private routeT = 0; private routeKey = '';
@@ -34,6 +34,8 @@ export class GameMap {
   update(dt: number, goal: V2 | null) {
     this.routeT -= dt; const f = this.g.focus, t = goal ?? this.way; if (this.way && Math.hypot(this.way.x - f.x, this.way.z - f.z) < 14) this.way = null; if (!t) { this.route = []; return; } const key = `${Math.round(t.x / 5)},${Math.round(t.z / 5)}`; if (this.routeT > 0 && key === this.routeKey) return; this.routeT = 0.8; this.routeKey = key; const k = this.g.player.vehicle?.kind; this.route = (k && k !== 'car') || onIsle(f.x, f.z) || onIsle(t.x, t.z) ? [f, t] : navPath(f, t);
   }
+  /** Kinds switched off in the key, the kind being pointed at, and where each symbol was last drawn. */
+  hidden = new Set<string>(); focusKind = ''; hits: { x: number; y: number; r: number; b: Blip }[] = [];
   places(): Blip[] { return PLACES.map((p) => ({ x: p.x, z: p.z, color: '#f7f7fa', icon: p.icon, size: 9 })); }
   private mark(c: CanvasRenderingContext2D, x: number, y: number, b: Blip) {
     const s = b.size ?? 8; if (b.yaw != null) { c.save(); c.translate(x, y); c.rotate(-b.yaw + Math.PI); c.fillStyle = b.color; c.strokeStyle = '#10151f'; c.lineWidth = 2; c.beginPath(); c.moveTo(0, -s * 1.25); c.lineTo(s * 0.85, s); c.lineTo(0, s * 0.5); c.lineTo(-s * 0.85, s); c.closePath(); c.stroke(); c.fill(); c.restore(); return; }
@@ -52,8 +54,12 @@ export class GameMap {
     if (this.route.length > 1) { c.lineWidth = 5; c.strokeStyle = '#ff7a45'; c.lineJoin = c.lineCap = 'round'; c.beginPath(); this.route.forEach((p, i) => (i ? c.lineTo(X(p.x), Y(p.z)) : c.moveTo(X(p.x), Y(p.z)))); c.stroke(); }
     c.textAlign = 'center'; c.textBaseline = 'middle'; for (const l of labels) { c.font = '600 17px "Barlow Condensed",sans-serif'; c.lineWidth = 4; c.strokeStyle = 'rgba(16,21,31,.75)'; c.fillStyle = '#fff'; c.strokeText(l.text, X(l.x), Y(l.z)); c.fillText(l.text, X(l.x), Y(l.z)); }
     // Icons that would overlap are nudged apart so each stays readable.
-    const at = blips.map((b) => ({ x: X(b.x), y: Y(b.z), r: (b.size ?? 8) * 1.25, fix: !b.icon && !b.letter }));
+    blips = blips.filter((b) => !b.kind || !this.hidden.has(b.kind)); const at = blips.map((b) => ({ x: X(b.x), y: Y(b.z), r: (b.size ?? 8) * 1.25, fix: !b.icon && !b.letter }));
     for (let n = 0; n < 24; n++) for (let i = 0; i < at.length; i++) for (let j = 0; j < i; j++) { const p = at[i], q = at[j]; if (p.fix || q.fix) continue; const dx = p.x - q.x || 0.1, dy = p.y - q.y || 0.1, d = Math.hypot(dx, dy), k = (p.r + q.r + 2 - d) / 2 / d; if (k > 0) { p.x += dx * k; p.y += dy * k; q.x -= dx * k; q.y -= dy * k; } }
-    blips.forEach((b, i) => this.mark(c, at[i].x, at[i].y, { ...b, size: at[i].r })); if (this.way) this.mark(c, X(this.way.x), Y(this.way.z), { x: 0, z: 0, color: '#ff7a45', icon: 'pin', size: 12 });
+    this.hits = blips.map((b, i) => ({ x: at[i].x, y: at[i].y, r: at[i].r, b }));
+    blips.forEach((b, i) => { const on = !this.focusKind || b.kind === this.focusKind; c.globalAlpha = on ? 1 : 0.18; this.mark(c, at[i].x, at[i].y, { ...b, size: at[i].r * (this.focusKind && on ? 1.35 : 1) }); }); c.globalAlpha = 1;
+  }
+  /** The symbol under a point of the full map. */
+  pick(x: number, y: number): Blip | null { let best: Blip | null = null, bd = 6; for (const h of this.hits) { const d = Math.hypot(h.x - x, h.y - y) - h.r; if (d < bd && h.b.kind) { bd = d; best = h.b; } } return best;
   }
 }
