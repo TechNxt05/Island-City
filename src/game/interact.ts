@@ -15,8 +15,8 @@ export class Interact {
     const race = (id: string) => ({ name: 'Races', note: 'Pick an event and earn prize money.', run: () => m.raceList(id) }), ok = (o: Option): Option => (busy ? { text: o.text, run: () => g.toast('Finish your mission first', 'bad') } : o);
     const door = (id: string, text: string) => (isOpen(id, g.sky.hour) ? text : `${p.name}. ${opens(id)}`);
     switch (p.id) {
-      case 'home': return v ? null : { text: 'Your house', run: () => m.choose('Your house', [{ name: 'Go inside', note: 'Sleep, save or change clothes.', run: () => (hot ? g.toast('Lose the police first', 'bad') : g.enterRoom('home')) }, { name: 'Your vehicles', note: 'Bring one here or sell it.', run: () => m.owned() }]) };
-      case 'garage': return { text: 'Respray & Mods', run: () => m.garage() };
+      case 'home': return v ? null : { text: 'Your house', run: () => m.choose('Your house', [{ name: 'Go inside', note: 'Sleep, save or change clothes.', run: () => (hot ? g.toast('Lose the police first', 'bad') : g.enterRoom('home')) }, { name: 'Your garage', note: 'Walk among your cars, and customise them on the turntable.', run: () => (hot ? g.toast('Lose the police first', 'bad') : g.enterRoom('showroom')) }, { name: 'Your vehicles', note: 'Bring one here or sell it.', run: () => m.owned() }]) };
+      case 'garage': return { text: 'Respray & Mods', run: () => (v ? m.garage() : m.choose('Respray & Mods', [{ name: 'Your garage', note: 'Walk among your cars, and customise them on the turntable.', run: () => (hot ? g.toast('Lose the police first', 'bad') : g.enterRoom('showroom')) }])) };
       case 'dealer': return { text: 'Island Motors', run: () => m.choose('Island Motors', [{ name: 'Buy a vehicle', note: 'Cars, trucks and motorbikes.', run: () => m.dealer('land') }, ...(busy ? [] : [race('dealer')])]) };
       case 'hospital': return enter('hospital', 'Enter the hospital'); case 'diner': return enter('diner', 'Enter the diner'); case 'clothes': return enter('clothes', 'Enter the shop');
       case 'police': return hot && !v ? { text: 'Turn yourself in', run: () => g.bus.emit('busted', undefined) } : null;
@@ -35,9 +35,9 @@ export class Interact {
     return null;
   }
   private room(): Option | null {
-    const g = this.g, i = g.inside!, r = i.room, p = g.player.pos, s = r.spots.find((q) => dist2(q.x, q.z, p.x, p.z) < 2.2); if (dist2(r.exit.x, r.exit.z, p.x, p.z) < 1.6 && (r.id !== 'jail' || g.life.unlocked)) return { text: 'Leave', run: () => g.leaveRoom() }; if (!s) return null;
+    const g = this.g, i = g.inside!, r = i.room, p = g.player.pos, s = r.spots.find((q) => dist2(q.x, q.z, p.x, p.z) < 2.2); if (dist2(r.exit.x, r.exit.z, p.x, p.z) < 1.6 && (r.id !== 'jail' || g.life.unlocked)) return { text: 'Leave', run: () => g.leaveRoom() }; const car = r.id === 'showroom' ? g.showroom.option() : null; if (car) return car; if (!s) return null;
     const pay = (n: number, hp: number, msg: string) => { if (g.player.health >= 100) return g.toast('You are already in good shape', 'info'); if (!g.state.spend(n)) return g.toast('Not enough money', 'bad'); g.player.health = Math.min(100, g.player.health + hp); g.audio.cash(); g.toast(msg, 'good'); };
-    if (r.people) return g.life.spot(r.id, s.id, s.text, s); return { text: s.text, run: { sleep: () => g.sleep(), wardrobe: () => g.menus.wardrobe(false), shop: () => g.menus.wardrobe(true), meal: () => pay(MEAL, 50, 'That hit the spot'), heal: () => pay(60, 100, 'Good as new') }[s.id]! };
+    if (r.people) return g.life.spot(r.id, s.id, s.text, s); return { text: s.text, run: { sleep: () => g.sleep(), wardrobe: () => g.menus.wardrobe(false), shop: () => g.menus.wardrobe(true), meal: () => pay(MEAL, 50, 'That hit the spot'), heal: () => pay(60, 100, 'Good as new'), lift: () => g.enterRoom('showroom'), up: () => ('suite' in g.state.d.life.own ? g.enterRoom('suite') : g.toast('The lift goes to the Bayview penthouse. Buy it from Island Estates.', 'info')) }[s.id]! };
   }
   /** The available action, if any. */
   find(): Option | null {

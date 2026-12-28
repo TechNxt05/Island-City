@@ -32,7 +32,7 @@ export const hostile = (rep: number) => rep <= -40;
 export interface Prop { id: string; name: string; note: string; price: number; hourly: number; at: string }
 export const PROPS: Prop[] = [
   { id: 'wash', name: 'Car wash', note: 'Next to Respray & Mods.', price: 6000, hourly: 90, at: 'garage' }, { id: 'store', name: 'Corner store', note: 'Open day and night.', price: 12000, hourly: 170, at: 'store1' }, { id: 'cabs', name: 'Taxi firm', note: 'A share of every fare in the city.', price: 22000, hourly: 300, at: 'taxi' },
-  { id: 'bar', name: 'The Anchor', note: 'Drinks are free for the owner.', price: 32000, hourly: 420, at: 'bar' }, { id: 'suite', name: 'Hotel suite', note: 'Sleep at the Bayview for free.', price: 45000, hourly: 450, at: 'hotel' }, { id: 'club', name: 'Club Neon', note: 'The busiest floor on the island.', price: 75000, hourly: 950, at: 'club' }, { id: 'casino', name: 'Palm Casino', note: 'The house always wins. Now the house is you.', price: 160000, hourly: 1900, at: 'casino' },
+  { id: 'bar', name: 'The Anchor', note: 'Drinks are free for the owner.', price: 32000, hourly: 420, at: 'bar' }, { id: 'suite', name: 'Bayview penthouse', note: 'A home above the city, with a lift to your garage.', price: 45000, hourly: 450, at: 'hotel' }, { id: 'club', name: 'Club Neon', note: 'The busiest floor on the island.', price: 75000, hourly: 950, at: 'club' }, { id: 'casino', name: 'Palm Casino', note: 'The house always wins. Now the house is you.', price: 160000, hourly: 1900, at: 'casino' },
 ];
 export const TURF_HOURLY = 140, INCOME_CAP = 24;
 /** Money waiting to be collected. Each business stores up to a day of income. */

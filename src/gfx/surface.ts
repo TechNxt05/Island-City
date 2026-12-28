@@ -9,7 +9,7 @@ import { ENV_GLSL, env } from './env';
 import { FACADE_GLSL, signTexture } from './facade';
 
 /** What a vertex is made of. Stored in the second texture coordinate by Geo. */
-export const SURF = { plain: 0, glass: 1, paint: 2, wall: 3, brick: 4, leaf: 5, rock: 6, chrome: 7, rubber: 8, lamp: 9, tail: 10, cabin: 11, amber: 12, alloy: 13, cloth: 14, shade: 15, /** Roof tiles. */ tile: 16, bark: 17, /** Pavement slabs, 1.5 m. */ paving: 19, kerb: 20 } as const;
+export const SURF = { plain: 0, glass: 1, paint: 2, wall: 3, brick: 4, leaf: 5, rock: 6, chrome: 7, rubber: 8, lamp: 9, tail: 10, cabin: 11, amber: 12, alloy: 13, cloth: 14, shade: 15, /** Roof tiles. */ tile: 16, bark: 17, /** Pavement slabs, 1.5 m. */ paving: 19, kerb: 20, /** Indoor finishes. */ planks: 21, marble: 22, carpet: 23, smooth: 24, glow: 25, /** Window onto the skyline. */ view: 26, tiles: 27 } as const;
 /** Slices of the scanned texture strips. Same order as tools/bake-textures.py. */
 const LAYER = { asphalt: 0, concrete: 1, plaster: 2, brick: 3, grass: 4, sand: 5, rock: 6, leaves: 7 } as const, SIZE = 512;
 let signs: ReturnType<typeof signTexture> | null = null;
@@ -81,6 +81,20 @@ if(surf==19||surf==20){ bool kerb=surf==20; vec2 p=vPositionW.xz; float g=kerb?.
  vec2 mc=floor(p/23.),mq=p-(mc+vec2(.3)+.4*vec2(hash2(mc),hash2(mc+5.)))*23.; float mr=length(mq); if(mr<.42&&hash2(mc+9.)>.45){ float rg=step(.36,mr); vec2 gr=abs(fract(mq*9.)-.5); tar=mix(tar,vec3(.16,.155,.15)*(.7+.6*step(.3,max(gr.x,gr.y))*(1.-rg)+.25*rg),k); mark=0.; gloss=.35*k; rough=.45; }
  float oil=smoothstep(.72,.9,vnoise(p*.9+40.)*.7+vnoise(p*3.1)*.3); tar*=1.-.35*oil*k; float wear=smoothstep(.36,.62,vnoise(p*2.3)*.55+vnoise(p*8.)*.45)*.6+.25*vnoise(p*21.); vec3 paint=baseColor.rgb*(.72+.2*big); baseColor.rgb=mix(tar,mix(paint,tar*1.25,wear*.75*k+.12),mark); }
 #endif
+vec3 roomE=vec3(0.);
+#ifdef K_WORLD
+#ifndef TONED
+if(eRoom.z>0.&&surf==0) surf=24;
+if(surf>20){ vec2 p=vPositionW.xz; float w=length(fwidth(p)),k=1.-smoothstep(.02,.12,w);
+ if(surf==21){ vec2 q=p*vec2(5.6,.62); float row=floor(q.x); q.y+=hash2(vec2(row,3.))*7.; vec2 id=vec2(row,floor(q.y)),f=fract(q); float g=vnoise(vec2(p.x*70.,p.y*3.5)+id*13.)*.6+vnoise(vec2(p.x*24.,p.y*1.3)+id*5.)*.4,e=smoothstep(0.,.05,min(f.x,1.-f.x))*smoothstep(0.,.008,min(f.y,1.-f.y)); baseColor.rgb*=(.78+.36*hash2(id))*mix(.95,(.82+.3*g)*(.55+.45*e),k); gloss=.55; rough=.3; f0=.045; }
+ else if(surf==22){ float n=vnoise(p*.55)+.5*vnoise(p*1.7+3.)+.25*vnoise(p*4.3),v=(smoothstep(.022,.0,abs(n-.92))+.5*smoothstep(.014,.0,abs(n-.62)))*(.35+.65*vnoise(p*2.3+7.)); vec2 f=abs(fract(p/1.2)-.5); float e=smoothstep(.5,.494,max(f.x,f.y)); baseColor.rgb*=(.9+.14*n-.2*v)*mix(.98,.7+.3*e,k); gloss=.95; rough=.1; f0=.07; }
+ else if(surf==23){ vec2 q=fract(p/1.7)-.5; float rr=length(q),an3=atan(q.y,q.x),aa=max(w*.8,.006); float m=smoothstep(aa,0.,abs(rr-.27-.05*cos(an3*8.))-.008)+smoothstep(aa,0.,abs(rr-.12)-.006)+smoothstep(aa,0.,abs(abs(q.x)+abs(q.y)-.5)-.012); baseColor.rgb=mix(baseColor.rgb,vec3(.78,.56,.24),min(1.,m)*.75); baseColor.rgb*=.86+.24*vnoise(p*42.); }
+ else if(surf==27){ vec2 f=abs(fract(p/.6)-.5),id=floor(p/.6); float e=smoothstep(.5,.486,max(f.x,f.y)); baseColor.rgb*=(.93+.1*hash2(id))*mix(.96,.68+.32*e,k); gloss=.6; rough=.25; }
+ else if(surf==25) roomE=baseColor.rgb*1.15;
+ else if(surf==26){ vec3 d=-viewDirectionW,N=normalize(normalW),T2=cross(vec3(0,1,0),N); float dn=max(.03,abs(dot(d,N))),dt=dot(d,T2),px=dot(vPositionW,T2),ng=eSun.w; vec3 c=skyAt(normalize(d+vec3(0,.04,0)))+vec3(.02,.03,.06)*ng; for(int i=2;i>=0;i--){ float D=i==2?340.:i==1?170.:80.,W=i==2?26.:i==1?22.:19.,x=px+dt/dn*D,y=vPositionW.y-60.+d.y/dn*D; float id=floor(x/W),h=hash2(vec2(id,float(i)*7.+2.)),top=-34.+h*h*(i==2?70.:46.)+float(i)*5.; float fx=fract(x/W); if(y<top&&fx>.06){ vec2 g=vec2(fx*W/2.4,y/3.3),gi=floor(g),gf=fract(g); float win=step(.18,gf.x)*step(gf.x,.82)*step(.25,gf.y)*step(gf.y,.8),lit=step(.62,hash2(gi+id*3.1)); vec3 wall=mix(eHor.rgb*(.3+.25*h),vec3(.02,.025,.045),ng),wn=mix(eHor.rgb*.22,vec3(1.,.74,.42)*lit*(.5+.5*hash2(gi+9.)),ng); c=mix(mix(wall,wn,win),eHor.rgb*mix(1.,.35,ng),float(i)*.2); } } baseColor.rgb=vec3(0.); roomE=c; gloss=.5; rough=.05; }
+}
+#endif
+#endif
 vec3 facE=vec3(0.); float facG=0.;
 #ifdef K_FACADE
 ${FACADE_GLSL}
@@ -93,10 +107,15 @@ ${FACADE_GLSL}
 } }
 #endif
 #ifdef TONED
-if(surf==2){ if(vTone.a>.5) baseColor.rgb=vTone.rgb*min(1.,max(baseColor.r,max(baseColor.g,baseColor.b))*1.0366); gloss=1.; f0=.10; rough=.16; float fc=max(dot(normalW,viewDirectionW),0.); baseColor.rgb*=mix(.62,1.12,fc); if(eyeD<7.) baseColor.rgb*=1.+(hash2(floor(vLocal.xy*700.)+floor(vLocal.z*700.)*7.13)-.5)*.2*fc*(1.-eyeD/7.); }
+float look=vTone.a>.5?floor((vTone.a-.5)*.5):0.; vec3 coat=vTone.rgb;
+if(surf==13&&look>8.5) baseColor.rgb=vTone.rgb;
+if(surf==2&&look>.5&&look<8.5){ float x=abs(vLocal.x),on=0.,aa=fwidth(vLocal.x)+.002; float top=smoothstep(.25,.4,abs(normalW.y)+abs(vLocal.z)*.12);
+ if(look<1.5) on=smoothstep(aa,0.,abs(x-.2)-.11)*top; else if(look<2.5) on=smoothstep(aa,0.,x-.3)*top; else if(look<3.5){ float h=vLocal.y-.52-.03*vLocal.z; on=smoothstep(.012,0.,abs(h)-.035)*(1.-top)+smoothstep(.012,0.,abs(h-.075)-.012)*(1.-top); } else if(look<4.5) on=smoothstep(.0,.02,vLocal.y-1.); else on=smoothstep(aa,0.,abs(vLocal.x-.34)-.16)*top+.9*smoothstep(aa,0.,abs(vLocal.x-.08)-.03)*top;
+ vec3 ink=dot(vTone.rgb,vec3(.3,.59,.11))>.42?vec3(.035,.035,.04):vec3(.9,.9,.88); coat=mix(coat,ink,min(1.,on)); }
+if(surf==2){ if(vTone.a>.5) baseColor.rgb=coat*min(1.,max(baseColor.r,max(baseColor.g,baseColor.b))*1.0366); gloss=1.; f0=.10; rough=.16; float fc=max(dot(normalW,viewDirectionW),0.); baseColor.rgb*=mix(.62,1.12,fc); if(eyeD<7.) baseColor.rgb*=1.+(hash2(floor(vLocal.xy*700.)+floor(vLocal.z*700.)*7.13)-.5)*.2*fc*(1.-eyeD/7.); }
 else if(surf==0){ gloss=.25; rough=.5; } else if(surf==7){ gloss=1.; f0=.74; rough=.12; baseColor.rgb*=.75; } else if(surf==13){ gloss=1.; f0=.42; rough=.34; baseColor.rgb*=.85; } else if(surf==8){ gloss=.22; rough=.62; } else if(surf==9){ gloss=.8; f0=.12; rough=.15; } else if(surf==10||surf==12){ gloss=1.; f0=.06; rough=.12; } else if(surf==14&&vTone.a>.5) baseColor.rgb*=.35+.5*vTone.rgb;
 if(vDent>.02&&surf!=15&&surf!=11){ vec3 q=vLocal*2.6; vec3 dnm=vec3(cos(q.y*3.+q.z*2.),cos(q.z*3.4+q.x*2.2),cos(q.x*3.1+q.y*2.6)); normalW=normalize(normalW+dnm*min(.55,vDent*.8)); float sc=smoothstep(.62,.9,vnoise(vec2(vLocal.y*26.+vLocal.x*3.,(vLocal.z+vLocal.x)*5.))+vDent*.35-.1); if(surf==2){ baseColor.rgb=mix(baseColor.rgb,vec3(.33,.34,.36),sc*min(1.,vDent*1.4)); gloss*=1.-.5*min(1.,vDent); rough=mix(rough,.5,min(1.,vDent)); } else if(surf==9){ baseColor.rgb*=1.-.6*min(1.,vDent*1.5); } }
-float dirtK=vTone.a>.5?vTone.a-1.:-vTone.a;
+float dirtK=vTone.a>.5?vTone.a-1.-2.*look:-vTone.a;
 if(dirtK>.02&&surf!=15&&surf!=11&&surf!=14){ float low=1.-smoothstep(.15,1.25,vLocal.y),dk=clamp(dirtK*(low*1.5+.12)+(vnoise(vLocal.zy*7.)+vnoise(vLocal.xz*9.)-1.)*.5*dirtK,0.,.88); if(surf==1) dk*=.45; baseColor.rgb=mix(baseColor.rgb,vec3(.34,.27,.19),dk); gloss*=1.-dk; rough=mix(rough,.95,dk); f0*=1.-dk*.7; }
 #endif
 if(surf==1){ gloss=1.; f0=.16; rough=.12;
@@ -109,7 +128,7 @@ if(baseColor.r<.4) baseColor.rgb=vec3(.05,.06,.07); f0=.075; rough=.08;
 }
 float wet=0.,clearA=1.,shadeA=baseColor.r;
 #ifdef SCANNED
-if(surf!=1&&eyeD<320.){
+if(surf!=1&&surf<21&&eyeD<320.){
  vec3 an=abs(normalW); float lay=1.,sc=.33,amt=.5,bump=.5; vec2 q=vPositionW.xz; vec3 T=vec3(1,0,0),B=vec3(0,0,1);
  #ifndef K_ROAD
  if(an.y<max(an.x,an.z)){ if(an.x>an.z){ q=vPositionW.zy; T=vec3(0,0,1); B=vec3(0,1,0); } else { q=vPositionW.xy; T=vec3(1,0,0); B=vec3(0,1,0); } }
@@ -144,6 +163,15 @@ if(eSunC.w>.02&&normalW.y>.6&&surf!=5){ float lush=smoothstep(.02,.07,baseColor.
  wet=eSunC.w; baseColor.rgb*=1.-wet*.32; gloss=max(gloss,wet*mix(.35,.95,pud)*(1.-lush*.88)); rough=mix(rough,mix(.45,.08,pud),wet); normalW=normalize(mix(normalW,vec3(0,1,0),pud*wet)); f0=max(f0,.05); }
 #endif`,
       CUSTOM_FRAGMENT_BEFORE_FOG: `
+#ifdef K_WORLD
+#ifndef TONED
+if(eRoom.z>0.){ vec2 rel=vPositionW.xz-eRoom.xy,d=max(eRoom.zw-abs(rel),0.),c=(fract(rel/3.2)-.5)*3.2; float hy=vPositionW.y-60.,H=eMood.w,ao,li; bool club=eGain.w>.5;
+ if(abs(normalW.y)>.6){ ao=.6+.4*smoothstep(0.,1.7,min(d.x,d.y)); li=normalW.y>0.?exp(-dot(c,c)*.75)*.75:0.; if(normalW.y<0.&&hy>H-.6){ float q=length(c); color.rgb*=mix(vec3(1.,.96,.9),eMood.rgb,.6); if(!club) roomE+=eMood.rgb*(smoothstep(.17,.14,q)*1.5+exp(-q*3.)*.16); } }
+ else { float al=abs(normalW.x)>.6?rel.y:rel.x,cc=(fract(al/3.2)-.5)*3.2; ao=(.72+.28*smoothstep(0.,1.5,max(d.x,d.y)))*(.7+.3*smoothstep(0.,1.1,hy)); li=min(d.x,d.y)<.6?exp(-cc*cc*mix(3.5,.9,clamp((H-hy)/H,0.,1.)))*smoothstep(0.,H*.9,hy)*.6:.12; }
+ if(club){ li*=.15; if(normalW.y>.6) for(int i=0;i<5;i++){ float fi=float(i); vec2 s=vec2(sin(eMisc.x*.7+fi*1.9)*7.,cos(eMisc.x*.53+fi*2.3)*6.)-rel; vec3 hue=.5+.5*cos(fi*2.1+eMisc.x*.4+vec3(0.,2.1,4.2)); color.rgb+=(baseColor.rgb+.06)*hue*exp(-dot(s,s)*.55)*1.6; } }
+ color.rgb*=ao; color.rgb+=baseColor.rgb*eMood.rgb*li; }
+#endif
+#endif
 #ifdef K_LEAF
 { float th=pow(max(dot(-viewDirectionW,eSun.xyz),0.),3.); color.rgb+=baseColor.rgb*vec3(1.05,1.1,.55)*eSunC.rgb*(.10+.55*th)*clamp(aggShadow*2.-1.,0.,1.); }
 #endif
@@ -161,6 +189,7 @@ if(surf==1||facG>0.) sk=around(R,vPositionW,.06);
 #ifdef TONED
 sk=around(R,vPositionW,rough*rough); if(surf==7||surf==13) sk*=baseColor.rgb*1.45;
 #endif
+if(eRoom.z>0.) sk=roomSky(R,vPositionW)*(surf==7||surf==13?baseColor.rgb*1.45:vec3(1.));
 sk*=.75+.25*aggShadow;
 #ifdef CLEAR
 floor0=baseColor.r>.4?.05:.5; if(vDent>.12){ vec2 g=vLocal.xy*9.+vLocal.z*6.; float w1=abs(vnoise(g)-.5),w2=abs(vnoise(g*2.3+4.)-.5); float ck=(1.-smoothstep(.0,.035,min(w1,w2)))*min(1.,vDent*2.); color.rgb=mix(color.rgb,vec3(.75,.8,.82),ck); floor0=max(floor0,ck*.8); } clearA=fr+(1.-fr)*floor0; color.rgb=(sk*fr+color.rgb*(1.-fr)*floor0)/max(clearA,.001); fr=0.;
@@ -180,6 +209,7 @@ color.rgb+=sunHaze(-viewDirectionW)*(1.-CalcFogFactor());
 #ifdef TONED
 if(surf==9) color.rgb+=baseColor.rgb*eSun.w*.9; else if(surf==10) color.rgb+=vec3(.55,.02,.02)*(.12+eSun.w*.7); else if(surf==12) color.rgb+=vec3(.3,.12,.0)*eSun.w*.4;
 #endif
+color.rgb+=roomE;
 color.rgb=grade(color.rgb);
 #ifdef CLEAR
 color.a=clamp(clearA,0.,1.); if(surf==15) color=vec4(0.,0.,0.,shadeA);

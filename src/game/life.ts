@@ -69,7 +69,7 @@ export class Life {
       case 'slots': case 'blackjack': case 'roulette': return { text, run: () => g.lifeMenus[id]() };
       case 'darts': return { text, run: pay(50, () => this.play(new Timing('Darts', 3, 1, 0.12, 2), (ok) => { if (ok) { st.earn(130); g.toast('Bullseye, you win $130', 'good'); } else g.toast('You lost the game', 'info'); })) };
       case 'rumour': return { text, run: () => { const i = TREASURE.findIndex((_, k) => !st.d.treasure.includes(k)); if (i < 0) return g.toast('Nothing new to hear', 'info'); if (!st.spend(40)) return g.toast('Not enough money', 'bad'); g.audio.cash(); g.map.setWay({ x: TREASURE[i].x, z: TREASURE[i].z }); g.toast('A gem is hidden near your new waypoint', 'good'); } };
-      case 'rest': { const free = own('suite'); return { text: free ? 'Go up to your suite' : text, run: pay(120, () => g.sleep(), free) }; }
+      case 'rest': { const free = own('suite'); return free ? { text: 'Go up to your penthouse', run: () => g.enterRoom('suite') } : { text, run: pay(120, () => g.sleep()) }; }
       case 'lounge': return { text, run: pay(40, () => { g.player.health = 100; g.player.stamina = 1; g.toast('You feel looked after', 'good'); }) };
       case 'lift': return this.gym('strength', 'Weights', text); case 'bag': return this.gym('strength', 'Heavy bag', text); case 'run': return this.gym('stamina', 'Treadmill', text);
       case 'cell': return this.unlocked ? null : { text, run: () => this.play(new Timing('Cell lock', 4, 0.6, 0.16, 3), (ok) => { if (ok) { this.unlocked = true; g.player.teleport({ x: at.x, y: g.inside!.room.y + 0.05, z: at.z + 2 }, 0); g.toast('The cell is open. Get to the door.', 'good'); } else { g.toast('A guard heard you', 'bad'); this.sentence(3); g.leaveRoom(); } }) };
