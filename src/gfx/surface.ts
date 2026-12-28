@@ -1,3 +1,4 @@
+import { download } from '../core/download';
 import { MaterialPluginBase } from '@babylonjs/core/Materials/materialPluginBase';
 import { RawTexture2DArray } from '@babylonjs/core/Materials/Textures/rawTexture2DArray';
 import type { MaterialDefines } from '@babylonjs/core/Materials/materialDefines';
@@ -18,7 +19,7 @@ let detail: RawTexture2DArray | null = null, relief: RawTexture2DArray | null = 
 /** Loads the scanned surfaces. Without them the world falls back to plain colour, so a failed download is harmless. */
 export async function loadSurfaces(scene: Scene) {
   const one = async (n: string) => {
-    const r = await fetch(import.meta.env.BASE_URL + `assets/tex/${n}.jpg`); if (!r.ok) throw new Error(n); const b = await createImageBitmap(await r.blob()), c = document.createElement('canvas'); c.width = b.width; c.height = b.height; const x = c.getContext('2d', { willReadFrequently: true })!; x.drawImage(b, 0, 0); const px = new Uint8Array(x.getImageData(0, 0, b.width, b.height).data.buffer);
+    const b = await createImageBitmap(new Blob([await download(`tex/${n}.jpg`)], { type: 'image/jpeg' })), c = document.createElement('canvas'); c.width = b.width; c.height = b.height; const x = c.getContext('2d', { willReadFrequently: true })!; x.drawImage(b, 0, 0); const px = new Uint8Array(x.getImageData(0, 0, b.width, b.height).data.buffer);
     const t = RawTexture2DArray.CreateRGBATexture(px, SIZE, SIZE, b.height / SIZE, scene, true, false, Texture.TRILINEAR_SAMPLINGMODE); t.wrapU = t.wrapV = Texture.WRAP_ADDRESSMODE; t.anisotropicFilteringLevel = 4; b.close(); return t;
   };
   try { [detail, relief] = await Promise.all([one('detail'), one('relief')]); } catch (e) { console.warn('Detailed surfaces did not load; using plain ones.', e); }

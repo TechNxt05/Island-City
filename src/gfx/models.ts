@@ -1,3 +1,4 @@
+import { download, downloadJson } from '../core/download';
 import type { Part } from './geo';
 interface Rec { n: number; t: number; min: number[]; max: number[]; pivot: number[]; p: number; m: number; c: number; i: number; b?: ArrayBuffer; /** Same shape as another part, turned to face the other side. */ turn?: 1 }
 let index: Record<string, Record<string, Rec>> = {}, bin: ArrayBuffer;
@@ -7,17 +8,11 @@ const cache = new Map<string, Part>();
 /** Model files are stored compressed; plain ones still work. */
 export async function unzip(c: ArrayBuffer): Promise<ArrayBuffer> { const m = new Uint8Array(c, 0, 2); return m[0] === 31 && m[1] === 139 ? new Response(new Blob([c]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : c; }
 export async function loadModels(progress?: (f: number) => void) {
-  const base = import.meta.env.BASE_URL + 'assets/';
-  const [j, r] = await Promise.all([fetch(base + 'models.json').then((q) => q.json()), fetch(base + 'models.bin')]);
-  if (!r.ok) throw new Error('Could not download the game models');
-  index = Object.assign(j, extra);
-  const total = +(r.headers.get('content-length') ?? 0) || 1.1e6, chunks: Uint8Array[] = []; let got = 0; const rd = r.body!.getReader();
-  for (;;) { const { done, value } = await rd.read(); if (done) break; chunks.push(value); got += value.length; progress?.(Math.min(1, got / total)); }
-  const all = new Uint8Array(got); let o = 0; for (const c of chunks) { all.set(c, o); o += c.length; } bin = await unzip(all.buffer);
+  const [j, b] = await Promise.all([downloadJson<typeof index>('models.json'), download('models.bin', progress)]); index = Object.assign(j, extra); bin = await unzip(b);
 }
 /** Adds a smaller model file to the main one. */
 export async function loadPack(name: string) {
-  const base = import.meta.env.BASE_URL + 'assets/' + name, get = (e: string) => fetch(base + e).then((q) => { if (!q.ok) throw new Error('Could not download ' + name); return q; }), [j, b] = await Promise.all([get('.json').then((q) => q.json() as Promise<typeof index>), get('.bin').then((q) => q.arrayBuffer())]).then(async ([a, c]) => [a, await unzip(c)] as const);
+  const [j, b] = await Promise.all([downloadJson<typeof index>(name + '.json'), download(name + '.bin').then(unzip)]);
   for (const m of Object.values(j)) for (const r of Object.values(m)) r.b = b; Object.assign(extra, j); Object.assign(index, j);
 }
 export function part(name: string, key = 'body'): Part {

@@ -1,3 +1,4 @@
+import { download, downloadJson } from '../core/download';
 import { unzip } from '../gfx/models';
 import { Skeleton } from '@babylonjs/core/Bones/skeleton';
 import { Bone } from '@babylonjs/core/Bones/bone';
@@ -18,7 +19,7 @@ export class RigSet {
   data!: RigData; private src = new Map<string, Mesh>();
   constructor(private scene: Scene, private mat: StandardMaterial) {}
   /** The colour's fourth value says what the skin is made of (dinosaurs). */ keepAlpha = false;
-  async load(name: string) { const base = import.meta.env.BASE_URL + 'assets/' + name, [j, b] = await Promise.all([fetch(base + '.json').then((r) => { if (!r.ok) throw new Error(name); return r.json() as Promise<RigFile>; }), fetch(base + '.bin').then((r) => { if (!r.ok) throw new Error(name); return r.arrayBuffer().then(unzip); })]); this.data = new RigData(j, b); }
+  async load(name: string) { const [j, b] = await Promise.all([downloadJson<RigFile>(name + '.json'), download(name + '.bin').then(unzip)]); this.data = new RigData(j, b); }
   /** Colours as stored: red, green, blue and what it is made of (people: kind + 16 * slot). */
   body(id: string, key: string, recolor?: (c: Uint8Array) => void, material = this.mat): Mesh {
     const k = id + '|' + key; let m = this.src.get(k); if (!m) {
