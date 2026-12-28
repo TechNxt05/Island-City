@@ -49,8 +49,8 @@ export class Sky {
   private mood(top: Color3, hor: Color3, sun: Color3) {
     const h = this.hour, gold = Math.max(1 - Math.abs(h - 6.6) / 1.5, 1 - Math.abs(h - 18.3) / 1.7, 0) * (1 - this.rainT), n = this.night, r = this.rainT, wet = this.indoor || this.underwater ? 0 : this.wet;
     env.color('eTop', top); env.color('eHor', hor); env.sun(this.dir, n); env.color('eSunC', this.underwater || this.indoor ? Color3.Black() : sun, wet);
-    env.vec('eGrade', this.indoor ? 1 : 1.04 + gold * 0.04 + n * 0.12, (1.1 + gold * 0.1) * (1 - r * 0.28) * (1 - n * 0.12), this.indoor ? 0.2 : 0.42 - n * 0.2);
-    env.vec('eLift', gold * 0.012 + r * 0.008, 0.004 + r * 0.012 + n * 0.006, 0.018 + n * 0.03 + r * 0.018 - gold * 0.006); env.vec('eGain', 1 + gold * 0.05 - n * 0.05 - r * 0.03, 1 - gold * 0.005 - n * 0.02, 1 - gold * 0.07 + n * 0.06 + r * 0.03, this.club ? 1 : 0); env.push();
+    env.vec('eGrade', this.indoor ? 1 : 1.04 + gold * 0.04 + n * 0.12, (1.12 + gold * 0.1) * (1 - r * 0.26) * (1 - n * 0.1), this.indoor ? 0.2 : 0.48 - n * 0.22);
+    env.vec('eLift', gold * 0.012 + r * 0.008, 0.004 + r * 0.012 + n * 0.006, 0.018 + n * 0.03 + r * 0.018 - gold * 0.006); env.vec('eGain', 1.012 + gold * 0.05 - n * 0.06 - r * 0.03, 1 - gold * 0.005 - n * 0.02, 1 - gold * 0.07 + n * 0.06 + r * 0.03, this.club ? 1 : 0); env.push();
   }
   update(dt: number, eye: V3) {
     this.t += dt; this.hour = (this.hour + dt * this.rate) % 24;

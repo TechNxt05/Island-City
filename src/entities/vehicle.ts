@@ -1,3 +1,4 @@
+import { takesWing, wing } from './wings';
 import { Quaternion, TransformNode, Vector3, type InstancedMesh, type Scene } from '../gfx/babylon';
 import type { Bank } from '../gfx/bank';
 import { part, partKeys } from '../gfx/models';
@@ -41,8 +42,8 @@ export class Vehicle {
 
   /** Bodywork state: dents at the front, back, left and right from 0 to 1, and dirt from 0 to 1. */
   dents = [0, 0, 0, 0]; dirt = 0; private shown = -1;
-  /** Stripe pattern (0 to 5) and wheel colour chosen in the garage. */ look = { style: 0, rims: null as string | null };
-  setLook(o: { style?: number; rims?: string | null }) { this.look = { style: o.style ?? 0, rims: o.rims ?? null }; this.buildView(); }
+  /** Stripe pattern (0 to 5) and wheel colour chosen in the garage. */ look = { style: 0, rims: null as string | null, wing: 0 };
+  setLook(o: { style?: number; rims?: string | null; wing?: number }) { this.look = { style: o.style ?? 0, rims: o.rims ?? null, wing: o.wing ?? 0 }; this.buildView(); }
   private showWear(force = false) { const [f, b, l, r] = this.dents, k = f + b * 7 + l * 49 + r * 343 + Math.round(this.dirt * 24) * 0.37; if (!force && Math.abs(k - this.shown) < 0.01) return; this.shown = k; for (const m of this.all()) { m.instancedBuffers.wear?.set(f, b, l, r); const t = m.instancedBuffers.tone; if (t) t.a = t.a > 0.5 ? 1 + this.dirt * 0.9 + 2 * Math.floor((t.a - 0.5) / 2) : -this.dirt * 0.9; } }
   /** Marks the side that was hit. x and z point from the middle of the vehicle towards the blow. */
   dent(x: number, z: number, n: number) { const q = this.phys.body.rotation(), l = rotate({ x: -q.x, y: -q.y, z: -q.z, w: q.w }, { x, y: 0, z }), L = Math.hypot(l.x, l.z) || 1, a = l.x / L, c = l.z / L, add = (i: number, k: number) => { if (k > 0.35) this.dents[i] = Math.min(1, this.dents[i] + n * k); }; add(0, c); add(1, -c); add(2, a); add(3, -a); this.showWear(); }
@@ -69,7 +70,8 @@ export class Vehicle {
       const B = (k: string, tone = col) => { const m = this.bank.piece(d.model!, k, tone, this.dead); this.meshes.push(m); m.parent = this.bodyNode; return m; }; this.body = B('body'); const near = [this.body]; this.under = this.bank.shade(this.phys instanceof CarBody ? this.phys.spec.half.x * 2 : 1.9, this.length); this.under.parent = this.bodyNode; this.under.position.y = 0.012; this.meshes.push(this.under); near.push(this.under);
       if (!this.dead) { if (partKeys(d.model!).includes('glass')) near.push(B('glass')); this.person = B('driver', SHIRTS[this.id % SHIRTS.length]); }
       for (const k of this.bank.wheels(d.model!)) { const p = part(d.model!, k), i = (k.includes('front') ? 0 : 2) + (k.endsWith('left') ? 0 : 1), pos = new Vector3(p.pivot[0], p.pivot[1], p.pivot[2]); for (const q of [k, 'low-' + k]) { const m = this.bank.piece(d.model!, d.twoSizes ? q : q.replace('back', 'front') /* front and back share one shape */, this.look.rims ? hex(this.look.rims) : undefined, this.dead); if (this.look.rims && !this.dead) m.instancedBuffers.tone.a = 19; m.parent = this.bodyNode; m.rotationQuaternion = new Quaternion(); this.wheels.push({ m, i, pos }); if (q === k) near.push(m); else this.low.push(m); } }
-      this.levels = [near, [B('body1'), ...this.low], [B('body2'), ...this.low]]; this.detail(0);
+      const mid = [B('body1'), ...this.low]; if (this.look.wing && !this.dead && takesWing(d.model)) { const k = this.look.wing, m = this.bank.tone(this.bank.instance(`wing|${k}|${d.model}`, (g) => wing(g, d.model!, k)), col); m.parent = this.bodyNode; this.meshes.push(m); near.push(m); mid.push(m); }
+      this.levels = [near, mid, [B('body2'), ...this.low]]; this.detail(0);
     } else {
       this.body = this.bank.model(d.model!, d.scale!, col, this.dead); this.meshes.push(this.body); const s = d.scale!;
       for (const k of this.bank.wheels(d.model!)) {

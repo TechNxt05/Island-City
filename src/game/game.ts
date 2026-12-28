@@ -119,7 +119,7 @@ export class Game {
   }
   /** Heavy extras are fetched the first time one is switched on. */
   private extras: import('../gfx/effects').Effects | null = null;
-  private async applyExtras() { const s = this.settings; if (!this.extras && (s.bloom || s.rays || s.mirror)) { const { Effects } = await import('../gfx/effects'); this.extras ??= new Effects(this.scene, this.camera.cam, this.sky, this.water, this.cells); } this.extras?.set(s); }
+  private async applyExtras() { const q = this.settings, all = q.quality === 'ultra', s = { bloom: q.bloom || all, rays: q.rays || all, mirror: q.mirror || all, blur: q.blur || all, fine: all }; if (!this.extras && (s.bloom || s.rays || s.mirror || s.blur)) { const { Effects } = await import('../gfx/effects'); this.extras ??= new Effects(this.scene, this.camera.cam, this.sky, this.water, this.cells); } this.extras?.set(s); }
   applySettings() { void this.applyExtras(); this.input.sens = this.settings.sens; this.input.invertY = this.settings.invertY; this.audio.apply(); }
   /** Leaves the title screen and drops the player into the world. */
   async begin(fresh = false) {
@@ -207,7 +207,7 @@ export class Game {
       if (this.started && !v) pl.char.setVisible(this.camera.gap > 0.95);
       const eye = this.camera.eye; this.sky.underwater = eye.y < this.water.heightAt(eye.x, eye.z) - 0.05; this.cull(dt, eye); if (!this.started) this.sky.rate = 0; else this.sky.rate = 1 / 60; this.sky.update(dt, eye); this.water.update(dt, eye, this.sky); env.vec('eMisc', this.time % 3600, eye.x, eye.z, TREE_LOD(this.preset.near)); this.grass?.update(eye); this.fx.update(dt, eye, this.inside ? 0 : this.sky.wet); const lit = Math.round(this.sky.night * 48) / 50; if (lit !== this.mats.lights.level) { this.mats.lights.level = lit; this.mats.world.markDirty(true); } this.signals.update(this.time); this.wheel.update(this.time, Math.hypot(eye.x - 180, eye.z - 992) > this.sky.viewDist); this.glow.update(dt, eye, this.camera.yaw, this.sky.night, this.fleet.list, this.time); this.shadows(dt, this.started ? t : this.titleAt); if (this.started) this.hud.update(dt); this.audio.update(dt);
     }
-    if (this.started) this.touch.update(); this.extras?.update(dt); this.scene.render(); this.adapt(raw); this.input.endFrame();
+    if (this.started) this.touch.update(); this.extras?.update(dt, this.player.vehicle && !this.inside && !this.paused ? Math.abs(this.player.vehicle.speed) : 0); this.scene.render(); this.adapt(raw); this.input.endFrame();
   }
   private titleT = 0;
   /** Slow drift above a downtown junction behind the title. */

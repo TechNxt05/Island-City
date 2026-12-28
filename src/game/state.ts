@@ -1,7 +1,7 @@
 import { DEFS } from '../entities/vehicleDefs';
 import { repairWeapons, type Weapons } from './weapons';
 import { freshLife, repairLife, type LifeSave } from './underworld';
-export interface OwnedVehicle { id: string; paint: string | null; engine: number; armour: number; grip: number; /** Stripe pattern and wheel colour, if any. */ style?: number; rims?: string | null }
+export interface OwnedVehicle { id: string; paint: string | null; engine: number; armour: number; grip: number; /** Stripe pattern and wheel colour, if any. */ style?: number; rims?: string | null; /** Rear spoiler, 0 for none. */ wing?: number }
 export type Stat = 'escapes' | 'missions' | 'races' | 'fares' | 'deliveries' | 'distance' | 'knockouts' | 'busted' | 'wasted' | 'treasure' | 'jumps' | 'stolen' | 'playtime';
 export interface SaveData {
   v: 1; money: number; earned: number; skin: string; skins: string[]; garage: OwnedVehicle[]; missionsDone: string[]; best: Record<string, number>; treasure: number[]; jumps: number[]; stats: Partial<Record<Stat, number>>; hour: number; x: number; z: number; yaw: number; seenHelp: string[]; weapons: Weapons; armour: number; dino: DinoSave; life: LifeSave;

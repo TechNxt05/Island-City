@@ -19,7 +19,7 @@ export class Garage {
   active: Vehicle | null = null; private links = new Map<Vehicle, OwnedVehicle>(); private slots: Slot[] = AMBIENT.map((a) => ({ def: a.def, x: a.x, z: a.z, yaw: a.yaw, paint: a.paint ?? null, v: null, owned: null })); private t = 0;
   constructor(private g: Game) {}
   ownedOf(v: Vehicle) { return this.links.get(v) ?? null; }
-  private bind(v: Vehicle, o: OwnedVehicle) { v.owned = true; v.setMods(o); if (o.style || o.rims) v.setLook(o); this.links.set(v, o); }
+  private bind(v: Vehicle, o: OwnedVehicle) { v.owned = true; v.setMods(o); if (o.style || o.rims || o.wing) v.setLook(o); this.links.set(v, o); }
   /** Puts away the car that was last delivered. */
   recall() { const v = this.active, g = this.g; this.active = null; if (!v) return; if (g.player.vehicle === v) g.toggleVehicle(); this.links.delete(v); if (g.fleet.list.includes(v)) g.fleet.remove(v); }
   /** An empty stretch of kerb close to the player. */
