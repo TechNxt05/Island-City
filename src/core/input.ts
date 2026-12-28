@@ -10,7 +10,7 @@ export class Input {
   private lmb = false; private rmb = false; /** Weapon slot chosen with the number keys this frame. */ pick: number | null = null;
   onKey: ((code: string) => void) | null = null;
   constructor(private el: HTMLElement) {
-    addEventListener('keydown', (e) => { if ((e.target as HTMLElement)?.tagName === 'INPUT') return; if (['Space', 'ArrowUp', 'ArrowDown', 'Tab'].includes(e.code)) e.preventDefault(); if (!e.repeat) { this.down.add(e.code); const a = KEYS[e.code]; if (a) this.pressed.add(a); if (/^Digit[1-6]$/.test(e.code)) this.pick = +e.code[5] - 1; this.onKey?.(e.code); } });
+    addEventListener('keydown', (e) => { if ((e.target as HTMLElement)?.tagName === 'INPUT') return; if (['Space', 'ArrowUp', 'ArrowDown', 'Tab'].includes(e.code)) e.preventDefault(); if (!e.repeat) { this.down.add(e.code); const a = KEYS[e.code]; if (a) this.pressed.add(a); if (/^Digit[1-7]$/.test(e.code)) this.pick = +e.code[5] - 1; this.onKey?.(e.code); } });
     addEventListener('keyup', (e) => this.down.delete(e.code)); addEventListener('blur', () => { this.down.clear(); this.lmb = this.rmb = false; });
     addEventListener('mouseup', (e) => { if (e.button === 0) this.lmb = false; if (e.button === 2) this.rmb = false; }); el.addEventListener('contextmenu', (e) => e.preventDefault());
     addEventListener('mousemove', (e) => { if (this.locked && Math.abs(e.movementX) < 400) { this.lookX += e.movementX * 0.0024 * this.sens; this.lookY += e.movementY * 0.0024 * this.sens * (this.invertY ? -1 : 1); } });

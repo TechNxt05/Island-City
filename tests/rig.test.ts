@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { BUILT } from '../src/entities/craftModels';
-import { Pose, RigData, mixPose, palette, ride, sample, tilt } from '../src/entities/rig';
+import { Pose, RigData, mixPose, palette, ride, sample, shoulder, tilt } from '../src/entities/rig';
 
 const raw = readFileSync('public/assets/people.bin'), d = new RigData(JSON.parse(readFileSync('public/assets/people.json', 'utf8')), raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength) as ArrayBuffer), out = new Float32Array(d.n * 16), j = new Float32Array(d.n * 3), at = (b: string) => { const i = d.bone(b) * 3; return [j[i], j[i + 1], j[i + 2]]; };
 const pose = (skel: string, clip: string, t: number) => { const p = new Pose(d.n); sample(d, skel, clip, t, true, p); palette(d, skel, p, out, j); return p; };
@@ -10,5 +10,6 @@ describe('people', () => {
   it('looping clips join up without a jump', () => { for (const c of ['idle', 'walk', 'jog', 'sprint', 'swim']) { pose('men', c, 0); const a = at('Hand.R'); pose('men', c, d.length(c) - 0.001); const b = at('Hand.R'); expect(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), c).toBeLessThan(0.08); } });
   it('aiming points the gun hand forward, and tilting raises it', () => { const p = pose('men', 'aim', 0), h = at('Hand.R'); expect(h[2]).toBeGreaterThan(0.25); const m = Uint8Array.from(d.file.bones, (b) => (/Hips|Abdomen|Leg|Foot/.test(b) ? 0 : 1)); tilt(p, -0.5, m); palette(d, 'men', p, out, j); expect(at('Hand.R')[1]).toBeGreaterThan(h[1] + 0.1); });
   it('riders hold the bars and rest their feet on the pegs', () => { for (const skel of ['men', 'women']) for (const [id, b] of Object.entries(BUILT)) if (b.ride) { const r = b.ride, p = new Pose(d.n); ride(d, skel, p, r, 1); palette(d, skel, p, out, j); for (const [s, k] of [['L', 1], ['R', -1]] as const) for (const [n, t] of [['Hand', r.hand], ['Foot', r.foot]] as const) { const a = at(`${n}.${s}`); expect(Math.hypot(Math.abs(a[0]) - t[0], a[1] - t[1], a[2] - t[2]), `${skel} ${id} ${n}.${s} ${k}`).toBeLessThan(0.05); } expect(at('Head')[1], id).toBeGreaterThan(r.hips[0] + 0.35); } });
+  it('long guns keep both hands on the weapon', () => { for (const skel of ['men', 'women']) for (const pitch of [0, -0.4, 0.4]) { const p = pose(skel, 'aim', 0), aim = Array.from(p.q.slice(d.bone('Hand.R') * 4, d.bone('Hand.R') * 4 + 4)); shoulder(d, skel, p, { right: [-0.11, 0, 0.2], left: [-0.3, 0, -0.04] }, pitch, 1); palette(d, skel, p, out, j); const r = at('Hand.R'), l = at('Hand.L'), c = at('Chest'); expect(Math.hypot(r[0] - c[0], r[1] - c[1], r[2] - c[2])).toBeCloseTo(Math.hypot(0.11, 0.2), 1); expect(Math.hypot(r[0] - l[0], r[1] - l[1], r[2] - l[2])).toBeCloseTo(0.303, 1); aim.forEach((v, i) => expect(p.q[d.bone('Hand.R') * 4 + i]).toBeCloseTo(v, 4)); } });
   it('blending keeps rotations valid', () => { const a = pose('men', 'sprint', 0.2), b = pose('men', 'die', 1); mixPose(a, b, 0.5); for (let i = 0; i < a.q.length; i += 4) expect(Math.hypot(a.q[i], a.q[i + 1], a.q[i + 2], a.q[i + 3])).toBeCloseTo(1, 4); });
 });

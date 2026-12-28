@@ -1,6 +1,6 @@
 import type { V3 } from '../core/math';
 /** Weapon rules with no rendering attached, so they can be tested without a browser. */
-export type WeaponId = 'fists' | 'bat' | 'pistol' | 'shotgun' | 'rifle' | 'tranq';
+export type WeaponId = 'fists' | 'bat' | 'pistol' | 'shotgun' | 'rifle' | 'tranq' | 'machete';
 export interface WeaponDef { id: WeaponId; name: string; note: string; gun: boolean; dmg: number; /** Seconds between shots or swings. */ gap: number; mag: number; pellets: number; /** Cone in radians when standing still and aiming. */ spread: number; range: number; reload: number; auto: boolean; price: number; ammo: number; ammoPrice: number; loud: number; kick: number }
 export const WEAPONS: Record<WeaponId, WeaponDef> = {
   fists: { id: 'fists', name: 'Fists', note: '', gun: false, dmg: 16, gap: 0.42, mag: 0, pellets: 0, spread: 0, range: 1.9, reload: 0, auto: false, price: 0, ammo: 0, ammoPrice: 0, loud: 0, kick: 0 },
@@ -9,8 +9,16 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   shotgun: { id: 'shotgun', name: 'Shotgun', note: 'Very strong up close, weak at a distance.', gun: true, dmg: 15, gap: 0.85, mag: 6, pellets: 8, spread: 0.05, range: 38, reload: 2.2, auto: false, price: 2200, ammo: 18, ammoPrice: 110, loud: 60, kick: 0.05 },
   rifle: { id: 'rifle', name: 'Rifle', note: 'Hold to keep firing. Long range.', gun: true, dmg: 22, gap: 0.105, mag: 30, pellets: 1, spread: 0.011, range: 150, reload: 1.9, auto: true, price: 5200, ammo: 90, ammoPrice: 180, loud: 70, kick: 0.011 },
   tranq: { id: 'tranq', name: 'Tranquilliser', note: 'Puts people and animals to sleep. Quiet.', gun: true, dmg: 0, gap: 1.1, mag: 1, pellets: 1, spread: 0.002, range: 120, reload: 1.1, auto: false, price: 1500, ammo: 12, ammoPrice: 90, loud: 6, kick: 0.02 },
+  machete: { id: 'machete', name: 'Machete', note: 'Quicker than a bat, with a shorter reach.', gun: false, dmg: 38, gap: 0.6, mag: 0, pellets: 0, spread: 0, range: 2.2, reload: 0, auto: false, price: 280, ammo: 0, ammoPrice: 0, loud: 0, kick: 0 },
 };
-export const ORDER: WeaponId[] = ['fists', 'bat', 'pistol', 'shotgun', 'rifle', 'tranq'];
+export const ORDER: WeaponId[] = ['fists', 'bat', 'pistol', 'shotgun', 'rifle', 'tranq', 'machete'];
+/** Shape facts from tools/guns, in metres: [forward, up] of the muzzle and of the left hand, and [right, forward, up] of the port that cases leave from. `travel` is how far the slide, bolt or pump moves; `wait` is the pause before a hand-worked one starts. */
+export const FIT: Partial<Record<WeaponId, { muzzle: [number, number]; port: [number, number, number]; left?: [number, number]; travel: number; time: number; wait: number; shell?: 'shell' | 'cartridge' }>> = {
+  pistol: { muzzle: [0.147, 0.0355], port: [0.013, 0.05, 0.041], travel: 0.03, time: 0.09, wait: 0, shell: 'shell' },
+  shotgun: { muzzle: [0.561, 0.036], port: [0.02, 0.04, 0.026], left: [0.325, -0.018], travel: 0.085, time: 0.34, wait: 0.26, shell: 'cartridge' },
+  rifle: { muzzle: [0.507, 0.043], port: [0.017, 0.045, 0.042], left: [0.225, 0.01], travel: 0.035, time: 0.07, wait: 0, shell: 'shell' },
+  tranq: { muzzle: [0.586, 0.034], port: [0.016, 0.02, 0.04], left: [0.22, -0.012], travel: 0.05, time: 0.4, wait: 0.35 },
+};
 export const ARMOUR_PRICE = 350, AMMO_CAP = 6;
 export interface Held { mag: number; ammo: number }
 export type Weapons = Partial<Record<WeaponId, Held>>;

@@ -51,7 +51,7 @@ export class Physics {
     return this.world.createCollider(RAPIER.ColliderDesc.cylinder(hh, r).setTranslation(x, y, z).setCollisionGroups(GROUPS.static));
   }
   /** First hit with the body it belongs to, which is null for the map. */
-  hit(o: V3, d: V3, max: number, groups = GROUPS.hitSolid): { t: number; body: RAPIER.RigidBody | null } | null { const h = this.world.castRay(new RAPIER.Ray(o, d), max, true, undefined, groups); return h ? { t: h.timeOfImpact, body: h.collider.parent() } : null; }
+  hit(o: V3, d: V3, max: number, groups = GROUPS.hitSolid): { t: number; body: RAPIER.RigidBody | null; n: V3 } | null { const h = this.world.castRayAndGetNormal(new RAPIER.Ray(o, d), max, true, undefined, groups); return h ? { t: h.timeOfImpact, body: h.collider.parent(), n: h.normal } : null; }
   /** Distance to the first hit, or null. */
   ray(o: V3, d: V3, max: number, groups = GROUPS.hitWorld, exclude?: RAPIER.RigidBody): number | null {
     const h = this.world.castRay(new RAPIER.Ray(o, d), max, true, undefined, groups, undefined, exclude);

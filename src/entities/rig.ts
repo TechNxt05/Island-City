@@ -37,16 +37,26 @@ const turn = (q: Q, v: V): V => { const [x, y, z, w] = q, a = 2 * (y * v[2] - z 
 const len = (v: V) => Math.hypot(v[0], v[1], v[2]), less = (a: V, b: V): V => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], plus = (a: V, b: V, k = 1): V => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], dot = (a: V, b: V) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 /** Shortest rotation from one direction to another. */
 const arc = (a: V, b: V): Q => { const w = len(a) * len(b) + dot(a, b), q: Q = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0], w], L = Math.hypot(...q) || 1; return [q[0] / L, q[1] / L, q[2] / L, q[3] / L]; };
+type Off = Float32Array; const offset = (o: Off, b: number): V => [o[b * 3], o[b * 3 + 1], o[b * 3 + 2]], getQ = (p: Pose, b: number): Q => [p.q[b * 4], p.q[b * 4 + 1], p.q[b * 4 + 2], p.q[b * 4 + 3]], setQ = (p: Pose, b: number, q: Q) => p.q.set(q, b * 4), tip = (a: number): Q => [Math.sin(a / 2), 0, 0, Math.cos(a / 2)];
+const jointAt = (d: RigData, off: Off, p: Pose, b: number): V => { const a = d.parent[b]; return a < 0 ? [p.h[0], p.h[1], p.h[2]] : plus(jointAt(d, off, p, a), turn(getQ(p, a), offset(off, b))); };
+/** Bends an arm or leg so its end reaches a goal. The pole is the way the elbow or knee points. */
+function limb(d: RigData, off: Off, p: Pose, U: number, L: number, E: number, goal: V, pole: V) {
+  const from = jointAt(d, off, p, U), oL = offset(off, L), oE = offset(off, E), a = len(oL), b = len(oE); let dir = less(goal, from); const D = Math.max(Math.abs(a - b) + 0.02, Math.min(len(dir), (a + b) * 0.995)); dir = plus([0, 0, 0], dir, 1 / (len(dir) || 1));
+  const side = plus(pole, dir, -dot(pole, dir)), c = (a * a + D * D - b * b) / (2 * D), h = Math.sqrt(Math.max(0, a * a - c * c)), knee = plus(plus(from, dir, c), side, h / (len(side) || 1)), base = getQ(p, d.parent[U]);
+  const qu = mul(arc(turn(base, oL), less(knee, from)), base), ql = mul(arc(turn(qu, oE), less(plus(from, dir, D), knee)), qu); setQ(p, U, qu); setQ(p, L, ql); setQ(p, E, ql);
+}
 /** Riding pose: leans the back, then bends arms and legs so that hands reach the bars and feet reach the pegs. */
 export function ride(d: RigData, skel: string, p: Pose, r: Ride, scale: number) {
-  const off = d.get(skel).off, o = (b: number): V => [off[b * 3], off[b * 3 + 1], off[b * 3 + 2]], set = (b: number, q: Q) => p.q.set(q, b * 4), get = (b: number): Q => [p.q[b * 4], p.q[b * 4 + 1], p.q[b * 4 + 2], p.q[b * 4 + 3]], tip = (a: number): Q => [Math.sin(a / 2), 0, 0, Math.cos(a / 2)];
-  for (let b = 0; b < d.n; b++) { const n = d.file.bones[b]; set(b, tip(n === 'Hips' ? r.lean * 0.45 : n === 'Abdomen' ? r.lean * 0.8 : n === 'Neck' ? r.lean * 0.55 : n === 'Head' ? r.lean * 0.12 : r.lean * 1.1)); }
-  p.h[0] = 0; p.h[1] = r.hips[0] / scale; p.h[2] = r.hips[1] / scale; const at = (b: number): V => { const a = d.parent[b]; return a < 0 ? [p.h[0], p.h[1], p.h[2]] : plus(at(a), turn(get(a), o(b))); };
-  for (const s of ['L', 'R']) for (const [up, lo, end, to, pole] of [['UpperArm', 'LowerArm', 'Hand', r.hand, [0.75, -0.65, -0.1]], ['UpperLeg', 'LowerLeg', 'Foot', r.foot, [0.3, 0.6, 1]]] as [string, string, string, V, V][]) {
-    const U = d.bone(`${up}.${s}`), L = d.bone(`${lo}.${s}`), E = d.bone(`${end}.${s}`), from = at(U), k = Math.sign(from[0]) || 1, goal: V = [(to[0] * k) / scale, to[1] / scale, to[2] / scale], a = len(o(L)), b = len(o(E)); let dir = less(goal, from); const D = Math.min(len(dir), (a + b) * 0.995); dir = plus([0, 0, 0], dir, 1 / (len(dir) || 1));
-    const out: V = [pole[0] * k, pole[1], pole[2]], side = plus(out, dir, -dot(out, dir)), c = (a * a + D * D - b * b) / (2 * D), h = Math.sqrt(Math.max(0, a * a - c * c)), knee = plus(plus(from, dir, c), side, h / (len(side) || 1)), tipAt = plus(from, dir, D);
-    const base = get(d.parent[U]), qu = mul(arc(turn(base, o(L)), less(knee, from)), base); set(U, qu); const ql = mul(arc(turn(qu, o(E)), less(tipAt, knee)), qu); set(L, ql); set(E, end === 'Foot' ? tip(0.12) : ql);
-  }
+  const off = d.get(skel).off; for (let b = 0; b < d.n; b++) { const n = d.file.bones[b]; setQ(p, b, tip(n === 'Hips' ? r.lean * 0.45 : n === 'Abdomen' ? r.lean * 0.8 : n === 'Neck' ? r.lean * 0.55 : n === 'Head' ? r.lean * 0.12 : r.lean * 1.1)); }
+  p.h[0] = 0; p.h[1] = r.hips[0] / scale; p.h[2] = r.hips[1] / scale;
+  for (const s of ['L', 'R']) { const k = Math.sign(jointAt(d, off, p, d.bone('UpperArm.' + s))[0]) || 1, at = (v: V): V => [(v[0] * k) / scale, v[1] / scale, v[2] / scale]; limb(d, off, p, d.bone('UpperArm.' + s), d.bone('LowerArm.' + s), d.bone('Hand.' + s), at(r.hand), [0.75 * k, -0.65, -0.1]); const f = d.bone('Foot.' + s); limb(d, off, p, d.bone('UpperLeg.' + s), d.bone('LowerLeg.' + s), f, at(r.foot), [0.3 * k, 0.6, 1]); setQ(p, f, tip(0.12)); }
+}
+/** Two-handed hold. `right` is the right hand from the chest, turned with the aim; `left` is the left hand from the right one, in the right hand's own directions. */
+export interface Stance { right: V; left: V | null }
+export function shoulder(d: RigData, skel: string, p: Pose, s: Stance, pitch: number, k: number) {
+  const off = d.get(skel).off, R = d.bone('Hand.R'), L = d.bone('Hand.L'), q = getQ(p, R), now = jointAt(d, off, p, R), want = plus(jointAt(d, off, p, d.bone('Chest')), turn(tip(-pitch), s.right)), goal = plus(now, less(want, now), k);
+  limb(d, off, p, d.bone('UpperArm.R'), d.bone('LowerArm.R'), R, goal, [-0.7, -1, -0.3]); setQ(p, R, q); if (!s.left) return; const from = jointAt(d, off, p, L), to = plus(jointAt(d, off, p, R), turn(q, s.left)); limb(d, off, p, d.bone('UpperArm.L'), d.bone('LowerArm.L'), L, plus(from, less(to, from), k), [0.6, -1, -0.1]);
+  const palm = getQ(p, L), axis = turn(palm, offset(off, L)), n = Math.sin(1.05 * k) / (len(axis) || 1); setQ(p, L, mul([axis[0] * n, axis[1] * n, axis[2] * n, Math.cos(1.05 * k)], palm)); // palm up, under the barrel
 }
 /** Turns a pose into one matrix per bone, and records where each joint ends up. */
 export function palette(d: RigData, skel: string, p: Pose, out: Float32Array, joints: Float32Array) {

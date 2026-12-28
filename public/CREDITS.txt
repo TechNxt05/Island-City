@@ -12,11 +12,10 @@ ISLAND CITY - CREDITS AND LICENCES
   Licence: https://creativecommons.org/publicdomain/zero/1.0/
   Credit is not required by the licence. It is given with thanks.
 
-People, moves and weapons (CC0 1.0, public domain)
+People, moves and animals (CC0 1.0, public domain)
   By Quaternius, quaternius.com. Modified for this game: merged, recoloured, retargeted.
   - Ultimate Modular Men, Ultimate Modular Women
   - Universal Animation Library
-  - Ultimate Gun Pack
   - Animated Dinosaur Pack
 
 Surface textures (CC0 1.0, public domain)
@@ -27,6 +26,7 @@ Surface textures (CC0 1.0, public domain)
 Made for this game
   Cars, vans, lorries and motorbikes (tools/cars, shaped with Blender). Their names
   and badges are invented and not connected with any real maker.
+  Weapons (tools/guns), also our own designs.
   Jet ski, helicopters, planes, submarine, island, roads, interiors,
   textures, all sounds and all music. Sounds and music are generated in the browser.
 
