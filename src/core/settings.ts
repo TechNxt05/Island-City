@@ -7,5 +7,9 @@ export const PRESET = {
   high: { view: 1000, near: 230, ground: 340, shadow: 2048, trees: 1, sky: true, traffic: 14, peds: 20, res: 1, detail: true },
 } as const;
 const KEY = 'island-city-settings';
-export function loadSettings(): Settings { try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }; } catch { return { ...DEFAULTS }; } }
+/** Phones start on the lightest graphics. The player can raise them in the settings. */
+const phone = (): Partial<Settings> => (matchMedia('(pointer: coarse)').matches ? { quality: 'low' } : {});
+/** Phones pack more pixels into each unit of screen, so they draw finer than a laptop would. */
+export const sharpness = () => (matchMedia('(pointer: coarse)').matches ? Math.min(1.6, Math.max(1, devicePixelRatio * 0.6)) : 1);
+export function loadSettings(): Settings { try { return { ...DEFAULTS, ...phone(), ...JSON.parse(localStorage.getItem(KEY) ?? '{}') }; } catch { return { ...DEFAULTS, ...phone() }; } }
 export function saveSettings(s: Settings) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* private mode */ } }

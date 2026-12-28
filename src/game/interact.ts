@@ -50,6 +50,6 @@ export class Interact {
     const g = this.g; if (g.life.timing) { g.hud.prompt = { key: 'E', text: 'Stop the marker inside the zone' }; if (g.input.hit('interact')) g.life.press(); return; }
     const o = this.find(), v = g.player.vehicle; if (o) { g.hud.prompt = { key: 'E', text: o.text }; if (g.input.hit('interact')) o.run(); return; }
     if (!v && !g.inside && !g.player.dead) { const n = g.nearVehicle(); if (n) { g.hud.prompt = { key: 'F', text: `${n.driver === 'traffic' ? 'Take' : 'Enter'} ${n.def.name}` }; return; } }
-    g.hud.prompt = !g.input.locked && !g.input.gamepad && g.time - g.startedAt < 12 && !v ? { key: 'Click', text: 'Look around with the mouse' } : null;
+    g.hud.prompt = !g.input.locked && !g.input.gamepad && !g.input.touching && g.time - g.startedAt < 12 && !v ? { key: 'Click', text: 'Look around with the mouse' } : null;
   }
 }

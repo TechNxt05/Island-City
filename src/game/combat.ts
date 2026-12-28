@@ -53,6 +53,7 @@ export class Combat {
     const able = !pl.vehicle && !pl.dead && !pl.swimming && !pl.chute && pl.stun <= 0 && !g.races.active; if (this.owner !== pl.char) this.dress(); const seen = able && pl.char.root.isEnabled(); this.mesh?.setEnabled(seen); this.slide?.setEnabled(seen); this.mag?.setEnabled(seen); this.work(dt);
     if (!able || g.inside) { this.aiming = this.blocking = false; pl.aim = null; pl.crouch = false; pl.char.upper(''); this.wasFire = a.fire; if (this.loadT > 0) this.loadT = 0; return; }
     if (i.pick != null && ORDER[i.pick]) { const id = ORDER[i.pick]; if (this.has(id)) this.equip(id); else g.toast(`You do not have a ${WEAPONS[id].name.toLowerCase()}`, 'info'); } if (i.hit('weapon')) this.next(); if (i.hit('crouch')) pl.crouch = !pl.crouch; if (i.hit('dodge')) pl.dodge(g.camera.yaw, a);
+    if (i.touching && a.aim && this.def.gun) this.assist(dt);
     const w = this.def, h = this.held, press = (a.fire && !this.wasFire) || i.hit('attack'); this.wasFire = a.fire; this.aiming = w.gun && a.aim && !pl.rolling; this.blocking = !w.gun && a.aim && !pl.rolling && this.cd <= 0.1; pl.aim = this.aiming || (w.gun && a.fire && !pl.rolling) ? g.camera.yaw : this.blocking ? g.camera.yaw : null; pl.char.pitch += ((this.aiming || a.fire ? -g.camera.pitch : w.gun && this.loadT <= 0 ? -0.38 : 0) - pl.char.pitch) * Math.min(1, dt * 14);
     if (w.gun && h) {
       if (this.loadT > 0 && (this.loadT -= dt) <= 0) { reload(w.id, h); g.audio.reload(); } if (i.hit('flip') && this.loadT <= 0 && h.mag < w.mag) this.startReload();
@@ -64,6 +65,8 @@ export class Combat {
       if (this.blocking) pl.char.upper('guard', 1.6, false); else if (w.range > 2 && !w.gun) pl.char.upper('armed'); else pl.char.upper('');
     }
   }
+  /** Thumbs are less exact than a mouse: while aiming, the view eases onto somebody already close to the crosshair. */
+  private assist(dt: number) { const c = this.g.camera, e = c.eye; let best = 0.13, dy = 0, dp = 0; for (const t of this.targets()) { const d = dist2(t.x, t.z, e.x, e.z); if (d < 3 || d > 60) continue; const y = wrapAngle(Math.atan2(t.x - e.x, t.z - e.z) - c.yaw), p = Math.atan2(e.y - (t.y + (t.tall ?? 1.8) * 0.62), d) - c.pitch, off = Math.hypot(y, p); if (off < best) { best = off; dy = y; dp = p; } } const k = Math.min(1, dt * 5); c.yaw = wrapAngle(c.yaw + dy * k); c.pitch += dp * k; }
   private startReload() { const h = this.held; if (!h || !h.ammo) return; this.loadT = this.def.reload; this.g.player.char.upper(''); }
   private swing(kick: boolean) {
     const g = this.g, pl = g.player, w = this.def, p = pl.pos, reach = kick ? 2.1 : w.range, dmg = (kick ? 20 : w.dmg) * g.life.power('strength'); this.cd = kick ? 0.7 : w.gap; if (kick) pl.char.kick(); else if (w.id !== 'fists') pl.char.act('swing', w.id === 'bat' ? 1.7 : 2.1); else { this.side ^= 1; pl.char.act(this.side ? 'cross' : 'jab', 1.7); }
