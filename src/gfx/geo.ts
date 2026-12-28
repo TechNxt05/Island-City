@@ -3,7 +3,7 @@ import { rotate, type Q4, type V3 } from '../core/math';
 
 export type RGB = readonly [number, number, number];
 export const hex = (h: string): RGB => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
-export const GLASS = 254, PAINT = 253;
+export const GLASS = 254, PAINT = 253, /** Neon and bulbs, lit day and night. */ GLOW = 252;
 
 /** One baked model part: positions, normals, colours with a flag in alpha. */
 export interface Part { pos: Float32Array; nor: Int8Array; col: Uint8Array; idx: Uint16Array; min: number[]; max: number[]; pivot: number[] }
@@ -41,7 +41,7 @@ export class Geo {
     this.col[i * 4] = r; this.col[i * 4 + 1] = g; this.col[i * 4 + 2] = b; this.col[i * 4 + 3] = 255;
     // Glass picks a cell of the night-light texture; everything else reads the black cell.
     if (cell >= 0) this.uv[i * 4] = cell; else if (flag === GLASS) { const h = Math.imul(Math.floor(y / 3.1) * 7 + Math.floor((x + 5000) / 4) * 131 + Math.floor((z + 5000) / 4) * 17, 2654435761) >>> 0; this.uv[i * 4] = 8 + (h % 240); } else this.uv[i * 4] = 0;
-    this.uv[i * 4 + 1] = flag === GLASS ? 1 : flag === PAINT ? this.wallSurf : flag > 239 && flag < 250 ? 255 - flag /* vehicle parts, see tools/cars/kit.py */ : this.surf;
+    this.uv[i * 4 + 1] = flag === GLASS ? 1 : flag === GLOW ? 25 /* SURF.glow */ : flag === PAINT ? this.wallSurf : flag > 239 && flag < 250 ? 255 - flag /* vehicle parts, see tools/cars/kit.py */ : this.surf;
     return i;
   }
 

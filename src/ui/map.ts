@@ -1,6 +1,6 @@
 import type { Game } from '../game/game';
 import { ICON } from './icons';
-import { BLOCKS, CITY_X, CITY_Z, DECKS, HALF, IND_X, IND_Z, PLACES, RUNWAY, SUB_X, SUB_Z, TAXI } from '../world/layout';
+import { BLOCKS, BRIDGE, CITY_X, CITY_Z, DECKS, HALF, IND_X, IND_Z, PLACES, RUNWAY, SUB_X, SUB_Z, TAXI } from '../world/layout';
 import { circuitLine, navPath, roads } from '../world/roads';
 import { GRID, CELL } from '../world/layout';
 import { heights } from '../world/terrain';
@@ -20,8 +20,10 @@ export class GameMap {
     rect(RUNWAY.x - 21, RUNWAY.z0, RUNWAY.x + 21, RUNWAY.z1, '#5a5d68'); rect(TAXI.x - 10, RUNWAY.z0 + 30, -520, 430, '#6d717d'); rect(400, -90, 800, -42, '#6d717d'); for (const d of DECKS) rect(d.x - d.hx, d.z - d.hz, d.x + d.hx, d.z + d.hz, d.wood ? '#a57b52' : '#8f929c');
     for (let i = 0; i < 5; i++) for (let j = 0; j < 4; j++) rect(CITY_X[i] + 6, CITY_Z[j] + 6, CITY_X[i + 1] - 6, CITY_Z[j + 1] - 6, { park: '#6fae5a', police: '#8fa8d8', hospital: '#e4a5a5' }[BLOCKS[`${i},${j}`] as 'park'] ?? '#b9bac2'); for (let i = 0; i < 4; i++) rect(SUB_X[i] + 6, SUB_Z[1] + 6, SUB_X[i + 1] - 6, SUB_Z[0] - 6, '#9cc487'); for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) rect(IND_X[i] + 7, IND_Z[j] + 7, IND_X[i + 1] - 7, IND_Z[j + 1] - 7, '#a9a39b');
     const line = (pts: V2[], w: number, col: string, dash: number[] = []) => { x.lineWidth = w * K; x.strokeStyle = col; x.lineJoin = x.lineCap = 'round'; x.setLineDash(dash); x.beginPath(); pts.forEach((p, i) => (i ? x.lineTo(P(p.x), P(p.z)) : x.moveTo(P(p.x), P(p.z)))); x.stroke(); x.setLineDash([]); };
-    for (const r of roads) if (r.kind === 'dirt') line(r.pts, 8, '#a07a50', [5, 4]); for (const r of roads) if (r.kind !== 'dirt') line(r.pts, 17, '#2d3340'); for (const r of roads) if (r.kind !== 'dirt') line(r.pts, 12, r.kind === 'highway' ? '#ffe2b8' : '#f7f7fa'); line([...circuitLine, circuitLine[0]], 20, '#b03a34'); line([...circuitLine, circuitLine[0]], 14, '#3d404b');
+    for (const r of roads) if (r.kind === 'dirt') line(r.pts, 8, '#a07a50', [5, 4]); for (const r of roads) if (r.kind !== 'dirt') line(r.pts, 17, '#2d3340'); for (const r of roads) if (r.kind !== 'dirt') line(r.pts, 12, r.kind === 'highway' ? '#ffe2b8' : '#f7f7fa'); line([...circuitLine, circuitLine[0]], 20, '#b03a34'); line([...circuitLine, circuitLine[0]], 14, '#3d404b'); this.extras(x, line);
   }
+  /** The bridge and the raised railway, drawn over the finished map. */
+  private extras(x: CanvasRenderingContext2D, line: (p: V2[], w: number, c: string, d?: number[]) => void) { void x; line([BRIDGE.a, BRIDGE.b], 17, '#2d3340'); line([BRIDGE.a, BRIDGE.b], 11, '#e08a6a'); const l = this.g.rail?.line; if (l) { line([...l.pts, l.pts[0]], 5, '#2d3340'); line([...l.pts, l.pts[0]], 4, '#c8d2da', [3, 3]); } }
   /** Dino Island, drawn a few rows at a time while the island builds, or all at once if the big map needs it first. */
   private isle: HTMLCanvasElement | null = null;
   private isleMap() { if (!this.isle) for (const _ of this.drawIsle()); return this.isle!; }

@@ -31,7 +31,11 @@ import type { Vehicle } from '../entities/vehicle';
 import { buildInteriors, MOOD, ROOMS, type Room } from '../world/interiors';
 import { Signals, buildSignals } from '../world/signals';
 import { lamps } from '../world/city';
-import { ALL_PLACES, TREASURE, placeById } from '../world/layout';
+import { ALL_PLACES, TREASURE, placeById, poolAt } from '../world/layout';
+import { buildBridge } from '../world/bridge';
+import { cityLine, type Line } from '../world/lines';
+import { Rail, buildLine } from '../world/rail';
+import { BOARD } from '../gfx/facade';
 import { Wheel } from '../world/wheel';
 import { Glow } from '../gfx/glow';
 import { Markers } from '../gfx/markers';
@@ -66,7 +70,7 @@ import { PAINTS, TRAFFIC } from '../entities/vehicleDefs';
 const tick = () => new Promise((r) => setTimeout(r, 0));
 export class Game {
   engine: Engine; scene: Scene; mats!: Mats; phys!: Physics; bank!: Bank; cast!: Cast; fx!: Fx; sky!: Sky; water!: Water; player!: Player; camera!: CameraRig; input: Input; fleet!: Fleet; bus = new Bus();
-  state!: State; traffic!: Traffic; peds!: Peds; police!: Police; races!: Races; combat!: Combat; isle!: Isle; life!: Life; drops = new Drops(this); lifeMenus!: LifeMenus; private cellSet!: Set<AbstractMesh>; story!: Story; jobs!: Jobs; garage!: Garage; showroom = new Showroom(this); interact!: Interact; audio!: Sound; map!: GameMap; hud!: Hud; touch!: Touch; menus!: Menus; signals!: Signals; glow!: Glow; wheel!: Wheel; markers!: Markers;
+  private line!: Line; rail!: Rail; state!: State; traffic!: Traffic; peds!: Peds; police!: Police; races!: Races; combat!: Combat; isle!: Isle; life!: Life; drops = new Drops(this); lifeMenus!: LifeMenus; private cellSet!: Set<AbstractMesh>; story!: Story; jobs!: Jobs; garage!: Garage; showroom = new Showroom(this); interact!: Interact; audio!: Sound; map!: GameMap; hud!: Hud; touch!: Touch; menus!: Menus; signals!: Signals; glow!: Glow; wheel!: Wheel; markers!: Markers;
   /** Vehicles that clean-up must leave alone. */
   reserved = new Set<Vehicle>(); inside: { room: Room; back: V3; yaw: number } | null = null; started = false; startedAt = 0; frozen = false; lastAggro = -99; debug = new URLSearchParams(location.search).has('debug');
   onRecord: ((race: string, value: number) => void) | null = null; hasSave = false; private gems: { m: AbstractMesh; y: number }[] = []; private chute: AbstractMesh | null = null; private hurtAt = -99; private saveT = 30; private weatherT = 200; private busy = false; private titleAt: V3 = { x: 0, y: 7, z: 190 };
@@ -78,14 +82,15 @@ export class Game {
     this.input = new Input(canvas); new ResizeObserver(() => this.engine.resize()).observe(canvas); this.input.fill = () => void fillScreen();
   }
   /** Ground or deck height at a point, found by casting down from above. */
-  groundAt(x: number, z: number, from = 0) { const h = heightAt(x, z), top = Math.max(h, from) + 12, d = this.phys.ray({ x, y: top, z }, { x: 0, y: -1, z: 0 }, 60); return d == null ? h : Math.max(h, top - d); }
+  /** Ground below a point. Bridges and platforms only count when a height to start `from` is given. */
+  groundAt(x: number, z: number, from?: number) { const h = heightAt(x, z), top = Math.max(h, from ?? 0) + 12, d = this.phys.ray({ x, y: top, z }, { x: 0, y: -1, z: 0 }, 60, from == null ? GROUPS.ground : GROUPS.hitWorld); return d == null ? h : Math.max(h, top - d); }
 
   async load(progress: (f: number, text: string) => void) {
     const p = this.preset; progress(0.02, 'Downloading models'); env.init(this.scene); const scans = p.detail ? loadSurfaces(this.scene) : null; this.mats = makeMaterials(this.scene); this.cast = new Cast(this.scene);
     const [phys] = await Promise.all([Physics.create(), loadModels((f) => progress(0.02 + f * 0.4, 'Downloading models')), this.cast.load(), loadPack('guns'), loadPack('cars'), scans]); this.phys = phys;
     progress(0.45, 'Raising the island'); await tick(); buildTerrain(); phys.world.createCollider(RAPIER.ColliderDesc.heightfield(GRID - 1, GRID - 1, rapierHeights(), { x: HALF * 2, y: 1, z: HALF * 2 }).setCollisionGroups(GROUPS.static).setFriction(0.9));
     progress(0.55, 'Paving roads'); await tick(); this.sky = new Sky(this.scene); this.sky.viewDist = p.view; this.sky.setDetail(p.sky); this.water = new Water(this.scene); this.cells = [...buildGround(this.scene, this.mats, p.ground), ...buildRoadMeshes(this.scene, this.mats)];
-    progress(0.68, 'Building the city'); await tick(); const s = new Statics(phys); buildCity(s); buildLandmarks(s); buildSignals(s); buildStreetLife(s); buildInteriors(s); progress(0.78, 'Planting trees'); await tick(); buildNature(s, p.trees); await tick(); this.near = s.build(this.scene, this.mats, p.near); this.cells.push(...this.near); if (p.detail) this.grass = new Grass(this.scene, this.mats, (x, z) => !PADS.some((q) => Math.abs(x - q.x) < q.hx + 1 && Math.abs(z - q.z) < q.hz + 1));
+    progress(0.68, 'Building the city'); await tick(); const s = new Statics(phys); buildCity(s); buildLandmarks(s); buildBridge(s); this.line = cityLine(heightAt); buildLine(s, this.line, heightAt, (x, z) => [500, 640, 780].some((a) => Math.abs(x - a) < 13 && [200, 330, 460].some((b) => Math.abs(z - b) < 13)), (i) => [BOARD.foundry, BOARD.harbour][i]); buildSignals(s); buildStreetLife(s); buildInteriors(s); progress(0.78, 'Planting trees'); await tick(); buildNature(s, p.trees); await tick(); this.near = s.build(this.scene, this.mats, p.near); this.cells.push(...this.near); if (p.detail) this.grass = new Grass(this.scene, this.mats, (x, z) => !PADS.some((q) => Math.abs(x - q.x) < q.hx + 1 && Math.abs(z - q.z) < q.hz + 1));
     progress(0.9, 'Starting engines'); await tick(); this.bank = new Bank(this.scene, this.mats); this.fx = new Fx(this.scene); phys.step();
     if (p.shadow) { const g = (this.shadow = new ShadowGenerator(p.shadow, this.sky.sun)); g.usePercentageCloserFiltering = true; g.filteringQuality = ShadowGenerator.QUALITY_LOW; g.bias = 0.0009; g.normalBias = 150 / p.shadow; /* one shadow pixel in metres, or surfaces facing away from the sun get stripes */ g.darkness = 0; const l = this.sky.sun; l.autoUpdateExtends = false; l.autoCalcShadowZBounds = false; const R = 75; l.orthoLeft = -R; l.orthoRight = R; l.orthoTop = R; l.orthoBottom = -R; l.shadowMinZ = 1; l.shadowMaxZ = 420; this.casters = new Casters(g, R); this.casters.fixed = this.near; this.bank.shadow = this.cast.shadow = this.casters; }
     this.cellSet = new Set(this.cells); this.candidates = new Candidates(this.scene, this.cellSet);
@@ -95,11 +100,11 @@ export class Game {
   }
   /** Creates every gameplay system once the world exists. */
   private async wire() {
-    const save = await loadSave(); this.hasSave = !!save; this.state = new State(save); const ui = document.getElementById('ui')!; this.audio = new Sound(this); this.traffic = new Traffic(this); this.peds = new Peds(this); this.police = new Police(this); this.races = new Races(this); this.combat = new Combat(this); this.combat.sources.push(() => this.peds.targets(), () => this.police.targets()); this.isle = new Isle(this); this.life = new Life(this); this.story = new Story(this); this.jobs = new Jobs(this); this.garage = new Garage(this); this.interact = new Interact(this); this.map = new GameMap(this); this.hud = new Hud(this, ui); this.touch = new Touch(this, ui); turnScreen(ui, () => { if (this.started && !this.paused) this.pauseMenu(); }); this.menus = new Menus(this, ui); this.lifeMenus = new LifeMenus(this); this.signals = new Signals(this.scene); this.glow = new Glow(this.scene, lamps); this.markers = new Markers(this.scene); this.wheel = new Wheel(this.bank);
+    const save = await loadSave(); this.hasSave = !!save; this.state = new State(save); const ui = document.getElementById('ui')!; this.audio = new Sound(this); this.traffic = new Traffic(this); this.peds = new Peds(this); this.police = new Police(this); this.races = new Races(this); this.combat = new Combat(this); this.combat.sources.push(() => this.peds.targets(), () => this.police.targets()); this.isle = new Isle(this); this.life = new Life(this); this.story = new Story(this); this.jobs = new Jobs(this); this.garage = new Garage(this); this.interact = new Interact(this); this.rail = new Rail(this, this.line); this.map = new GameMap(this); this.hud = new Hud(this, ui); this.touch = new Touch(this, ui); turnScreen(ui, () => { if (this.started && !this.paused) this.pauseMenu(); }); this.menus = new Menus(this, ui); this.lifeMenus = new LifeMenus(this); this.signals = new Signals(this.scene); this.glow = new Glow(this.scene, lamps); this.markers = new Markers(this.scene); this.wheel = new Wheel(this.bank);
     TREASURE.forEach((t, i) => { const y = t.y != null ? heightAt(t.x, t.z) + 1.5 : this.groundAt(t.x, t.z) + 1.1, m = this.bank.instance('gem', (g) => { g.cyl(0, 0, 0, 0, 0.42, 0.5, [255, 122, 69], { seg: 6 }); g.cyl(0, 0.5, 0, 0.42, 0.2, 0.22, [255, 170, 110], { seg: 6 }); }); m.position.set(t.x, y, t.z); m.setEnabled(false); this.gems[i] = { m, y }; });
     this.chute = this.bank.instance('chute', (g) => { for (let k = -4; k <= 4; k++) g.box(k * 0.5, 4.3 - k * k * 0.075, 0, 0.26, 0.05, 0.95, k % 2 ? [255, 122, 69] : [250, 246, 236]); for (const k of [-1, 1]) for (const e of [-0.8, 0.8]) g.box(k * 0.9, 2.7, e * 0.5, 0.015, 1.3, 0.015, [60, 60, 70]); }); this.chute.setEnabled(false);
     const b = this.bus, pl = this.player; b.on('busted', () => void this.busted()); b.on('explode', ({ at }) => this.audio.boom(at)); b.on('crash', ({ v, dv }) => this.audio.crash(v.pos, dv)); b.on('ko', () => this.state.count('knockouts')); b.on('crime', ({ type }) => { if (type !== 'theft' && type !== 'restricted') this.lastAggro = this.time; }); let stars = 0; b.on('wanted', (n) => { if (n > stars) { this.audio.beep(740, 0.18); this.hud.wanted(n); } stars = n; });
-    pl.onFall = (d) => { if (pl.chute) return; this.hurt((d - 5) * 7); this.audio.thud(pl.pos, d * 2); }; pl.onSplash = () => { this.audio.splash(); this.fx.splash({ x: pl.pos.x, y: 0.2, z: pl.pos.z }, 30); };
+    pl.onFall = (d) => { if (pl.chute) return; this.hurt((d - 5) * 7); this.audio.thud(pl.pos, d * 2); }; pl.onSplash = () => { this.audio.splash(); this.fx.splash({ x: pl.pos.x, y: poolAt(pl.pos.x, pl.pos.y, pl.pos.z) ?? 0.2, z: pl.pos.z }, 30); };
     this.onRecord = (race, value) => { if (this.settings.name) void submit(race, this.settings.name, value); };
     this.input.onKey = (c) => { this.audio.unlock(); if (c === 'Enter') this.hud.skip(); }; addEventListener('pointerdown', () => this.audio.unlock()); this.input.onUnlock = () => { if (this.started && !this.paused && !this.menus.isOpen && document.hasFocus()) this.pauseMenu(); };
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.started) { void this.save(); if (!this.paused) this.pauseMenu(); } }); this.applySettings(); this.sky.hour = 17.6;
@@ -147,7 +152,7 @@ export class Game {
   private fixed(dt: number) {
     const i = this.input.axes, pl = this.player, v = pl.vehicle;
     if (v) { const c = v.phys.controls, k = v.kind, off = pl.dead || !this.started; c.brake = this.frozen ? 1 : 0; c.steer = off ? 0 : i.x; c.throttle = this.frozen || off ? 0 : i.gas - i.brake; if (k === 'car' || k === 'boat') { c.handbrake = i.hold; c.boost = false; } else c.lift = off ? 0 : i.up; }
-    this.fleet.step(dt); pl.step(dt, this.started ? { x: i.x, y: i.y, camYaw: this.camera.yaw, sprint: i.sprint, jump: this.jumpHeld, up: i.up } : { x: 0, y: 0, camYaw: 0, sprint: false, jump: false, up: 0 }, this.inside ? -99 : this.water.heightAt(pl.pos.x, pl.pos.z)); this.jumpHeld = false; if (v) { const p = v.pos; pl.pos = { ...p }; }
+    this.fleet.step(dt); pl.step(dt, this.started ? { x: i.x, y: i.y, camYaw: this.camera.yaw, sprint: i.sprint, jump: this.jumpHeld, up: i.up } : { x: 0, y: 0, camYaw: 0, sprint: false, jump: false, up: 0 }, this.inside ? -99 : poolAt(pl.pos.x, pl.pos.y, pl.pos.z) ?? this.water.heightAt(pl.pos.x, pl.pos.z)); this.jumpHeld = false; if (v) { const p = v.pos; pl.pos = { ...p }; }
   }
   /** Armour only helps against attacks, not falls or drowning. */
   hurt(n: number, attack = false, melee = false) { const pl = this.player; if (pl.dead || !this.started) return; if (attack) n = this.combat.soften(n, melee); if (n <= 0) return; pl.health = Math.max(0, pl.health - n); this.hurtAt = this.time; this.hud.flash(); if (pl.health <= 0) { pl.dead = true; this.bus.emit('wasted', undefined); void this.wasted(); } }
@@ -169,7 +174,7 @@ export class Game {
   private play(dt: number) {
     const i = this.input, pl = this.player, veh = pl.vehicle, st = this.state;
     if (!pl.dead && !this.busy) {
-      if (i.hit('jump')) this.jumpHeld = true; if (i.hit('enter') && !this.inside && !this.races.active) this.toggleVehicle(); if (i.hit('camera')) this.camera.mode ^= 1; if (i.hit('phone') && !this.inside && !this.races.active) { if (this.police.wanted.stars) this.toast('Lose the police first', 'bad'); else this.lifeMenus.phone(); }
+      if (i.hit('jump')) this.jumpHeld = true; if (i.hit('enter') && !this.inside && !this.races.active && !pl.carried) this.toggleVehicle(); if (i.hit('camera')) this.camera.mode ^= 1; if (i.hit('phone') && !this.inside && !this.races.active) { if (this.police.wanted.stars) this.toast('Lose the police first', 'bad'); else this.lifeMenus.phone(); }
       if (veh) { if (i.hit('flip')) veh.phys.upright(); if (i.hit('horn')) { if (veh.def.siren) veh.siren = !veh.siren; else veh.horn = 0.45; } if (i.hit('radio')) this.toast(this.audio.nextStation(), 'info'); }
       this.combat.update(dt); this.interact.update(); this.life.update(dt);
     } else this.hud.prompt = null;
@@ -177,6 +182,10 @@ export class Game {
     st.count('playtime', dt); if (veh) st.count('distance', Math.abs(veh.speed) * dt); this.story.update(dt); this.races.update(dt); this.jobs.update(dt); this.garage.update(dt); this.showroom.update(dt); this.saveT -= dt; if (this.saveT <= 0) { this.saveT = 30; if (!this.inside) void this.save(); } this.weatherT -= dt; if (this.weatherT <= 0) this.rollWeather();
     const goal = this.goals()[0]?.p ?? null; if (this.races.active) this.map.route = this.races.def!.line; else this.map.update(dt, goal); this.beacons(dt);
   }
+  /** Trains move on the clock, so they are placed once per frame and carry their passenger with them. */
+  private ride() { const v = Math.min(this.sky.viewDist, 900), m = this.isle.mono; if (this.inside) { this.rail.hide(); return; } this.rail.update(v); if (m) { if (this.isle.near) m.update(v); else m.hide(); } }
+  /** What E does at a station or on a train. */
+  trainOption() { return this.rail.option() ?? (this.isle.near ? this.isle.mono?.option() ?? null : null); }
   private beacons(dt: number) {
     const m = this.markers, f = this.focus, got = this.state.d.treasure; m.begin(dt); if (!this.inside) {
       if (!this.races.active && !this.story.run) for (const q of this.story.open) { const p = this.story.marker(q); if (dist2(p.x, p.z, f.x, f.z) < 220) m.beam({ x: p.x, y: this.groundAt(p.x, p.z), z: p.z }, 1.5, '#ffc94d', 7); }
@@ -191,10 +200,10 @@ export class Game {
     if (this.started) { const esc = i.hitAny('pause'), map = i.hitAny('map'); if (esc || map) { if (this.menus.isOpen) { if (performance.now() - this.menuAt > 250) this.menus.close(); } else if (!this.busy) this.pauseMenu(map ? 'map' : undefined); } }
     if (!this.paused) {
       this.time += dt; if (this.started) this.play(dt); if (!this.inside) { this.traffic.update(dt); this.peds.update(dt); if (this.started) { this.police.update(dt); this.life.gangs.update(dt); this.drops.update(dt); } this.isle.update(dt); }
-      this.update?.(dt); this.phys.update(dt); this.fleet.view(this.phys.alpha, dt); this.player.view(this.phys.alpha, dt); const pl = this.player;
+      this.update?.(dt); this.phys.update(dt); this.fleet.view(this.phys.alpha, dt); this.ride(); this.player.view(this.phys.alpha, dt); const pl = this.player;
       this.chute!.setEnabled(pl.chute); if (pl.chute) { const p = pl.at(this.phys.alpha); this.chute!.position.set(p.x, p.y, p.z); this.chute!.rotationQuaternion = null; this.chute!.rotation.y = pl.yaw; }
       const v = pl.vehicle, t = v ? v.root.position : pl.at(this.phys.alpha);
-      this.camera.aim = this.combat.aiming; this.camera.low = pl.crouch; if (this.started) this.camera.update(dt, t, { x: i.lookX, y: i.lookY, zoom: i.zoom }, v, v ? v.yaw : pl.yaw, this.inside ? this.inside.room.y : heightAt(this.camera.eye.x, this.camera.eye.z)); else this.titleShot(dt);
+      this.camera.aim = this.combat.aiming; this.camera.low = pl.crouch; if (this.started) this.camera.update(dt, t, { x: i.lookX, y: i.lookY, zoom: i.zoom }, v, v ? v.yaw : pl.yaw, this.inside ? this.inside.room.y : poolAt(t.x, t.y, t.z) ?? heightAt(this.camera.eye.x, this.camera.eye.z)); else this.titleShot(dt);
       if (this.started && !v) pl.char.setVisible(this.camera.gap > 0.95);
       const eye = this.camera.eye; this.sky.underwater = eye.y < this.water.heightAt(eye.x, eye.z) - 0.05; this.cull(dt, eye); if (!this.started) this.sky.rate = 0; else this.sky.rate = 1 / 60; this.sky.update(dt, eye); this.water.update(dt, eye, this.sky); env.vec('eMisc', this.time % 3600, eye.x, eye.z, TREE_LOD(this.preset.near)); this.grass?.update(eye); this.fx.update(dt, eye, this.inside ? 0 : this.sky.wet); const lit = Math.round(this.sky.night * 48) / 50; if (lit !== this.mats.lights.level) { this.mats.lights.level = lit; this.mats.world.markDirty(true); } this.signals.update(this.time); this.wheel.update(this.time, Math.hypot(eye.x - 180, eye.z - 992) > this.sky.viewDist); this.glow.update(dt, eye, this.camera.yaw, this.sky.night, this.fleet.list, this.time); this.shadows(dt, this.started ? t : this.titleAt); if (this.started) this.hud.update(dt); this.audio.update(dt);
     }

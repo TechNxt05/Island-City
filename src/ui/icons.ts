@@ -1,5 +1,6 @@
 /** Simple 24×24 icon paths, shared by the page and the map canvas. */
 export const ICON: Record<string, string> = {
+  train: 'M7 2h10a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3l2 4h-2.500l-1.500-3h-6l-1.500 3H5l2-4a3 3 0 0 1-3-3V5a3 3 0 0 1 3-3zM6.500 5v5h11V5zM7 13h3v2H7zM14 13h3v2h-3z',
   bank: 'M12 2l10 5v2H2V7zM4 10h3v8H4zM10.500 10h3v8h-3zM17 10h3v8h-3zM2 19h20v3H2z', cart: 'M2 3h3l1 3h16l-2.500 9H7.500L4 5H2zM8 17a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM18 17a2 2 0 1 1 0 4 2 2 0 0 1 0-4z',
   music: 'M9 3l12-2v14a3.500 3 0 1 1-2-2.700V6L11 7.300V18a3.500 3 0 1 1-2-2.700z', dice: 'M4 3h16l1 1v16l-1 1H4l-1-1V4zM8 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM16 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM8 14a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM16 14a2 2 0 1 0 0 4 2 2 0 0 0 0-4z', glass: 'M3 3h18l-8 9v7h4v2H7v-2h4v-7z',
   bed: 'M2 5h2v8h8V8h7l3 3v9h-2v-4H4v4H2zM8 8a2 2 0 1 1 0 4 2 2 0 0 1 0-4z', gym: 'M1 10h2V7h3v4h12V7h3v3h2v4h-2v3h-3v-4H6v4H3v-3H1z', key: 'M7 7a5 5 0 1 1-1 9.900A5 5 0 0 1 7 7zM7 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM12 11h10v5h-3v-3h-2v2h-3v-2h-2z', wrench: 'M21 6a6 6 0 0 1-8 6L6 20a2.500 2.500 0 0 1-3-3l8-7a6 6 0 0 1 7-8l-3 3 1 3 3 1z', skull: 'M12 2a8 8 0 0 1 8 8c0 3-1.500 5-4 6v5H8v-5c-2.500-1-4-3-4-6a8 8 0 0 1 8-8zM8.500 9a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM15.500 9a2 2 0 1 0 0 4 2 2 0 0 0 0-4z',

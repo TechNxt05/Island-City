@@ -7,7 +7,7 @@ import { Gangs } from './gangs';
 import { DEFS } from '../entities/vehicleDefs';
 import { roads } from '../world/roads';
 import { heightAt } from '../world/terrain';
-import { ATMS, PARTY, TREASURE, placeById } from '../world/layout';
+import { ATMS, PARTY, TREASURE, placeById, ROOF } from '../world/layout';
 import { GANGS, GANG_IDS, LOOT, PROPS, SKILLS, Timing, boost, chop, favour, hostile, isOpen, opens, ready, train, waitFor, type GangId, type LootKind, type Skill } from './underworld';
 import { clamp, dist2, pick, wrapAngle } from '../core/math';
 
@@ -118,7 +118,7 @@ export class Life {
   street(): Option | null {
     const g = this.g, f = g.focus; if (g.player.vehicle) return null; const e = this.event; if (e?.kind === 'wallet' && dist2(e.p.x, e.p.z, f.x, f.z) < 2.4) return { text: 'Pick up the wallet', run: () => { this.event = null; g.menus.choose('A lost wallet', [{ name: 'Hand it in', note: 'Finder’s reward, and people hear about it.', run: () => { g.state.earn(60); this.respect(15); g.toast('Kindness gets around', 'good'); } }, { name: 'Keep the cash', note: 'Nobody is looking.', run: () => { g.state.earn(320); this.respect(-10); } }]); } };
     if (g.police.wanted.stars === 0) for (const id of GANG_IDS) { const q = GANGS[id]; if (this.l.turf.includes(id) || dist2(q.x, q.z, f.x, f.z) > 7 || hostile(this.l.gangs[id]) || !this.gangs.standing('corner:' + id) || this.gangs.of('corner:' + id).some((t) => t.mad)) continue; return { text: `Talk to the ${q.name}`, run: () => g.lifeMenus.gang(id) }; }
-    if (this.guests.length && dist2(PARTY.x, PARTY.z, f.x, f.z) < 5) return { text: 'Dance', run: () => { this.dancing = true; if (ready(this.l, 'party')) { waitFor(this.l, 'party', 12); this.respect(5); g.toast('You are part of the party now', 'good'); } } };
+    if (this.guests.length && dist2(this.venue!.x, this.venue!.z, f.x, f.z) < 5 && Math.abs(f.y - this.venue!.y) < 4) return { text: 'Dance', run: () => { this.dancing = true; if (ready(this.l, 'party')) { waitFor(this.l, 'party', 12); this.respect(5); g.toast('You are part of the party now', 'good'); } } };
     const i = ATMS.findIndex((a) => dist2(a.x, a.z, f.x, f.z) < 1.6); return i >= 0 && !this.busy ? this.atm(i) : null;
   }
   private happen(dt: number) {
@@ -131,9 +131,14 @@ export class Life {
     const near = g.peds.list.filter((p) => !p.down && p.mode === 'walk' && !p.fare).map((p) => ({ p, d: dist2(p.x, p.z, f.x, f.z) })).filter((q) => q.d > 22 && q.d < 90), k = rnd(); if (k < 0.35) { const c = g.traffic.cars.map((q) => q.v).find((v) => (v.def.id === 'van' || v.def.id === 'delivery') && v.driver === 'traffic' && dist2(v.pos.x, v.pos.z, f.x, f.z) < 160); if (c) this.event = { kind: 'van', p: { x: c.pos.x, z: c.pos.z }, t: 90, v: c }; } if (this.event || !near.length) return; const { p } = pick(rnd, near);
     if (k < 0.7) { p.mode = 'idle'; p.t = 40; this.gangs.crew({ x: p.x, z: p.z }, 2, 'mugger', 0); this.event = { kind: 'mugging', p: { x: p.x, z: p.z }, t: 50 }; } else this.event = { kind: 'wallet', p: { x: p.x, z: p.z }, t: 60 };
   }
+  /** Two parties: on the beach, and by the rooftop pool. */
+  private venue: { x: number; z: number; y: number; dj: { x: number; y: number; z: number; yaw: number } } | null = null;
   private party() {
-    const g = this.g, f = g.focus, on = !g.inside && isOpen('party', g.sky.hour) && g.sky.wet < 0.3 && dist2(PARTY.x, PARTY.z, f.x, f.z) < 130; if (on && !this.guests.length) for (let i = 0; i < 8; i++) { const a = i * 0.785, r = i === 0 ? 0 : 3.4 + (i % 3) * 1.4, x = PARTY.x + Math.sin(a) * r, z = i === 0 ? PARTY.z + 9.6 : PARTY.z + Math.cos(a) * r, c = g.cast.make(pick(rnd, ['male-e', 'female-a', 'female-b', 'male-a', 'female-d', 'male-b']), false, 1 + (i % 4)); c.place(x, i === 0 ? heightAt(PARTY.x, PARTY.z) + 0.65 : g.groundAt(x, z), z, i === 0 ? Math.PI : a + 3 + rnd()); c.lazy = 2; this.guests.push({ c, clip: 'dance', t: rnd() * 4 }); }
-    if (!on && this.guests.length && (g.inside || dist2(PARTY.x, PARTY.z, f.x, f.z) > 150 || !isOpen('party', g.sky.hour))) { for (const p of this.guests) p.c.dispose(); this.guests = []; }
+    const g = this.g, f = g.focus, open = isOpen('party', g.sky.hour), high = f.y > ROOF.y - 12 && f.y < ROOF.y + 60; if (this.guests.length) { const v = this.venue!; if (g.inside || !open || dist2(v.x, v.z, f.x, f.z) > 150 || (v.y > 20 && !high)) { for (const p of this.guests) p.c.dispose(); this.guests = []; } return; }
+    if (g.inside || !open || g.sky.wet >= 0.3) return; const R = { x: ROOF.x + ROOF.dance.x, z: ROOF.z + ROOF.dance.z }, roof = high && dist2(R.x, R.z, f.x, f.z) < 90; if (!roof && dist2(PARTY.x, PARTY.z, f.x, f.z) > 130) return;
+    const v = (this.venue = roof ? { ...R, y: ROOF.y, dj: { x: R.x, y: ROOF.y + 0.5, z: R.z - 7.9, yaw: 0 } } : { ...PARTY, y: heightAt(PARTY.x, PARTY.z), dj: { x: PARTY.x, y: heightAt(PARTY.x, PARTY.z) + 0.65, z: PARTY.z + 9.6, yaw: Math.PI } });
+    const add = (x: number, y: number, z: number, yaw: number, i: number, clip: string) => { const c = g.cast.make(pick(rnd, ['male-e', 'female-a', 'female-b', 'male-a', 'female-d', 'male-b']), false, 1 + (i % 4)); c.place(x, y, z, yaw); c.lazy = 2; this.guests.push({ c, clip, t: rnd() * 4 }); };
+    add(v.dj.x, v.dj.y, v.dj.z, v.dj.yaw, 0, 'dance'); for (let i = 1; i < 8; i++) { const a = i * 0.898, r = 2.1 + (i % 3) * 0.75, x = v.x + Math.sin(a) * r * 1.3, z = v.z + Math.cos(a) * r; add(x, roof ? ROOF.y + 0.03 : g.groundAt(x, z), z, a + 3 + rnd(), i, 'dance'); } if (roof) for (const [i, z] of [1.4, 4, 6.4].entries()) add(ROOF.x + 13.9, ROOF.y + 0.02, ROOF.z + z, Math.PI / 2, i, 'idle');
   }
   /** Police park across the road ahead of a fast car at three stars or more. */
   private roadblocks(dt: number) {

@@ -54,6 +54,7 @@ road('c52', 'i00', 'highway', [[400, 172]]); road('c50', 'track', 'highway'); ro
 road('track', 'ne', 'highway', [[322, -270]]); road('ne', 'pass', 'highway', [[130, -500]]); road('s21', 'pass', 'highway');
 road('pass', 'forest', 'highway', [[-240, -430]]); road('forest', 'west', 'highway', [[-500, -300]]); road('west', 'air', 'highway', [[-452, 0]]);
 road('s01', 'forest', 'street', [[-360, -390]]);
+node('bridge', 660, 690); road('se', 'bridge', 'highway', [[440, 686], [555, 712]]); road('bridge', 'i22', 'highway', [[738, 632], [778, 550]]);
 road('pass', 'summit', 'dirt', [[70, -570], [130, -690], [50, -810], [-100, -860], [-250, -800], [-300, -690], [-235, -595], [-120, -590], [-55, -670], [-80, -750]]);
 road('forest', 'west', 'dirt', [[-560, -520], [-700, -560], [-790, -440], [-720, -300], [-590, -260]]);
 
@@ -70,6 +71,8 @@ export const TAXI = { x: -620, w: 20 };
 /** Superellipse radius: a rounded-square island. */
 export const COAST = 905;
 export const ISLET = { x: 960, z: 860, r: 95 };
+/** Suspension bridge from the shore to the islet. */
+export const BRIDGE = { a: { x: 664.5, z: 692.6 }, b: { x: 916, z: 838 } };
 export const WRECK = { x: 560, z: 1090 };
 export const PEAK = { x: -150, z: -725, r: 270, h: 118 };
 
@@ -105,6 +108,7 @@ export const PLACES: Place[] = [
   { id: 'store1', name: 'Corner Store', x: 169, z: -20, yaw: -HP, icon: 'cart' }, { id: 'store2', name: 'Corner Store', x: -191, z: 220, yaw: -HP, icon: 'cart' }, { id: 'store3', name: 'Corner Store', x: 191, z: 220, yaw: HP, icon: 'cart' },
   { id: 'club', name: 'Club Neon', x: 71, z: 220, yaw: HP, icon: 'music' }, { id: 'casino', name: 'Palm Casino', x: 169, z: 220, yaw: -HP, icon: 'dice' }, { id: 'bar', name: 'The Anchor', x: -71, z: 220, yaw: -HP, icon: 'glass' }, { id: 'hotel', name: 'Bayview Hotel', x: -169, z: 220, yaw: HP, icon: 'bed' },
   { id: 'gym', name: 'Ironside Gym', x: -71, z: 340, yaw: -HP, icon: 'gym' }, { id: 'estate', name: 'Island Estates', x: 49, z: -20, yaw: -HP, icon: 'key' }, { id: 'chop', name: 'Chop shop', x: 629, z: 400, yaw: -HP, icon: 'wrench' },
+  { id: 'skyline', name: 'Skyline rooftop pool', x: 0, z: 291, yaw: Math.PI, icon: 'glass' }, { id: 'rail1', name: 'Foundry Street station', x: 565, z: 190.2, yaw: Math.PI, icon: 'train' }, { id: 'rail2', name: 'Harbour Road station', x: 715, z: 469.8, yaw: 0, icon: 'train' },
 ];
 /** Places on both islands. */
 export const ALL_PLACES: Place[] = [...PLACES, ...DINO_PLACES];
@@ -119,6 +123,7 @@ export const isDowntown = (i: number, j: number) => Math.abs(i - 2) + Math.abs(j
 
 export function regionAt(x: number, z: number): string {
   if (onIsle(x, z)) return isleRegion(x, z);
+  if (x > 690 && x < 915 && Math.abs((x - 664.5) * 0.5 - (z - 692.6) * 0.866) < 14) return 'Lantern Bridge';
   if (x > 340 && x < 870 && z > -560 && z < -20) return 'Island Raceway';
   if (x > 440 && z > 130 && z < 560) return x > 830 ? 'Harbour' : 'Industrial District';
   if (Math.abs(x) < 330 && z > -110 && z < 430) return Math.abs(x) < 190 && z > 20 && z < 300 ? 'Downtown' : 'City Outskirts';
@@ -135,6 +140,10 @@ export function regionAt(x: number, z: number): string {
 /** Cash machines on the pavements, and the spot where the beach party gathers after dark. */
 export const ATMS = [{ x: 47.2, z: 72, yaw: HP }, { x: -167.4, z: 78, yaw: -HP }, { x: 167.4, z: 90, yaw: HP }, { x: -72.6, z: 310, yaw: HP }, { x: 190, z: 6, yaw: -HP }, { x: -47.4, z: -44, yaw: -HP }];
 export const PARTY = { x: 60, z: 752 };
+/** Rooftop pool above the Skyline tower. Pool, dance floor and lift are measured from the middle of the roof. */
+export const ROOF = { x: 0, z: 340, y: 48.6, half: 19, pool: { x: -5, z: 7.4, hx: 8.6, hz: 4.6 }, dance: { x: -5, z: -7.6 }, lift: { x: 11, z: -14.4 } };
+/** Water level of a pool above the ground, or null. */
+export const poolAt = (x: number, y: number, z: number) => (Math.abs(x - ROOF.x - ROOF.pool.x) < ROOF.pool.hx && Math.abs(z - ROOF.z - ROOF.pool.z) < ROOF.pool.hz && y > ROOF.y - 3 && y < ROOF.y + 3 ? ROOF.y - 0.18 : null);
 
 /** Stunt ramps. Yaw is the direction of travel. */
 export const JUMPS = [{ x: -300, z: 730, yaw: HP }, { x: 40, z: 735, yaw: -HP }, { x: -590, z: 460, yaw: Math.PI }, { x: 640, z: 555, yaw: -HP }, { x: 420, z: 90, yaw: -HP }, { x: -400, z: 60, yaw: 0 }];

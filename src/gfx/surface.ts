@@ -10,7 +10,7 @@ import { ENV_GLSL, env } from './env';
 import { FACADE_GLSL, signTexture } from './facade';
 
 /** What a vertex is made of. Stored in the second texture coordinate by Geo. */
-export const SURF = { plain: 0, glass: 1, paint: 2, wall: 3, brick: 4, leaf: 5, rock: 6, chrome: 7, rubber: 8, lamp: 9, tail: 10, cabin: 11, amber: 12, alloy: 13, cloth: 14, shade: 15, /** Roof tiles. */ tile: 16, bark: 17, /** Pavement slabs, 1.5 m. */ paving: 19, kerb: 20, /** Indoor finishes. */ planks: 21, marble: 22, carpet: 23, smooth: 24, glow: 25, /** Window onto the skyline. */ view: 26, tiles: 27 } as const;
+export const SURF = { plain: 0, glass: 1, paint: 2, wall: 3, brick: 4, leaf: 5, rock: 6, chrome: 7, rubber: 8, lamp: 9, tail: 10, cabin: 11, amber: 12, alloy: 13, cloth: 14, shade: 15, /** Roof tiles. */ tile: 16, bark: 17, /** Pavement slabs, 1.5 m. */ paving: 19, kerb: 20, /** Indoor finishes. */ planks: 21, marble: 22, carpet: 23, smooth: 24, glow: 25, /** Window onto the skyline. */ view: 26, tiles: 27, /** Swimming pool water, seen from above. */ pool: 28 } as const;
 /** Slices of the scanned texture strips. Same order as tools/bake-textures.py. */
 const LAYER = { asphalt: 0, concrete: 1, plaster: 2, brick: 3, grass: 4, sand: 5, rock: 6, leaves: 7 } as const, SIZE = 512;
 let signs: ReturnType<typeof signTexture> | null = null;
@@ -92,6 +92,7 @@ if(surf>20){ vec2 p=vPositionW.xz; float w=length(fwidth(p)),k=1.-smoothstep(.02
  else if(surf==23){ vec2 q=fract(p/1.7)-.5; float rr=length(q),an3=atan(q.y,q.x),aa=max(w*.8,.006); float m=smoothstep(aa,0.,abs(rr-.27-.05*cos(an3*8.))-.008)+smoothstep(aa,0.,abs(rr-.12)-.006)+smoothstep(aa,0.,abs(abs(q.x)+abs(q.y)-.5)-.012); baseColor.rgb=mix(baseColor.rgb,vec3(.78,.56,.24),min(1.,m)*.75); baseColor.rgb*=.86+.24*vnoise(p*42.); }
  else if(surf==27){ vec2 f=abs(fract(p/.6)-.5),id=floor(p/.6); float e=smoothstep(.5,.486,max(f.x,f.y)); baseColor.rgb*=(.93+.1*hash2(id))*mix(.96,.68+.32*e,k); gloss=.6; rough=.25; }
  else if(surf==25) roomE=baseColor.rgb*1.15;
+ else if(surf==28){ vec2 w=vPositionW.xz; float t=eMisc.x*.55; w+=.22*vec2(vnoise(w*1.3+t),vnoise(w*1.3+7.-t)); float a=abs(vnoise(w*1.7+vec2(t,0.))-.5),b=abs(vnoise(w*2.3-vec2(0.,t)+11.)-.5),c=smoothstep(.16,0.,a)*.6+smoothstep(.13,0.,b)*.5; vec2 f=abs(fract(w*1.6)-.5); roomE=baseColor.rgb*(.62+.12*step(max(f.x,f.y),.47)+c)*mix(1.,.75,eSun.w); gloss=.8; rough=.08; }
  else if(surf==26){ vec3 d=-viewDirectionW,N=normalize(normalW),T2=cross(vec3(0,1,0),N); float dn=max(.03,abs(dot(d,N))),dt=dot(d,T2),px=dot(vPositionW,T2),ng=eSun.w; vec3 c=skyAt(normalize(d+vec3(0,.04,0)))+vec3(.02,.03,.06)*ng; for(int i=2;i>=0;i--){ float D=i==2?340.:i==1?170.:80.,W=i==2?26.:i==1?22.:19.,x=px+dt/dn*D,y=vPositionW.y-60.+d.y/dn*D; float id=floor(x/W),h=hash2(vec2(id,float(i)*7.+2.)),top=-34.+h*h*(i==2?70.:46.)+float(i)*5.; float fx=fract(x/W); if(y<top&&fx>.06){ vec2 g=vec2(fx*W/2.4,y/3.3),gi=floor(g),gf=fract(g); float win=step(.18,gf.x)*step(gf.x,.82)*step(.25,gf.y)*step(gf.y,.8),lit=step(.62,hash2(gi+id*3.1)); vec3 wall=mix(eHor.rgb*(.3+.25*h),vec3(.02,.025,.045),ng),wn=mix(eHor.rgb*.22,vec3(1.,.74,.42)*lit*(.5+.5*hash2(gi+9.)),ng); c=mix(mix(wall,wn,win),eHor.rgb*mix(1.,.35,ng),float(i)*.2); } } baseColor.rgb=vec3(0.); roomE=c; gloss=.5; rough=.05; }
 }
 #endif

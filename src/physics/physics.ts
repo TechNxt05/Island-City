@@ -5,18 +5,21 @@ export { RAPIER };
 export const STEP = 1 / 60;
 
 /** Collision groups: membership in the high 16 bits, filter in the low 16. */
-const G = { STATIC: 1, DYNAMIC: 2, PLAYER: 4, PED: 8, SENSOR: 16 };
+const G = { STATIC: 1, DYNAMIC: 2, PLAYER: 4, PED: 8, SENSOR: 16, RAISED: 32 };
 const grp = (m: number, f: number) => (m << 16) | f;
 export const GROUPS = {
   static: grp(G.STATIC, 0xffff),
+  /** Bridges, tracks and platforms above other ground. Solid like the map, but `ground` looks past them. */
+  raised: grp(G.RAISED, 0xffff),
   dynamic: grp(G.DYNAMIC, 0xffff),
-  player: grp(G.PLAYER, G.STATIC | G.DYNAMIC),
-  ped: grp(G.PED, G.STATIC),
+  player: grp(G.PLAYER, G.STATIC | G.RAISED | G.DYNAMIC),
+  ped: grp(G.PED, G.STATIC | G.RAISED),
   /** Large animals: solid for vehicles, ignored by people and by shots, which use their own test. */
   beast: grp(G.PED, G.DYNAMIC),
   /** Query filters */
-  hitWorld: grp(0xffff, G.STATIC),
-  hitSolid: grp(0xffff, G.STATIC | G.DYNAMIC),
+  hitWorld: grp(0xffff, G.STATIC | G.RAISED),
+  ground: grp(0xffff, G.STATIC),
+  hitSolid: grp(0xffff, G.STATIC | G.RAISED | G.DYNAMIC),
 };
 
 export class Physics {

@@ -14,9 +14,15 @@ export const TRACKS: V2[][] = ([
   [[-340, 60], [-335, 140], [-300, 220], [-235, 275], [-190, 340], [-125, 400]], [[245, 400], [300, 350], [318, 260], [296, 160], [250, 60]],
 ] as [number, number][][]).map((l) => l.map(([x, z]) => ({ x, z })));
 export const RIVER: V2[] = ([[-60, 180], [-110, 176], [-165, 200], [-215, 262], [-275, 335], [-330, 410], [-400, 470], [-450, 520]] as [number, number][]).map(([x, z]) => ({ x, z }));
+/** Still water below the visitor centre. */
+export const LAGOON = { x: 137, z: 166, rx: 50, rz: 42 };
+export const lagoonDist = (x: number, z: number) => Math.hypot((x - LAGOON.x) / LAGOON.rx, (z - LAGOON.z) / LAGOON.rz) + (noise(x / 22 + 4, z / 22) - 0.5) * 0.3;
+/** Steep jungle peaks. */
+export const PEAKS = [{ x: -430, z: -120, r: 118, h: 104 }, { x: 470, z: -112, r: 90, h: 84 }, { x: 60, z: -455, r: 88, h: 82 }, { x: -455, z: 215, r: 86, h: 78 }, { x: 410, z: 255, r: 84, h: 76 }];
 export const VOLCANO = { x: -140, z: -300, r: 215, h: 150 };
 export const DDECKS = [{ x: 552, z: 90, hx: 66, hz: 4.5, y: 1.8 }, { x: 612, z: 90, hx: 5, hz: 36, y: 1.8 }];
 export const DINO_PLACES = [
+  { id: 'mono1', name: 'Visitor centre station', ...at(255.5, 104.7), yaw: Math.PI, icon: 'train' }, { id: 'mono2', name: 'Lagoon lookout station', ...at(83, 197), yaw: 0, icon: 'train' }, { id: 'mono3', name: 'Island dock station', ...at(499, 71), yaw: -HP, icon: 'train' },
   { id: 'dinodock', name: 'Island dock', ...at(486, 96), yaw: -HP, icon: 'boat' }, { id: 'dinocentre', name: 'Visitor centre', ...at(250, 84), yaw: 0, icon: 'home' },
 ];
 /** Craft and vehicles left around the island. */
@@ -41,17 +47,19 @@ function natural(x: number, z: number) {
   if (coast > 0) {
     h = Math.max(4.5, 8 + (fbm(x / 150 + 3, z / 150 + 8, 4) - 0.4) * 46 * smooth(30, 200, coast)); const v = Math.hypot(x - VOLCANO.x, z - VOLCANO.z) / VOLCANO.r;
     if (v < 1.2) { const ridge = 1 - Math.abs(fbm(x / 70 + 2, z / 70 + 9, 3) * 2 - 1); h += VOLCANO.h * (1 - smooth(0.1, 1.12, v)) * (0.8 + 0.25 * ridge) - 46 * (1 - smooth(0.05, 0.17, v)); }
-    h = Math.min(h, 0.2 + coast * (0.13 + 1.2 * (1 - smooth(0.8, 1.25, v))));
+    let steep = 1.2 * (1 - smooth(0.8, 1.25, v)); for (const p of PEAKS) { const d = Math.hypot(x - p.x, z - p.z) / p.r; if (d > 1.25) continue; const ridge = 1 - Math.abs(fbm(x / 34 + 5, z / 34 + 2, 3) * 2 - 1); h += p.h * (1 - smooth(0, 1, d)) ** 1.1 * (0.74 + 0.4 * ridge); steep = Math.max(steep, 1.6 * (1 - smooth(0.85, 1.25, d))); }
+    h = Math.min(h, 0.2 + coast * (0.13 + steep));
   } else h = Math.max(-46, coast * 0.17) - smooth(0, -200, coast) * 5 * noise(x / 50, z / 50);
   return h;
 }
 const river = (x: number, z: number, h: number) => { const q = lineDist(x, z, RIVER), w = lerp(26, 13, smooth(0, 0.2, q.t)) + q.t * 8; return q.d > w + 34 ? h : Math.min(h, lerp(-2.4, h, smooth(w * 0.35, w + 34, q.d))); };
+const lagoon = (x: number, z: number, h: number) => { const d = lagoonDist(x, z); return d > 1.5 ? h : Math.min(h, lerp(-5, h, smooth(0.5, 1.5, d))); };
 const pads = (x: number, z: number, h: number) => { for (const p of DPADS) { const d = padDist(x, z, p); if (d < p.margin) h = lerp(p.h, h, smooth(0, p.margin, d)); } return h; };
 /** Track heights, smoothed once so cars can use them. */
 const trackY = TRACKS.map((l) => { const n = 80, y: number[] = []; for (let i = 0; i <= n; i++) { const f = (i / n) * (l.length - 1), k = Math.min(l.length - 2, Math.floor(f)), u = f - k, x = lerp(l[k].x, l[k + 1].x, u), z = lerp(l[k].z, l[k + 1].z, u); y.push(Math.max(3, pads(x, z, natural(x, z)))); } for (let s = 0; s < 60; s++) for (let i = 1; i < n; i++) y[i] = (y[i - 1] + y[i] * 2 + y[i + 1]) / 4; return y; });
 /** Ground height and surface kind at a point relative to the island's centre. */
 export function isleGround(x: number, z: number): { h: number; s: number } {
-  let h = pads(x, z, river(x, z, natural(x, z))), s = 0; let best = 1e9, by = 0; for (let i = 0; i < TRACKS.length; i++) { const q = lineDist(x, z, TRACKS[i]); if (q.d < best) { best = q.d; const f = q.t * 80, k = Math.min(79, Math.floor(f)); by = lerp(trackY[i][k], trackY[i][k + 1], f - k); } }
+  let h = pads(x, z, lagoon(x, z, river(x, z, natural(x, z)))), s = 0; let best = 1e9, by = 0; for (let i = 0; i < TRACKS.length; i++) { const q = lineDist(x, z, TRACKS[i]); if (q.d < best) { best = q.d; const f = q.t * 80, k = Math.min(79, Math.floor(f)); by = lerp(trackY[i][k], trackY[i][k + 1], f - k); } }
   if (best < 20) { h = lerp(by, h, smooth(6, 20, best)); if (best < 5) s = 2; } const st = DPADS[2]; if (Math.abs(x - st.x) < st.hx && Math.abs(z - st.z) < 14) s = 1; return { h, s };
 }
-export function isleRegion(x: number, z: number) { const a = x - DINO.x, b = z - DINO.z; if (Math.hypot(a, b) > 590) return 'Open Sea'; if (Math.hypot(a - VOLCANO.x, b - VOLCANO.z) < 170) return 'Mount Tarn'; for (const [p, n] of [['centre', 'Visitor Centre'], ['dock', 'Island Dock'], ['strip', 'Jungle Airstrip'], ['pen', 'Raptor Pen'], ['lab', 'Field Lab']] as const) if (padDist(a, b, DPADS.find((q) => q.id === p)!) < 24) return n; if (a < -230 && b > -120 && b < 220) return 'Old Sector'; if (a > 120 && b < -170) return 'Raptor Jungle'; return 'Dino Island'; }
+export function isleRegion(x: number, z: number) { const a = x - DINO.x, b = z - DINO.z; if (Math.hypot(a, b) > 590) return 'Open Sea'; if (Math.hypot(a - VOLCANO.x, b - VOLCANO.z) < 170) return 'Mount Tarn'; if (lagoonDist(a, b) < 1.3) return 'Turtle Lagoon'; for (const [p, n] of [['centre', 'Visitor Centre'], ['dock', 'Island Dock'], ['strip', 'Jungle Airstrip'], ['pen', 'Raptor Pen'], ['lab', 'Field Lab']] as const) if (padDist(a, b, DPADS.find((q) => q.id === p)!) < 24) return n; if (a < -230 && b > -120 && b < 220) return 'Old Sector'; if (a > 120 && b < -170) return 'Raptor Jungle'; return 'Dino Island'; }

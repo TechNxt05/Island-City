@@ -1,5 +1,5 @@
 import type { Game } from './game';
-import { ALL_PLACES, type Place } from '../world/layout';
+import { ALL_PLACES, ROOF, type Place } from '../world/layout';
 import { MEAL } from './state';
 import { FERRY } from '../dino/park';
 import { isOpen, opens } from './underworld';
@@ -30,10 +30,15 @@ export class Interact {
       case 'store1': case 'store2': case 'store3': return v ? null : { text: 'Enter the corner store', run: () => g.life.door(p.id, 'store') };
       case 'club': case 'casino': case 'bar': case 'hotel': case 'gym': return v ? null : { text: door(p.id, `Enter ${p.name}`), run: () => g.life.door(p.id, p.id) };
       case 'estate': return { text: 'Island Estates', run: () => g.lifeMenus.estate() }; case 'chop': return g.life.sell() ?? (v ? null : { text: 'Chop shop', run: () => g.toast('Bring a stolen car here to sell it', 'info') });
+      case 'skyline': return v ? null : { text: 'Take the lift to the rooftop pool', run: () => (hot ? g.toast('Lose the police first', 'bad') : this.lift(true)) };
+      case 'rail1': case 'rail2': case 'mono1': case 'mono2': case 'mono3': { const r = p.id.startsWith('rail') ? g.rail : g.isle.mono, name = { rail1: 'Foundry Street', rail2: 'Harbour Road', mono1: 'Visitor centre', mono2: 'Lagoon lookout', mono3: 'Island dock' }[p.id], i = r?.line.stops.findIndex((q) => q.name === name) ?? -1; return v || !r || i < 0 ? null : { text: 'Go up to the platform', run: () => r.up(i) }; }
       case 'dinodock': return ok({ text: `Ferry to Island City ($${FERRY})`, run: () => void g.isle.park.ferry(false) }); case 'dinocentre': return ok({ text: 'Visitor centre', run: () => g.isle.park.menu() });
     }
     return null;
   }
+  /** The lift back down from the rooftop pool. */
+  private roof(): Option | null { const g = this.g, p = g.player.pos; if (g.player.vehicle || Math.abs(p.y - ROOF.y) > 3 || dist2(p.x, p.z, ROOF.x + ROOF.lift.x, ROOF.z + ROOF.lift.z) > 2.4) return null; return { text: 'Take the lift down', run: () => this.lift(false) }; }
+  private lift(up: boolean) { const g = this.g; g.audio.click(); void g.hud.fade('', up ? 'Skyline rooftop' : 'Street level', '', () => { if (up) g.player.teleport({ x: ROOF.x + ROOF.lift.x - 1, y: ROOF.y + 0.1, z: ROOF.z + ROOF.lift.z }, -Math.PI / 2); else g.player.teleport({ x: 0, y: g.groundAt(0, 290) + 0.1, z: 290 }, Math.PI); g.camera.cut(); }, 500); }
   private room(): Option | null {
     const g = this.g, i = g.inside!, r = i.room, p = g.player.pos, s = r.spots.find((q) => dist2(q.x, q.z, p.x, p.z) < 2.2); if (dist2(r.exit.x, r.exit.z, p.x, p.z) < 1.6 && (r.id !== 'jail' || g.life.unlocked)) return { text: 'Leave', run: () => g.leaveRoom() }; const car = r.id === 'showroom' ? g.showroom.option() : null; if (car) return car; if (!s) return null;
     const pay = (n: number, hp: number, msg: string) => { if (g.player.health >= 100) return g.toast('You are already in good shape', 'info'); if (!g.state.spend(n)) return g.toast('Not enough money', 'bad'); g.player.health = Math.min(100, g.player.health + hp); g.audio.cash(); g.toast(msg, 'good'); };
@@ -41,7 +46,7 @@ export class Interact {
   }
   /** The available action, if any. */
   find(): Option | null {
-    const g = this.g, f = g.focus, v = g.player.vehicle; if (g.player.dead || g.races.active || (v && Math.abs(v.speed) > 3)) return null; if (g.inside) return this.room();
+    const g = this.g, f = g.focus, v = g.player.vehicle; if (g.player.dead || g.races.active || (v && Math.abs(v.speed) > 3)) return null; if (g.inside) return this.room(); const t = g.trainOption() ?? this.roof(); if (t) return t;
     if (v) { const d = g.drops.near(v.radius + 3.5); if (d) return { text: `Pick up the ${WEAPONS[d.id].name.toLowerCase()}`, run: () => g.drops.take(d) }; }
     const r = v ? 7 : 3; if (!g.story.run && !g.police.wanted.stars) for (const m of g.story.open) { const p = g.story.marker(m); if (dist2(p.x, p.z, f.x, f.z) < r) return { text: `Start mission: ${m.name}`, run: () => g.story.begin(m.id) }; }
     for (const p of ALL_PLACES) if (dist2(p.x, p.z, f.x, f.z) < r) { const o = this.place(p); if (o) return o; } return g.isle.here ? g.isle.park.option() : g.life.street();

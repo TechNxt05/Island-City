@@ -1,5 +1,6 @@
 import { noise, pick, rng, smooth } from '../core/math';
 import { PADS, PEAK, RUNWAY } from './layout';
+import { onBridge } from './bridge';
 import { heightAt, slopeAt, surfaceAt } from './terrain';
 import type { Statics } from './statics';
 
@@ -10,7 +11,7 @@ const PALMS = ['nature/tree_palm', 'nature/tree_palmBend', 'nature/tree_palmTall
 export function buildNature(s: Statics, density: number) {
   const r = rng(2024); let trees = 0;
   const free = (x: number, z: number, m: number) => {
-    for (const p of PADS) if (Math.abs(x - p.x) < p.hx + 8 && Math.abs(z - p.z) < p.hz + 8) return false;
+    if (onBridge(x, z, 9)) return false; for (const p of PADS) if (Math.abs(x - p.x) < p.hx + 8 && Math.abs(z - p.z) < p.hz + 8) return false;
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (surfaceAt(x + a * m, z + b * m)) return false;
     return true;
   };

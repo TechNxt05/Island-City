@@ -4,6 +4,7 @@ import { BOARD, FACE } from '../gfx/facade';
 import { SURF } from '../gfx/surface';
 import { pick, rng } from '../core/math';
 import { BLOCKS, CITY_X, CITY_Z, IND_X, IND_Z, SUB_X, SUB_Z, isDowntown } from './layout';
+import { halo, meridian, skyline, twist } from './towers';
 import type { Statics } from './statics';
 
 const SHOPS = 'abcdefghijkn'.split('').map((c) => `com/building-${c}`);
@@ -13,6 +14,8 @@ const PLANTS = 'abcdefghlmnpqrst'.split('').map((c) => `ind/building-${c}`);
 const WALLS = ['#f6f3ec', '#efe4d2', '#e2e8ea', '#ecd9cb', '#dfe5d8', '#f1e8c8', '#e6dbe4', '#dbe2ec', '#f3dfd6', '#ffffff', '#c98f74', '#b9c4cf'].map(hex);
 const PAVE: RGB = [176, 176, 182], KERB: RGB = [150, 150, 156], LAWN: RGB = [112, 168, 88], DARK: RGB = [70, 72, 82], TAR: RGB = [82, 84, 92];
 export const SLAB = 0.15;
+/** Towers with a design of their own, by block. */
+const LANDMARK: Record<string, (s: Statics, x: number, z: number, y: number) => void> = { '2,1': meridian, '1,2': twist, '3,2': halo, '2,3': skyline };
 
 /** Side index: 0 south (+z), 1 east (+x), 2 north (-z), 3 west (-x). Models face +z at yaw 0. */
 const SIDE = [{ yaw: 0, nx: 0, nz: 1 }, { yaw: Math.PI / 2, nx: 1, nz: 0 }, { yaw: Math.PI, nx: 0, nz: -1 }, { yaw: -Math.PI / 2, nx: -1, nz: 0 }];
@@ -87,7 +90,7 @@ export function buildCity(s: Statics) {
     if (kind === 'garage' || kind === 'dealer') { workshop(s, cx, cz, Y, kind); perimeter(s, cx, cz, hx, hz, Y, r, SHOPS, () => 11, W, [2]); continue; }
     const down = isDowntown(i, j);
     perimeter(s, cx, cz, hx, hz, Y, r, down ? [...TOWERS, ...TOWERS, ...SHOPS] : SHOPS, (n) => (/skyscraper/.test(n) ? 13.5 : 11), W);
-    if (down) s.model(pick(r, TOWERS.slice(3)), { x: cx, y: Y, z: cz, yaw: 0, s: 15 }, { wall: pick(r, WALLS), collide: true });
+    if (down) { const name = pick(r, TOWERS.slice(3)), wall = pick(r, WALLS), own = LANDMARK[`${i},${j}`]; if (own) own(s, cx, cz, Y); else s.model(name, { x: cx, y: Y, z: cz, yaw: 0, s: 15 }, { wall, collide: true }); }
     else yard(s, cx, cz, Y, r);
   }
 
