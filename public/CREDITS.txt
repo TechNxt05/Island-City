@@ -25,7 +25,9 @@ Surface textures (CC0 1.0, public domain)
     leafy_grass, coast_sand_01, rock_face_03, forest_leaves_02
 
 Made for this game
-  Motorbikes, jet ski, helicopters, planes, submarine, island, roads, interiors,
+  Cars, vans, lorries and motorbikes (tools/cars, shaped with Blender). Their names
+  and badges are invented and not connected with any real maker.
+  Jet ski, helicopters, planes, submarine, island, roads, interiors,
   textures, all sounds and all music. Sounds and music are generated in the browser.
 
 Software

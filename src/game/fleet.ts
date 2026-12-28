@@ -3,9 +3,11 @@ import { Vehicle } from '../entities/vehicle';
 import { DEFS } from '../entities/vehicleDefs';
 import { CarBody } from '../physics/car';
 import { dist2, lerp, rotate, type V3 } from '../core/math';
-import { PADS } from '../world/layout';
+import { PADS, RUNWAY, TAXI } from '../world/layout';
 import { heightAt, surfaceAt } from '../world/terrain';
 
+/** Airfield and raceway yard surfaces, which are drawn over plain ground. */
+const onTarmac = (x: number, z: number) => (Math.abs(x - RUNWAY.x) < RUNWAY.w / 2 && z > RUNWAY.z0 && z < RUNWAY.z1) || (x > TAXI.x - TAXI.w / 2 && x < -520 && z > -110 && z < 420) || (x > 400 && x < 800 && z > -90 && z < -42);
 const onPavedPad = (x: number, z: number) => PADS.some((p) => p.ground !== 'grass' && p.ground !== 'suburb' && Math.abs(x - p.x) < p.hx && Math.abs(z - p.z) < p.hz);
 /** Owns every vehicle in the world: spawning, damage, fires and explosions. */
 export class Fleet {
@@ -26,7 +28,7 @@ export class Fleet {
   nearest(p: V3, max: number, ok: (v: Vehicle) => boolean = () => true) { let best: Vehicle | null = null, bd = max; for (const v of this.list) { const q = v.pos, d = Math.hypot(q.x - p.x, (q.y - p.y) * 0.6, q.z - p.z) - v.length * 0.32; if (d < bd && ok(v)) { bd = d; best = v; } } return best; }
 
   surface(v: Vehicle, x: number, z: number, y: number) { const off = v.def.handling?.offroad ?? 1, s = surfaceAt(x, z), wet = 1 - this.g.sky.wet * 0.16; if (s === 1 || s === 3 || onPavedPad(x, z) || y > heightAt(x, z) + 0.6) return wet; return (s === 2 ? lerp(0.82, 1, off) : lerp(0.6, 1, off)) * wet; }
-  step(dt: number) { for (const v of this.list) { const p = v.pos; v.step(dt, v.phys instanceof CarBody ? this.surface(v, p.x, p.z, p.y) : 1); if (v.phys instanceof CarBody) v.raise = surfaceAt(p.x, p.z) && p.y < heightAt(p.x, p.z) + 0.5 ? 0.07 : 0; } }
+  step(dt: number) { for (const v of this.list) { const p = v.pos; v.step(dt, v.phys instanceof CarBody ? this.surface(v, p.x, p.z, p.y) : 1); if (v.phys instanceof CarBody) v.raise = p.y > heightAt(p.x, p.z) + 0.5 ? 0 : surfaceAt(p.x, p.z) ? 0.07 : onTarmac(p.x, p.z) ? 0.055 : 0; } }
   afterStep(dt: number) {
     const g = this.g; for (const v of [...this.list]) {
       v.afterStep(); const p = v.pos;

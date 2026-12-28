@@ -16,7 +16,7 @@ MATS = {  # name: (colour 0-255, surface id)
     'paint': ((246, 246, 246), PAINT), 'glass': ((24, 29, 34), GLASS), 'trim': ((22, 23, 25), RUBBER), 'gap': ((9, 9, 10), RUBBER), 'under': ((24, 24, 26), PLAIN), 'plastic': ((38, 39, 42), RUBBER),
     'chrome': ((206, 210, 216), CHROME), 'darkchrome': ((74, 77, 83), CHROME), 'alloy': ((168, 172, 178), ALLOY), 'darkalloy': ((62, 65, 71), ALLOY), 'tyre': ((27, 27, 29), RUBBER), 'disc': ((122, 122, 126), ALLOY),
     'lamp': ((214, 224, 232), LAMP), 'lampin': ((58, 62, 68), CHROME), 'bulb': ((250, 252, 255), LAMP), 'tail': ((150, 14, 16), TAIL), 'amber': ((224, 120, 24), AMBER), 'plate': ((236, 236, 228), PLAIN), 'ink': ((24, 34, 62), PLAIN),
-    'seat': ((46, 44, 44), CABIN), 'seat2': ((92, 74, 60), CABIN), 'dash': ((30, 30, 33), CABIN), 'roofin': ((120, 118, 112), CABIN), 'screen': ((34, 70, 96), CABIN), 'white': ((238, 239, 241), PLAIN), 'black': ((20, 21, 24), PLAIN), 'blue': ((26, 52, 128), PLAIN), 'yellow': ((246, 176, 36), PLAIN), 'bedliner': ((30, 31, 33), RUBBER), 'sirenr': ((206, 26, 30), TAIL), 'sirenb': ((30, 72, 220), LAMP), 'red': ((176, 26, 28), PLAIN), 'lens': ((206, 216, 222), GLASS), 'skin': ((186, 136, 106), CABIN), 'hair': ((40, 30, 26), CABIN), 'cloth': ((236, 236, 236), CLOTH), 'denim': ((44, 56, 82), CABIN),
+    'seat': ((46, 44, 44), CABIN), 'seat2': ((92, 74, 60), CABIN), 'dash': ((30, 30, 33), CABIN), 'roofin': ((120, 118, 112), CABIN), 'screen': ((34, 70, 96), CABIN), 'white': ((238, 239, 241), PLAIN), 'black': ((20, 21, 24), PLAIN), 'blue': ((26, 52, 128), PLAIN), 'yellow': ((246, 176, 36), PLAIN), 'bedliner': ((30, 31, 33), RUBBER), 'sirenr': ((206, 26, 30), TAIL), 'sirenb': ((30, 72, 220), LAMP), 'red': ((176, 26, 28), PLAIN), 'lens': ((206, 216, 222), GLASS), 'skin': ((186, 136, 106), CABIN), 'hair': ((40, 30, 26), CABIN), 'planks': ((112, 84, 58), PLAIN), 'cloth': ((236, 236, 236), CLOTH), 'denim': ((44, 56, 82), CABIN),
 }
 
 def mat(name):
@@ -40,11 +40,24 @@ def drop(*os):
 
 def apply(o):
     dg = bpy.context.evaluated_depsgraph_get(); me = bpy.data.meshes.new_from_object(o.evaluated_get(dg)); old = o.data; o.modifiers.clear(); o.data = me; bpy.data.meshes.remove(old); return o
-def boolean(a, b, op, keep=False):
+FAILED = []; DEBUG = False
+def volume(o):
+    bm = bmesh.new(); bm.from_mesh(o.data); v = bm.calc_volume(signed=True); bm.free(); return v
+def boolean(a, b, op, keep=False, most=None):
     """a = a op b. Materials of both shapes are kept."""
     for m in b.data.materials:
         if m and m.name not in [q.name for q in a.data.materials if q]: a.data.materials.append(m)
-    k = a.modifiers.new('b', 'BOOLEAN'); k.operation = op; k.solver = 'EXACT'; k.object = b; k.material_mode = 'TRANSFER'; k.use_self = False; apply(a)
+    v0, vb, n0 = volume(a), volume(b), len(a.data.polygons); src = a.data.copy(); C = Vector(np.mean([v.co for v in b.data.vertices], 0)) if len(b.data.vertices) else Vector()
+    for go in range(4):   # exact cuts can still fail on touching faces, so check the result and nudge the cutter
+        if go: a.data = src.copy()
+        if go > 1: b.data.transform(Matrix.Translation(C) @ Matrix.Scale(1 + .0009 * go, 4) @ Matrix.Translation(-C + Vector((.00023, .00031, .00017)) * go))
+        k = a.modifiers.new('b', 'BOOLEAN'); k.operation = op; k.solver = 'EXACT'; k.object = b; k.material_mode = 'TRANSFER'; k.use_self = go > 0; apply(a); v = volume(a); n = len(a.data.polygons)
+        if most is None: ok = n > 0 and (v < v0 * 1.001 if op != 'UNION' else v > v0 * .999)
+        else: ok = v0 * (1 - most) < v < v0 * 1.0005 and n != n0
+        if DEBUG and not ok: print('    retry', go, a.name, op, b.name, b.data.materials[0].name if b.data.materials else '', 'volume', round(v0, 5), '->', round(v, 5), 'cutter', round(vb, 5), 'faces', n0, n, flush=True)
+        if ok: break
+    else:
+        FAILED.append(b.name + ':' + (b.data.materials[0].name if b.data.materials else '')); a.data = src.copy()
     if not keep: drop(b)
     return a
 def paint_all(o, material):

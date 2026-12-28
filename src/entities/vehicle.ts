@@ -23,7 +23,7 @@ export class Vehicle {
   /** Called with the speed change in m/s. */
   onCrash: ((dv: number) => void) | null = null;
   radius: number; length: number; seatY: number;
-  private meshes: InstancedMesh[] = []; private wheels: { m: InstancedMesh; i: number; pos: Vector3 }[] = []; private low: InstancedMesh[] = []; private levels: InstancedMesh[][] = []; private person: InstancedMesh | null = null; private under: InstancedMesh | null = null; /** Roads are drawn a little above the ground the wheels stand on; this lifts the picture to match. */ raise = 0; private up = 0; private lod = -1; private rotors: { m: InstancedMesh; axis: Vector3; rate: number; a: number }[] = [];
+  private meshes: InstancedMesh[] = []; private wheels: { m: InstancedMesh; i: number; pos: Vector3; /** Height the suspension left it at. */ y?: number }[] = []; private low: InstancedMesh[] = []; private levels: InstancedMesh[][] = []; private person: InstancedMesh | null = null; private under: InstancedMesh | null = null; /** Roads are drawn a little above the ground the wheels stand on; this lifts the picture to match. */ raise = 0; private up = 0; private lod = -1; private rotors: { m: InstancedMesh; axis: Vector3; rate: number; a: number }[] = [];
   private p0: V3; private p1: V3; private q0: Q4; private q1: Q4; private lastV: V3 = { x: 0, y: 0, z: 0 }; private spinA = 0; private body!: InstancedMesh; private lean = 0; private bodyNode: TransformNode;
   wheelR = 0.4; private still = false;
 
@@ -43,7 +43,12 @@ export class Vehicle {
     this.still = false;
     const d = this.def, col: RGB | undefined = this.paint && d.paint !== false ? hex(this.paint) : undefined;
     for (const m of this.all()) this.bank.release(m); this.meshes = []; this.wheels = []; this.rotors = []; this.low = []; this.levels = []; this.person = this.under = null; this.lod = -1;
-    if (d.built) {
+    if (d.built && d.cls === 'bike') {
+      const name = 'auto/' + d.built, r = BUILT[d.built].wheels!.r, c: RGB = col ?? hex('#2f6fd0'), B = (k: string, tone?: RGB) => { const m = this.bank.piece(name, k, tone, this.dead); m.parent = this.bodyNode; return m; };
+      this.body = B('body', c); this.under = this.bank.shade(0.5, 1.9); this.under.parent = this.bodyNode; this.under.position.y = 0.012; const far = B('body1', c), near = [this.body, this.under]; this.meshes.push(this.body, this.under, far); const low = [far];
+      for (const i of [0, 2]) for (const [k, set] of [['tyre', near], ['low-tyre', low]] as const) { const m = B(k); m.rotationQuaternion = new Quaternion(); this.wheels.push({ m, i, pos: new Vector3(0, r, i ? -0.74 : 0.74) }); set.push(m); }
+      this.levels = [near, low, low]; this.detail(0);
+    } else if (d.built) {
       const b = BUILT[d.built], c: RGB = col ?? hex(d.cls === 'sub' ? '#f0b429' : d.cls === 'air' ? '#d8433f' : '#2f6fd0');
       this.body = this.bank.tone(this.bank.instance(`${d.built}|${this.dead}`, (g) => b.build(g, this.dead ? [50, 46, 44] : [246, 246, 246])), this.dead ? undefined : c); this.meshes.push(this.body);
       for (const r of b.rotors ?? []) { const m = this.bank.instance(`${d.built}:r${r.at}`, r.geo); m.position.set(...r.at); m.parent = this.bodyNode; m.rotationQuaternion = new Quaternion(); this.rotors.push({ m, axis: new Vector3(+(r.axis === 'x'), +(r.axis === 'y'), +(r.axis === 'z')), rate: r.rate, a: 0 }); }
@@ -77,6 +82,7 @@ export class Vehicle {
   get speed() { return this.phys.speed; }
   get kind() { return this.def.craft?.kind ?? 'car'; }
   get maxHealth() { return this.def.health; }
+  get ride() { return (this.def.built && BUILT[this.def.built].ride) || null; }
   get seat() { return this.def.built ? BUILT[this.def.built].seat : this.def.cls === 'boat' ? ([0, 0.75, -0.2] as [number, number, number]) : undefined; }
   get openTop() { return this.def.cls === 'boat' || !!(this.def.built && BUILT[this.def.built].open); }
   get anchor() { return this.bodyNode; }
@@ -107,7 +113,7 @@ export class Vehicle {
     if (this.phys instanceof CarBody) {
       const c = this.phys; this.spinA = (this.spinA + (c.speed / this.wheelR) * dt) % (Math.PI * 2);
       if (c.spec.bike) { const want = clamp(c.steerAngle * Math.abs(c.speed) * 0.16, -0.75, 0.75); this.lean += (want - this.lean) * Math.min(1, dt * 8); this.bodyNode.rotationQuaternion = Quaternion.RotationAxis(Vector3.Forward(true), -this.lean).normalize(); }
-      for (const w of this.wheels) { const len = c.vc.wheelSuspensionLength(w.i) ?? c.vc.wheelSuspensionRestLength(w.i)!, rest = c.vc.wheelSuspensionRestLength(w.i)!, y = c.vc.wheelChassisConnectionPointCs(w.i)!.y - Math.min(len, rest * 1.15); w.m.position.set(w.pos.x, c.body.isSleeping() ? w.pos.y : Math.max(w.pos.y - 0.12, y), w.pos.z); Quaternion.RotationYawPitchRollToRef(w.i < 2 ? c.steerAngle : 0, this.spinA, 0, w.m.rotationQuaternion!); }
+      for (const w of this.wheels) { const len = c.vc.wheelSuspensionLength(w.i) ?? c.vc.wheelSuspensionRestLength(w.i)!, rest = c.vc.wheelSuspensionRestLength(w.i)!, y = c.vc.wheelChassisConnectionPointCs(w.i)!.y - Math.min(len, rest * 1.15); if (!c.body.isSleeping()) w.y = Math.max(w.pos.y - 0.12, y); w.m.position.set(w.pos.x, w.y ?? w.pos.y, w.pos.z); Quaternion.RotationYawPitchRollToRef(w.i < 2 ? c.steerAngle : 0, this.spinA, 0, w.m.rotationQuaternion!); }
     }
     const spin = this.phys instanceof CraftBody ? this.phys.spin : 0;
     if (spin > 0.01) for (const r of this.rotors) { r.a += r.rate * spin * dt; Quaternion.RotationAxisToRef(r.axis, r.a, r.m.rotationQuaternion!); }

@@ -29,6 +29,25 @@ export function mixPose(a: Pose, b: Pose, k: number, mask?: Uint8Array) {
 }
 /** Tilts marked bones about the sideways axis, for aiming up and down. */
 export function tilt(p: Pose, angle: number, mask: Uint8Array) { const s = Math.sin(angle / 2), c = Math.cos(angle / 2), q = p.q; for (let i = 0; i < mask.length; i++) if (mask[i]) { const j = i * 4, x = q[j], y = q[j + 1], z = q[j + 2], w = q[j + 3]; q[j] = c * x + s * w; q[j + 1] = c * y - s * z; q[j + 2] = c * z + s * y; q[j + 3] = c * w - s * x; } }
+/** Where a rider's body goes, in metres from the vehicle's origin. Hands and feet are given for the left side and mirrored. */
+export interface Ride { hips: [number, number]; lean: number; hand: [number, number, number]; foot: [number, number, number] }
+type V = [number, number, number]; type Q = [number, number, number, number];
+const mul = (a: Q, b: Q): Q => [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0], a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]];
+const turn = (q: Q, v: V): V => { const [x, y, z, w] = q, a = 2 * (y * v[2] - z * v[1]), b = 2 * (z * v[0] - x * v[2]), c = 2 * (x * v[1] - y * v[0]); return [v[0] + w * a + y * c - z * b, v[1] + w * b + z * a - x * c, v[2] + w * c + x * b - y * a]; };
+const len = (v: V) => Math.hypot(v[0], v[1], v[2]), less = (a: V, b: V): V => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], plus = (a: V, b: V, k = 1): V => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], dot = (a: V, b: V) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+/** Shortest rotation from one direction to another. */
+const arc = (a: V, b: V): Q => { const w = len(a) * len(b) + dot(a, b), q: Q = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0], w], L = Math.hypot(...q) || 1; return [q[0] / L, q[1] / L, q[2] / L, q[3] / L]; };
+/** Riding pose: leans the back, then bends arms and legs so that hands reach the bars and feet reach the pegs. */
+export function ride(d: RigData, skel: string, p: Pose, r: Ride, scale: number) {
+  const off = d.get(skel).off, o = (b: number): V => [off[b * 3], off[b * 3 + 1], off[b * 3 + 2]], set = (b: number, q: Q) => p.q.set(q, b * 4), get = (b: number): Q => [p.q[b * 4], p.q[b * 4 + 1], p.q[b * 4 + 2], p.q[b * 4 + 3]], tip = (a: number): Q => [Math.sin(a / 2), 0, 0, Math.cos(a / 2)];
+  for (let b = 0; b < d.n; b++) { const n = d.file.bones[b]; set(b, tip(n === 'Hips' ? r.lean * 0.45 : n === 'Abdomen' ? r.lean * 0.8 : n === 'Neck' ? r.lean * 0.55 : n === 'Head' ? r.lean * 0.12 : r.lean * 1.1)); }
+  p.h[0] = 0; p.h[1] = r.hips[0] / scale; p.h[2] = r.hips[1] / scale; const at = (b: number): V => { const a = d.parent[b]; return a < 0 ? [p.h[0], p.h[1], p.h[2]] : plus(at(a), turn(get(a), o(b))); };
+  for (const s of ['L', 'R']) for (const [up, lo, end, to, pole] of [['UpperArm', 'LowerArm', 'Hand', r.hand, [0.75, -0.65, -0.1]], ['UpperLeg', 'LowerLeg', 'Foot', r.foot, [0.3, 0.6, 1]]] as [string, string, string, V, V][]) {
+    const U = d.bone(`${up}.${s}`), L = d.bone(`${lo}.${s}`), E = d.bone(`${end}.${s}`), from = at(U), k = Math.sign(from[0]) || 1, goal: V = [(to[0] * k) / scale, to[1] / scale, to[2] / scale], a = len(o(L)), b = len(o(E)); let dir = less(goal, from); const D = Math.min(len(dir), (a + b) * 0.995); dir = plus([0, 0, 0], dir, 1 / (len(dir) || 1));
+    const out: V = [pole[0] * k, pole[1], pole[2]], side = plus(out, dir, -dot(out, dir)), c = (a * a + D * D - b * b) / (2 * D), h = Math.sqrt(Math.max(0, a * a - c * c)), knee = plus(plus(from, dir, c), side, h / (len(side) || 1)), tipAt = plus(from, dir, D);
+    const base = get(d.parent[U]), qu = mul(arc(turn(base, o(L)), less(knee, from)), base); set(U, qu); const ql = mul(arc(turn(qu, o(E)), less(tipAt, knee)), qu); set(L, ql); set(E, end === 'Foot' ? tip(0.12) : ql);
+  }
+}
 /** Turns a pose into one matrix per bone, and records where each joint ends up. */
 export function palette(d: RigData, skel: string, p: Pose, out: Float32Array, joints: Float32Array) {
   const s = d.get(skel), q = p.q;

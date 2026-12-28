@@ -12,7 +12,7 @@ import { GANGS, GANG_IDS, LOOT, PROPS, SKILLS, Timing, boost, chop, favour, host
 import { clamp, dist2, pick, wrapAngle } from '../core/math';
 
 /** Cars the chop shop asks for, all common in traffic. */
-export const ORDERS = ['sedan', 'hatch', 'suv', 'suvlux', 'pickup', 'van', 'taxi', 'sports', 'delivery'];
+export const ORDERS = ['sedan', 'hatch', 'suv', 'suvlux', 'cruiser', 'pickup', 'van', 'taxi', 'sports', 'muscle', 'gtr', 'delivery'];
 /** Packages float here, well offshore. */
 export const DROPS_AT_SEA: Spot[] = [{ x: -620, z: 1160 }, { x: 1180, z: -260 }, { x: -1160, z: -420 }, { x: 420, z: 1200 }];
 export const HIDEOUTS: Spot[] = [{ x: -424, z: -404 }, { x: 440, z: 548 }, { x: 118, z: 716 }, { x: -520, z: -250 }, { x: 210, z: -440 }];

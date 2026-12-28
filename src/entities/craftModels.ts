@@ -1,6 +1,7 @@
 import { Geo, GLASS, PAINT, hex, type RGB } from '../gfx/geo';
 import { attitude } from '../physics/craft';
 import type { Part } from '../gfx/geo';
+import type { Ride } from './rig';
 
 const W: RGB = [240, 241, 245], G: RGB = [96, 98, 110], K: RGB = [44, 45, 52], S: RGB = [176, 180, 190], GL: RGB = [120, 176, 236];
 const HP = Math.PI / 2, fwdCyl = attitude(0, -HP, 0); // cylinder pointing along +z
@@ -9,7 +10,7 @@ const sideCyl = attitude(0, 0, -HP);
 type Build = (g: Geo, c: RGB) => void;
 /** Moving pieces: spinning rotors and propellers. */
 export interface Rotor { at: [number, number, number]; axis: 'y' | 'z' | 'x'; geo: (g: Geo) => void; rate: number }
-export interface Built { build: Build; rotors?: Rotor[]; seat?: [number, number, number]; seatAnim?: string; open?: boolean; wheels?: { r: number; w: number } }
+export interface Built { build: Build; rotors?: Rotor[]; seat?: [number, number, number]; seatAnim?: string; ride?: Ride; open?: boolean; wheels?: { r: number; w: number } }
 
 const blades = (n: number, len: number, w: number, axis: 'y' | 'z') => (g: Geo) => { for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; if (axis === 'y') g.box(Math.cos(a) * len * 0.5, 0, Math.sin(a) * len * 0.5, len / 2, 0.03, w, K, { yaw: -a }); else g.box(Math.cos(a) * len * 0.5, Math.sin(a) * len * 0.5, 0, len / 2, w, 0.03, K, { q: attitude(0, 0, a) }); } };
 const bike = (o: { fairing: boolean; high: boolean }): Build => (g, c) => {
@@ -22,10 +23,10 @@ const bike = (o: { fairing: boolean; high: boolean }): Build => (g, c) => {
 };
 
 export const BUILT: Record<string, Built> = {
-  streetbike: { build: bike({ fairing: false, high: false }), seat: [0, 0.62, -0.28], seatAnim: 'drive', open: true, wheels: { r: 0.34, w: 0.09 } },
-  sportbike: { build: bike({ fairing: true, high: false }), seat: [0, 0.62, -0.3], seatAnim: 'drive', open: true, wheels: { r: 0.34, w: 0.12 } },
-  dirtbike: { build: bike({ fairing: false, high: true }), seat: [0, 0.74, -0.28], seatAnim: 'drive', open: true, wheels: { r: 0.36, w: 0.08 } },
-  jetski: { seat: [0, 0.5, -0.35], seatAnim: 'drive', open: true, build: (g, c) => { g.box(0, 0.2, 0, 0.5, 0.2, 1.3, W); g.box(0, 0.32, 1.35, 0.32, 0.16, 0.35, W, { taper: 0.6 }); g.box(0, 0.55, 0.45, 0.32, 0.22, 0.7, c, { taper: 0.7, flag: PAINT }); g.box(0, 0.6, -0.5, 0.2, 0.14, 0.6, K); g.box(0, 0.95, 0.55, 0.36, 0.03, 0.04, K); g.box(0, 0.8, 0.62, 0.06, 0.2, 0.05, G); } },
+  streetbike: { build: bike({ fairing: false, high: false }), seat: [0, 0.62, -0.28], seatAnim: 'drive', open: true, ride: { hips: [0.97, -0.16], lean: 0.58, hand: [0.29, 1.1, 0.35], foot: [0.18, 0.5, -0.17] }, wheels: { r: 0.34, w: 0.09 } },
+  sportbike: { build: bike({ fairing: true, high: false }), seat: [0, 0.62, -0.3], seatAnim: 'drive', open: true, ride: { hips: [0.98, -0.24], lean: 0.8, hand: [0.29, 1.1, 0.35], foot: [0.18, 0.5, -0.19] }, wheels: { r: 0.34, w: 0.12 } },
+  dirtbike: { build: bike({ fairing: false, high: true }), seat: [0, 0.74, -0.28], seatAnim: 'drive', open: true, ride: { hips: [1.12, -0.16], lean: 0.58, hand: [0.29, 1.22, 0.35], foot: [0.18, 0.54, -0.15] }, wheels: { r: 0.36, w: 0.08 } },
+  jetski: { ride: { hips: [0.85, -0.1], lean: 0.6, hand: [0.31, 1.0, 0.46], foot: [0.3, 0.5, -0.1] }, seat: [0, 0.5, -0.35], seatAnim: 'drive', open: true, build: (g, c) => { g.box(0, 0.2, 0, 0.5, 0.2, 1.3, W); g.box(0, 0.32, 1.35, 0.32, 0.16, 0.35, W, { taper: 0.6 }); g.box(0, 0.55, 0.45, 0.32, 0.22, 0.7, c, { taper: 0.7, flag: PAINT }); g.box(0, 0.6, -0.5, 0.2, 0.14, 0.6, K); g.box(0, 0.95, 0.55, 0.36, 0.03, 0.04, K); g.box(0, 0.8, 0.62, 0.06, 0.2, 0.05, G); } },
   heli: {
     seat: [0.42, 0.55, 0.9], seatAnim: 'drive', rotors: [{ at: [0, 2.95, -0.1], axis: 'y', geo: blades(3, 4.6, 0.16, 'y'), rate: 26 }, { at: [0.2, 1.95, -4.7], axis: 'x', geo: (g) => { for (let i = 0; i < 3; i++) { const a = (i / 3) * 6.283; g.box(0, Math.cos(a) * 0.45, Math.sin(a) * 0.45, 0.02, 0.45, 0.07, K, { q: { x: Math.sin(a / 2), y: 0, z: 0, w: Math.cos(a / 2) } }); } }, rate: 40 }],
     build: (g, c) => { g.ball(0, 1.45, 0.35, 1.08, 1.05, 1.9, c, { seg: 12, flag: PAINT }); g.ball(0, 1.6, 1.0, 0.94, 0.85, 1.45, GL, { seg: 12, flag: GLASS }); g.cyl(0, 1.75, -1.2, 0.42, 0.16, 3.6, c, { seg: 8, q: attitude(Math.PI, -HP, 0), flag: PAINT }); g.box(0, 2.2, -4.6, 0.05, 0.62, 0.3, c, { taper: 0.6, flag: PAINT }); g.box(0, 1.8, -4.3, 0.85, 0.04, 0.2, W); g.cyl(0, 2.35, -0.1, 0.28, 0.12, 0.6, G); for (const k of [-1, 1]) { g.box(k * 0.95, 0.05, 0.1, 0.06, 0.05, 1.8, G); for (const z of [-0.7, 0.9]) g.box(k * 0.85, 0.35, z, 0.05, 0.32, 0.05, G); } },

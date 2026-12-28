@@ -30,4 +30,4 @@ for key, (f, length) in PICK.items():
     P = v[tri].reshape(-1, 3); N = np.repeat(fn, 3, 0); C = np.repeat(np.concatenate([col, np.full((len(col), 1), 255)], 1), 3, 0); k = np.concatenate([(P * 1e5).round(), (N * 40).round(), C], 1); _, a, inv = np.unique(k, axis=0, return_index=True, return_inverse=True); P, N, C = P[a], N[a], C[a]; idx = inv.ravel()
     lo, hi = P.min(0), P.max(0); q = ((P - lo) / np.maximum(hi - lo, 1e-9) * 65535).round().astype('<u2')
     index[key] = {'body': {'n': len(P), 't': len(idx), 'min': lo.round(5).tolist(), 'max': hi.round(5).tolist(), 'pivot': [0, 0, 0], 'p': put(q), 'm': put((N * 127).round().astype('i1')), 'c': put(C.astype('u1')), 'i': put(idx.astype('<u2'))}}; print(key, len(P), 'verts', len(idx) // 3, 'tris', lo.round(2), hi.round(2))
-open(os.path.join(OUT, 'guns.bin'), 'wb').write(blob); json.dump(index, open(os.path.join(OUT, 'guns.json'), 'w'), separators=(',', ':')); print(len(blob) // 1024, 'KB')
+open(os.path.join(OUT, 'guns.bin'), 'wb').write(__import__('gzip').compress(bytes(blob), 9, mtime=0)); json.dump(index, open(os.path.join(OUT, 'guns.json'), 'w'), separators=(',', ':')); print(len(blob) // 1024, 'KB')

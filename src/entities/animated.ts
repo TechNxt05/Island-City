@@ -3,7 +3,7 @@ import { Bone } from '@babylonjs/core/Bones/bone';
 import { BoundingInfo } from '@babylonjs/core/Culling/boundingInfo';
 import { Matrix, Mesh, Quaternion, TransformNode, Vector3, VertexBuffer, type Scene, type StandardMaterial } from '../gfx/babylon';
 import type { Casters } from '../gfx/casters';
-import { Pose, RigData, mixPose, palette, sample, tilt, type Outfit, type RigFile } from './rig';
+import { Pose, RigData, mixPose, palette, ride, sample, tilt, type Outfit, type Ride, type RigFile } from './rig';
 
 /** Hands our own bone matrices to the engine instead of letting it animate bones one by one. */
 /** People and dinosaurs get the same bone count, so they share one shader and nothing has to compile during play. */
@@ -37,6 +37,7 @@ export class Animated {
   dispose() { this.casters?.removeShadowCaster(this.mesh); for (const h of this.held) h.node.dispose(); this.mesh.dispose(); this.sk.dispose(); this.root.dispose(); }
   get current() { return this.cur; } get acting() { return this.once > 0; } get rigData() { return this.rig.data; }
   private kickT = 0; /** Draw every nth update only; used for people far away. */ lazy = 1; private skipN = 0;
+  /** Set while sitting on something with handlebars. */ riding: Ride | null = null;
   private legs: Uint8Array | null = null;
   /** A front kick, laid over whatever is playing. */
   kick() { this.kickT = 0.42; }
@@ -51,7 +52,7 @@ export class Animated {
   get upperDone() { return !this.upOn || (!this.upLoop && this.upT >= this.rig.data.length(this.upClip, this.skel)); }
   update(dt: number) { if (this.once > 0) this.once -= dt; this.t += dt * this.rate; this.upT += dt * this.upRate; this.blend = Math.min(1, this.blend + dt / this.fadeT); this.upW += ((this.upOn ? 1 : 0) - this.upW) * Math.min(1, dt * 14); this.kickT = Math.max(0, this.kickT - dt); if (this.root.isEnabled() && ++this.skipN >= this.lazy) { this.skipN = 0; this.apply(); } }
   private apply() {
-    const d = this.rig.data; sample(d, this.skel, this.cur, this.t, this.loop, this.pose); if (this.blend < 1) { const k = this.blend * this.blend * (3 - 2 * this.blend); mixPose(this.pose, this.from, 1 - k); }
+    const d = this.rig.data; sample(d, this.skel, this.cur, this.t, this.loop, this.pose); if (this.riding) ride(d, this.skel, this.pose, this.riding, this.root.scaling.x); if (this.blend < 1) { const k = this.blend * this.blend * (3 - 2 * this.blend); mixPose(this.pose, this.from, 1 - k); }
     if (this.upW > 0.01 && this.mask && this.upClip) { sample(d, this.skel, this.upClip, this.upT, this.upLoop, this.up); if (this.pitch) tilt(this.up, -this.pitch, this.mask); mixPose(this.pose, this.up, this.upW, this.mask); }
     if (this.kickT > 0) { const k = Math.sin((this.kickT / 0.42) * Math.PI), m = (this.legs ??= Uint8Array.from(d.file.bones, (b) => (/(UpperLeg|LowerLeg|Foot)\.R/.test(b) ? 1 : 0))); tilt(this.pose, -1.5 * k, m); if (this.mask) tilt(this.pose, -0.3 * k, this.mask); }
     palette(d, this.skel, this.pose, this.sk.data, this.joints); for (const h of this.held) { const j = h.bone * 3, q = h.bone * 4; h.node.position.set(this.joints[j], this.joints[j + 1], this.joints[j + 2]); h.node.rotationQuaternion!.set(this.pose.q[q], this.pose.q[q + 1], this.pose.q[q + 2], this.pose.q[q + 3]); }

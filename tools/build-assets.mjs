@@ -139,7 +139,7 @@ for (const [pack, names] of Object.entries(WANT)) {
   }
 }
 const out = path.resolve('public/assets');
-fs.writeFileSync(path.join(out, 'models.bin'), Buffer.concat(chunks));
+fs.writeFileSync(path.join(out, 'models.bin'), (await import('node:zlib')).gzipSync(Buffer.concat(chunks), { level: 9 }));
 fs.writeFileSync(path.join(out, 'models.json'), JSON.stringify(index));
 
 const cd = path.join(packs, 'chars/Models/GLB format'), co = path.join(out, 'chars');

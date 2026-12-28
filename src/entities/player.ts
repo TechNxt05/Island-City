@@ -25,8 +25,8 @@ export class Player {
   teleport(p: V3, yaw = this.yaw) { this.pos = { ...p }; this.prev = { ...p }; this.vel = { x: 0, y: 0, z: 0 }; this.yaw = yaw; this.fallFrom = p.y; this.body.setTranslation({ x: p.x, y: p.y + TALL / 2, z: p.z }, true); }
 
   enter(v: Vehicle) { this.vehicle = v; this.col.setEnabled(false); this.attach(v); }
-  private attach(v: Vehicle) { const c = this.char, s = v.seat; if (s && v.openTop) { c.setVisible(true); c.root.parent = v.anchor; c.place(s[0], s[1], s[2], 0); c.play(v.def.cls === 'boat' && !v.def.built ? 'idle' : 'drive'); } else c.setVisible(false); }
-  leave(p: V3, yaw: number) { this.vehicle = null; this.char.root.parent = null; this.char.setVisible(true); this.col.setEnabled(true); this.teleport(p, yaw); }
+  private attach(v: Vehicle) { const c = this.char, s = v.seat; if (s && v.openTop) { c.setVisible(true); c.root.parent = v.anchor; c.riding = v.ride; if (c.riding) c.place(0, 0, 0, 0); else c.place(s[0], s[1], s[2], 0); c.play(v.def.cls === 'boat' && !v.def.built ? 'idle' : 'drive'); } else c.setVisible(false); }
+  leave(p: V3, yaw: number) { this.vehicle = null; this.char.riding = null; this.char.root.parent = null; this.char.setVisible(true); this.col.setEnabled(true); this.teleport(p, yaw); }
 
   step(dt: number, m: Move, water: number) {
     this.prev = { ...this.pos }; if (this.vehicle) return; const v = this.vel; this.stun = Math.max(0, this.stun - dt); this.roll = Math.max(0, this.roll - dt); if (this.swimming) this.crouch = false;
