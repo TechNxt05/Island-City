@@ -5,17 +5,25 @@ import type { Mats } from '../gfx/materials';
 import { SURF } from '../gfx/surface';
 import { FacadeGeo } from '../gfx/facade';
 import { building } from './buildings';
+import { LeafGeo } from '../gfx/leaves';
+import { plant } from './flora';
+import { rng } from '../core/math';
 import { GROUPS, RAPIER, type Physics } from '../physics/physics';
 
+/** Distance at which a tree turns into its picture. */
+export const TREE_LOD = (near: number) => 25 + near * 0.38;
 const CELL = 128, wallGeo = () => { const g = new Geo(); g.wallSurf = SURF.wall; return g; };
 /** Collects everything that never moves, merged into one mesh per map cell with a cheap far version. */
 export class Statics {
-  private cells = new Map<string, { near: Geo; far: Geo }>();
+  private cells = new Map<string, { near: Geo; far: Geo; leaf: LeafGeo }>();
   constructor(public phys: Physics) {}
-  private cell(x: number, z: number) { const k = `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`; let c = this.cells.get(k); if (!c) this.cells.set(k, (c = { near: wallGeo(), far: wallGeo() })); return c; }
+  private cell(x: number, z: number) { const k = `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`; let c = this.cells.get(k); if (!c) this.cells.set(k, (c = { near: wallGeo(), far: wallGeo(), leaf: new LeafGeo() })); return c; }
   /** Window walls are only a few triangles, so they are merged into much larger tiles. */
   private faceCells = new Map<string, FacadeGeo>();
   private walls(x: number, z: number) { const k = `${Math.floor((x + 330) / 660)},${Math.floor((z + 140) / 600)}`; let c = this.faceCells.get(k); if (!c) this.faceCells.set(k, (c = new FacadeGeo())); return c; }
+  /** Pictures of whole trees for the distance. The shader hides the ones close to you. */
+  private farCells = new Map<string, LeafGeo>();
+  private far(x: number, z: number) { const k = `${Math.floor((x + 330) / 660)},${Math.floor((z + 140) / 600)}`; let c = this.farCells.get(k); if (!c) this.farCells.set(k, (c = new LeafGeo())); return c; }
   near(x: number, z: number) { return this.cell(x, z).near; }
   /** Draws the same shape near and far. */
   both(x: number, z: number, f: (g: Geo) => void) { const c = this.cell(x, z); f(c.near); f(c.far); }
@@ -26,6 +34,9 @@ export class Statics {
       const k = typeof at.s === 'number' ? at.s : 1, a = ((p.min[0] + p.max[0]) / 2) * k, b = ((p.min[2] + p.max[2]) / 2) * k, w = at.yaw ?? 0; at = { ...at, x: at.x - a * Math.cos(w) - b * Math.sin(w), z: at.z - b * Math.cos(w) + a * Math.sin(w) };
     }
     const c = this.cell(at.x, at.z), kind = name.slice(0, name.indexOf('/')), base = kind === 'nature' ? (/rock|stone|statue|cliff/.test(name) ? SURF.rock : /tent|sign|campfire|log|fence|bridge/.test(name) ? SURF.plain : SURF.leaf) : SURF.plain;
+    if (/^nature\/(tree_|plant_|flower_|grass|crops_|mushroom)/.test(name) && !(o.tint && o.tint[0] > o.tint[1])) {
+      const k = typeof at.s === 'number' ? at.s : 1; plant(name, at.x, at.y, at.z, size(name)[1] * k, c.near, c.leaf, this.far(at.x, at.z), rng(Math.abs(Math.round(at.x * 7) * 31 + Math.round(at.z * 7) * 17) + 1)); if (o.collide) this.phys.cylinder(at.x, at.y + 2, at.z, 2, 0.32); return;
+    }
     if (/^(com|sub|ind)\/building/.test(name)) {
       const s = at.s ?? 1, [sx, sy, sz] = typeof s === 'number' ? [s, s, s] : s, [w, h, d] = size(name), yaw = at.yaw ?? 0, mx = ((p.min[0] + p.max[0]) / 2) * sx, mz = ((p.min[2] + p.max[2]) / 2) * sz, plot = { x: at.x + mx * Math.cos(yaw) + mz * Math.sin(yaw), y: at.y, z: at.z + mz * Math.cos(yaw) - mx * Math.sin(yaw), hx: (w * sx * 0.94) / 2, hz: (d * sz * 0.94) / 2, h: h * sy, yaw };
       building(name, plot, o.wall ?? o.tint ?? [214, 208, 198], c.near, c.far, this.walls(plot.x, plot.z)); if (o.collide) this.phys.box(plot.x, plot.y + plot.h / 2, plot.z, plot.hx, plot.h / 2, plot.hz, yaw); return;
@@ -61,12 +72,14 @@ export class Statics {
   /** Uploads one map cell at a time. */
   *pieces(scene: Scene, mats: Mats, nearDist: number): Generator<Mesh> {
     for (const [k, c] of this.cells) {
+      if (c.leaf.n) { const l = c.leaf.mesh('l' + k, scene, mats.leaf); l.freezeWorldMatrix(); l.receiveShadows = true; l.addLODLevel(TREE_LOD(nearDist) + 95, null); yield l; }
       if (!c.near.n) continue;
       const m = c.near.mesh('s' + k, scene, mats.world); m.freezeWorldMatrix(); m.receiveShadows = true;
       if (c.far.n) { const f = c.far.mesh('f' + k, scene, mats.world); f.freezeWorldMatrix(); m.addLODLevel(nearDist, f); } else m.addLODLevel(nearDist, null);
       yield m;
     }
     for (const [k, c] of this.faceCells) { const w = c.mesh('w' + k, scene, mats.facade); w.freezeWorldMatrix(); w.receiveShadows = true; yield w; }
-    this.cells.clear(); this.faceCells.clear();
+    for (const [k, c] of this.farCells) if (c.n) { const w = c.mesh('lf' + k, scene, mats.farleaf); w.freezeWorldMatrix(); yield w; }
+    this.cells.clear(); this.faceCells.clear(); this.farCells.clear();
   }
 }

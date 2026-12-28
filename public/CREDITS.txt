@@ -27,6 +27,7 @@ Made for this game
   Cars, vans, lorries and motorbikes (tools/cars, shaped with Blender). Their names
   and badges are invented and not connected with any real maker.
   Weapons (tools/guns), also our own designs.
+  Trees, plants and grass (src/gfx/leaves.ts, src/world/flora.ts), painted and grown in code.
   Buildings, their windows, rooms and shop signs (src/world/buildings.ts). Shop names are invented.
   Jet ski, helicopters, planes, submarine, island, roads, interiors,
   textures, all sounds and all music. Sounds and music are generated in the browser.

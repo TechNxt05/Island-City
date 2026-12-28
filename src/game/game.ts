@@ -1,3 +1,5 @@
+import { PADS } from '../world/layout';
+import { Grass } from '../world/grass';
 import { Engine, Scene, SceneInstrumentation, ShadowGenerator, Vector3, type AbstractMesh, type Mesh } from '../gfx/babylon';
 import { freezeMaterials, makeMaterials, type Mats } from '../gfx/materials';
 import { Bank } from '../gfx/bank';
@@ -11,7 +13,7 @@ import { GROUPS, Physics, RAPIER } from '../physics/physics';
 import { GRID, HALF } from '../world/layout';
 import { buildTerrain, heightAt, rapierHeights } from '../world/terrain';
 import { buildGround, buildRoadMeshes } from '../world/ground';
-import { Statics } from '../world/statics';
+import { Statics, TREE_LOD } from '../world/statics';
 import { buildCity } from '../world/city';
 import { buildLandmarks } from '../world/landmarks';
 import { buildNature } from '../world/nature';
@@ -66,7 +68,7 @@ export class Game {
   /** Vehicles that clean-up must leave alone. */
   reserved = new Set<Vehicle>(); inside: { room: Room; back: V3; yaw: number } | null = null; started = false; startedAt = 0; frozen = false; lastAggro = -99; debug = new URLSearchParams(location.search).has('debug');
   onRecord: ((race: string, value: number) => void) | null = null; hasSave = false; private gems: { m: AbstractMesh; y: number }[] = []; private chute: AbstractMesh | null = null; private hurtAt = -99; private saveT = 30; private weatherT = 200; private busy = false; private titleAt: V3 = { x: 0, y: 7, z: 190 };
-  settings: Settings = loadSettings(); time = 0; paused = false; stats!: SceneInstrumentation; fps = 60; private shadow: ShadowGenerator | null = null; private casters: Casters | null = null; private candidates!: Candidates; private near: Mesh[] = []; private cells: Mesh[] = []; private cullT = 0; private shadowT = 0; private res = 1; private resT = 0; frameMs = 16;
+  settings: Settings = loadSettings(); time = 0; paused = false; stats!: SceneInstrumentation; fps = 60; private shadow: ShadowGenerator | null = null; private casters: Casters | null = null; private candidates!: Candidates; private near: Mesh[] = []; private cells: Mesh[] = []; private cullT = 0; private shadowT = 0; private grass: Grass | null = null; private res = 1; private resT = 0; frameMs = 16;
   env = { water: (x: number, z: number) => this.water.heightAt(x, z), ground: (x: number, z: number) => heightAt(x, z) };
   get preset() { return PRESET[this.settings.quality]; }
   constructor(public canvas: HTMLCanvasElement) {
@@ -81,7 +83,7 @@ export class Game {
     const [phys] = await Promise.all([Physics.create(), loadModels((f) => progress(0.02 + f * 0.4, 'Downloading models')), this.cast.load(), loadPack('guns'), loadPack('cars'), scans]); this.phys = phys;
     progress(0.45, 'Raising the island'); await tick(); buildTerrain(); phys.world.createCollider(RAPIER.ColliderDesc.heightfield(GRID - 1, GRID - 1, rapierHeights(), { x: HALF * 2, y: 1, z: HALF * 2 }).setCollisionGroups(GROUPS.static).setFriction(0.9));
     progress(0.55, 'Paving roads'); await tick(); this.sky = new Sky(this.scene); this.sky.viewDist = p.view; this.sky.setDetail(p.sky); this.water = new Water(this.scene); this.cells = [...buildGround(this.scene, this.mats, p.ground), ...buildRoadMeshes(this.scene, this.mats)];
-    progress(0.68, 'Building the city'); await tick(); const s = new Statics(phys); buildCity(s); buildLandmarks(s); buildSignals(s); buildStreetLife(s); buildInteriors(s); progress(0.78, 'Planting trees'); await tick(); buildNature(s, p.trees); await tick(); this.near = s.build(this.scene, this.mats, p.near); this.cells.push(...this.near);
+    progress(0.68, 'Building the city'); await tick(); const s = new Statics(phys); buildCity(s); buildLandmarks(s); buildSignals(s); buildStreetLife(s); buildInteriors(s); progress(0.78, 'Planting trees'); await tick(); buildNature(s, p.trees); await tick(); this.near = s.build(this.scene, this.mats, p.near); this.cells.push(...this.near); if (p.detail) this.grass = new Grass(this.scene, this.mats, (x, z) => !PADS.some((q) => Math.abs(x - q.x) < q.hx + 1 && Math.abs(z - q.z) < q.hz + 1));
     progress(0.9, 'Starting engines'); await tick(); this.bank = new Bank(this.scene, this.mats); this.fx = new Fx(this.scene); phys.step();
     if (p.shadow) { const g = (this.shadow = new ShadowGenerator(p.shadow, this.sky.sun)); g.usePercentageCloserFiltering = true; g.filteringQuality = ShadowGenerator.QUALITY_LOW; g.bias = 0.0009; g.normalBias = 150 / p.shadow; /* one shadow pixel in metres, or surfaces facing away from the sun get stripes */ g.darkness = 0; const l = this.sky.sun; l.autoUpdateExtends = false; l.autoCalcShadowZBounds = false; const R = 75; l.orthoLeft = -R; l.orthoRight = R; l.orthoTop = R; l.orthoBottom = -R; l.shadowMinZ = 1; l.shadowMaxZ = 420; this.casters = new Casters(g, R); this.casters.fixed = this.near; this.bank.shadow = this.cast.shadow = this.casters; }
     this.cellSet = new Set(this.cells); this.candidates = new Candidates(this.scene, this.cellSet);
@@ -190,7 +192,7 @@ export class Game {
       const v = pl.vehicle, t = v ? v.root.position : pl.at(this.phys.alpha);
       this.camera.aim = this.combat.aiming; this.camera.low = pl.crouch; if (this.started) this.camera.update(dt, t, { x: i.lookX, y: i.lookY, zoom: i.zoom }, v, v ? v.yaw : pl.yaw, this.inside ? this.inside.room.y : heightAt(this.camera.eye.x, this.camera.eye.z)); else this.titleShot(dt);
       if (this.started && !v) pl.char.setVisible(this.camera.gap > 0.95);
-      const eye = this.camera.eye; this.sky.underwater = eye.y < this.water.heightAt(eye.x, eye.z) - 0.05; this.cull(dt, eye); if (!this.started) this.sky.rate = 0; else this.sky.rate = 1 / 60; this.sky.update(dt, eye); this.water.update(dt, eye, this.sky); this.fx.update(dt, eye, this.inside ? 0 : this.sky.wet); const lit = Math.round(this.sky.night * 48) / 50; if (lit !== this.mats.lights.level) { this.mats.lights.level = lit; this.mats.world.markDirty(true); } this.signals.update(this.time); this.wheel.update(this.time, Math.hypot(eye.x - 180, eye.z - 992) > this.sky.viewDist); this.glow.update(dt, eye, this.camera.yaw, this.sky.night, this.fleet.list, this.time); this.shadows(dt, this.started ? t : this.titleAt); if (this.started) this.hud.update(dt); this.audio.update(dt);
+      const eye = this.camera.eye; this.sky.underwater = eye.y < this.water.heightAt(eye.x, eye.z) - 0.05; this.cull(dt, eye); if (!this.started) this.sky.rate = 0; else this.sky.rate = 1 / 60; this.sky.update(dt, eye); this.water.update(dt, eye, this.sky); env.vec('eMisc', this.time % 3600, eye.x, eye.z, TREE_LOD(this.preset.near)); this.grass?.update(eye); this.fx.update(dt, eye, this.inside ? 0 : this.sky.wet); const lit = Math.round(this.sky.night * 48) / 50; if (lit !== this.mats.lights.level) { this.mats.lights.level = lit; this.mats.world.markDirty(true); } this.signals.update(this.time); this.wheel.update(this.time, Math.hypot(eye.x - 180, eye.z - 992) > this.sky.viewDist); this.glow.update(dt, eye, this.camera.yaw, this.sky.night, this.fleet.list, this.time); this.shadows(dt, this.started ? t : this.titleAt); if (this.started) this.hud.update(dt); this.audio.update(dt);
     }
     this.extras?.update(dt); this.scene.render(); this.adapt(raw); this.input.endFrame();
   }

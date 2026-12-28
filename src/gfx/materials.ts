@@ -1,6 +1,7 @@
 import { Color3, DynamicTexture, RawTexture, StandardMaterial, Texture, type Scene } from './babylon';
 import { rng } from '../core/math';
 import { Surface } from './surface';
+import { leafTexture } from './leaves';
 
 const std = (name: string, scene: Scene) => { const m = new StandardMaterial(name, scene); m.specularColor = Color3.Black(); m.maxSimultaneousLights = 3; m.sideOrientation = 1; /* our triangles are counter-clockwise */ return m; };
 
@@ -26,6 +27,8 @@ export function makeMaterials(scene: Scene) {
   const speckle = (c: CanvasRenderingContext2D, w: number, h: number, n: number, lo: number, hi: number, a: number) => { for (let i = 0; i < n; i++) { const v = (lo + r() * (hi - lo)) | 0; c.fillStyle = `rgba(${v},${v},${v},${a})`; const s = 1 + r() * 3; c.fillRect(r() * w, r() * h, s, s); } };
 
   const facade = std('facade', scene); new Surface(facade, 'facade');
+  const leaves = leafTexture(scene), leafy = (n: 'leafy' | 'grass' | 'farleaf') => { const m = std(n, scene); new Surface(m, n); m.diffuseTexture = leaves; m.backFaceCulling = false; m.alphaCutOff = 0.42; m.transparencyMode = 1; m.maxSimultaneousLights = 2; return m; };
+  const leaf = leafy('leafy'), grass = leafy('grass'), farleaf = leafy('farleaf');
   const ground = std('ground', scene); new Surface(ground, 'ground');
   ground.diffuseTexture = tex('groundT', 256, 256, (c) => { c.fillStyle = '#e9e9e9'; c.fillRect(0, 0, 256, 256); for (let i = 0; i < 900; i++) { const v = 205 + r() * 50; c.fillStyle = `rgba(${v},${v},${v},.35)`; c.beginPath(); c.arc(r() * 256, r() * 256, 2 + r() * 9, 0, 7); c.fill(); } });
 
@@ -45,7 +48,7 @@ export function makeMaterials(scene: Scene) {
   }, true);
   dirt.useAlphaFromDiffuseTexture = true; dirt.zOffset = -1;
   const marks = std('marks', scene); new Surface(marks, 'road'); marks.zOffset = -2;
-  const mats = { world, facade, paint, glass, ground, street: road('street'), highway: road('highway'), plain: road('plain'), track: road('track'), dirt, marks };
+  const mats = { world, facade, leaf, grass, farleaf, paint, glass, ground, street: road('street'), highway: road('highway'), plain: road('plain'), track: road('track'), dirt, marks };
   return { ...mats, lights };
 }
 /** Once shadows are set up, their settings never change, so the renderer can skip re-checking them. Call markDirty(true) after editing one. */
