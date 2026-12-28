@@ -15,8 +15,8 @@ export class Fleet {
   constructor(private g: Game) {}
   spawn(def: string, pos: V3, yaw: number, paint: string | null = null): Vehicle {
     const g = this.g, v = new Vehicle(g.scene, g.bank, g.phys, g.env, def, pos, yaw, paint); this.list.push(v);
-    v.onCrash = (dv) => {
-      if (v.dead) return; const p = v.pos, near = dist2(p.x, p.z, g.player.pos.x, g.player.pos.z) < 60; if (g.time - v.lastHit > 0.15 && near && dv > 4) { const f = rotate(v.phys.body.rotation(), { x: 0, y: 0.6, z: Math.sign(v.speed || 1) * v.length * 0.5 }); g.fx.sparks({ x: p.x + f.x, y: p.y + f.y, z: p.z + f.z }, Math.min(40, dv * 2)); }
+    v.onCrash = (dv, hx, hz) => {
+      if (v.dead) return; if (Math.hypot(hx, hz) > 2.6) v.dent(hx, hz, (dv - 2.6) / 14); const p = v.pos, near = dist2(p.x, p.z, g.player.pos.x, g.player.pos.z) < 60; if (g.time - v.lastHit > 0.15 && near && dv > 4) { const f = rotate(v.phys.body.rotation(), { x: 0, y: 0.6, z: Math.sign(v.speed || 1) * v.length * 0.5 }); g.fx.sparks({ x: p.x + f.x, y: p.y + f.y, z: p.z + f.z }, Math.min(40, dv * 2)); }
       v.lastHit = g.time; v.damage((dv - 3.2) * (g.races.active ? 0.5 : v.driver === 'player' ? 2 * g.life.power('driving') : 1.5) * (v.def.cls === 'air' ? 1.5 : 1)); g.bus.emit('crash', { v, dv });
       if (v.driver === 'player') { g.camera.kick(dv / 22); if (dv > 11) g.hurt((dv - 11) * (v.def.cls === 'bike' ? 3 : 1.5)); }
     };
@@ -28,7 +28,7 @@ export class Fleet {
   nearest(p: V3, max: number, ok: (v: Vehicle) => boolean = () => true) { let best: Vehicle | null = null, bd = max; for (const v of this.list) { const q = v.pos, d = Math.hypot(q.x - p.x, (q.y - p.y) * 0.6, q.z - p.z) - v.length * 0.32; if (d < bd && ok(v)) { bd = d; best = v; } } return best; }
 
   surface(v: Vehicle, x: number, z: number, y: number) { const off = v.def.handling?.offroad ?? 1, s = surfaceAt(x, z), wet = 1 - this.g.sky.wet * 0.16; if (s === 1 || s === 3 || onPavedPad(x, z) || y > heightAt(x, z) + 0.6) return wet; return (s === 2 ? lerp(0.82, 1, off) : lerp(0.6, 1, off)) * wet; }
-  step(dt: number) { for (const v of this.list) { const p = v.pos; v.step(dt, v.phys instanceof CarBody ? this.surface(v, p.x, p.z, p.y) : 1); if (v.phys instanceof CarBody) v.raise = p.y > heightAt(p.x, p.z) + 0.5 ? 0 : surfaceAt(p.x, p.z) ? 0.07 : onTarmac(p.x, p.z) ? 0.055 : 0; } }
+  step(dt: number) { for (const v of this.list) { const p = v.pos; v.step(dt, v.phys instanceof CarBody ? this.surface(v, p.x, p.z, p.y) : 1); if (v.phys instanceof CarBody) v.soil(dt, !surfaceAt(p.x, p.z) && !onTarmac(p.x, p.z) && !onPavedPad(p.x, p.z), this.g.sky.wet); if (v.phys instanceof CarBody) v.raise = p.y > heightAt(p.x, p.z) + 0.5 ? 0 : surfaceAt(p.x, p.z) ? 0.07 : onTarmac(p.x, p.z) ? 0.055 : 0; } }
   afterStep(dt: number) {
     const g = this.g; for (const v of [...this.list]) {
       v.afterStep(); const p = v.pos;

@@ -13,7 +13,7 @@ export interface VehicleDef {
   /** Roof lights: height and distance forward. */
   beacon?: [number, number];
   /** Can be repainted. */
-  paint?: boolean; siren?: boolean; engine: 'car' | 'sport' | 'truck' | 'bike' | 'boat' | 'heli' | 'prop' | 'jet' | 'sub';
+  paint?: boolean; /** Back wheels are a different size from the front ones. */ twoSizes?: boolean; siren?: boolean; engine: 'car' | 'sport' | 'truck' | 'bike' | 'boat' | 'heli' | 'prop' | 'jet' | 'sub';
 }
 const S: [number, number, number] = [1.42, 1.42, 1.75];
 const H = (mass: number, accel: number, top: number, grip: number, drive: CarSpec['drive'], offroad: number, o: Partial<Handling> = {}): Handling => ({ mass, accel, top, brake: 21, steer: 0.6, grip, drive, offroad, ...o });
@@ -42,8 +42,10 @@ const list: VehicleDef[] = [
   car('firetruck', 'Fire Engine', 'heavy', 'firetruck', 26000, H(4200, 7.6, 36, 2.2, 'all', 0.4), auto('firetruck', { lamps: { head: [0.87, 0.785, 3.2], tail: [0.93, 0.8, -3.28] }, paint: false, siren: true, health: 260, engine: 'truck', beacon: [2.86, 2.2] })),
   car('delivery', 'Box Truck', 'heavy', 'delivery', 11000, H(2900, 6.8, 33, 2, 'rear', 0.35), auto('delivery', { lamps: { head: [0.87, 0.785, 3.2], tail: [0.93, 0.8, -3.28] }, health: 180, engine: 'truck' })),
   car('garbage', 'Garbage Truck', 'heavy', 'garbage-truck', 13000, H(4000, 6.2, 29, 2.1, 'rear', 0.4), auto('garbage', { lamps: { head: [0.87, 0.785, 3.2], tail: [0.93, 0.8, -3.28] }, health: 240, engine: 'truck' })),
-  car('tractor', 'Old Tractor', 'offroad', 'tractor', 3000, H(2100, 6.5, 17, 2.3, 'rear', 1), { health: 180, engine: 'truck', scale: [1.5, 1.5, 1.6] }),
-  car('formula', 'Apex F1', 'race', 'race', 90000, H(780, 19, 76, 3.7, 'rear', 0.05, { suspension: 0.14 }), { engine: 'sport', scale: [1.55, 1.45, 1.8] }),
+  car('tractor', 'Old Tractor', 'offroad', 'tractor', 3000, H(2100, 6.5, 17, 2.3, 'rear', 1), auto('tractor', { lamps: { head: [0.16, 1.13, 1.95], tail: [0.86, 1.28, -1.7] }, health: 180, engine: 'truck', twoSizes: true })),
+  car('estate', 'Corvan Estate', 'car', 'sedan', 5000, H(1420, 8.4, 41, 2.2, 'front', 0.4), auto('estate', { lamps: { head: [0.65, 0.7, 2.13], tail: [0.72, 0.85, -2.25] } })),
+  car('classic', 'Marlowe 62', 'car', 'sedan', 24000, H(1350, 8.2, 38, 2.0, 'rear', 0.3), auto('classic', { lamps: { head: [0.635, 0.665, 2.2], tail: [0.66, 0.72, -2.4] } })),
+  car('formula', 'Apex F1', 'race', 'race', 90000, H(780, 19, 76, 3.7, 'rear', 0.05, { suspension: 0.14 }), auto('formula', { lamps: { head: [0.1, 0.3, 2.6], tail: [0.02, 0.4, -2.3] }, engine: 'sport', twoSizes: true })),
   car('hyper', 'Seraph', 'race', 'race-future', 65000, H(980, 17, 71, 3.3, 'all', 0.1, { suspension: 0.16 }), auto('hyper', { lamps: { head: [0.66, 0.62, 1.95], tail: [0.6, 0.7, -2.2] }, engine: 'sport' })),
   { id: 'streetbike', name: 'Wasp 400', cls: 'bike', price: 5000, health: 70, built: 'streetbike', engine: 'bike', paint: true, handling: H(320, 12.5, 47, 2.5, 'rear', 0.4) },
   { id: 'sportbike', name: 'Falcon RR', cls: 'bike', price: 16000, health: 70, built: 'sportbike', engine: 'bike', paint: true, handling: H(300, 16.5, 63, 2.9, 'rear', 0.2) },
@@ -60,5 +62,5 @@ const list: VehicleDef[] = [
 ];
 export const DEFS: Record<string, VehicleDef> = Object.fromEntries(list.map((d) => [d.id, d]));
 export const DEF_LIST = list;
-export const TRAFFIC = { city: ['sedan', 'sedan', 'sedan', 'hatch', 'suv', 'suvlux', 'cruiser', 'pickup', 'van', 'taxi', 'taxi', 'sports', 'muscle', 'gtr', 'limo', 'wedge', 'delivery', 'streetbike', 'ambulance', 'garbage'], country: ['sedan', 'pickup', 'suv', 'cruiser', 'muscle', 'tractor', 'van', 'flatbed', 'sports', 'dirtbike'], industrial: ['delivery', 'flatbed', 'van', 'pickup', 'garbage', 'sedan'] };
+export const TRAFFIC = { city: ['sedan', 'sedan', 'estate', 'classic', 'hatch', 'suv', 'suvlux', 'cruiser', 'pickup', 'van', 'taxi', 'taxi', 'sports', 'muscle', 'gtr', 'limo', 'wedge', 'delivery', 'streetbike', 'ambulance', 'garbage'], country: ['sedan', 'estate', 'classic', 'pickup', 'suv', 'cruiser', 'muscle', 'tractor', 'van', 'flatbed', 'sports', 'dirtbike'], industrial: ['delivery', 'flatbed', 'van', 'pickup', 'garbage', 'sedan'] };
 export const PAINTS = ['#d8433f', '#2f6fd0', '#2fa36b', '#f0b429', '#f4f4f6', '#2b2d36', '#8d95a5', '#ef7d34', '#7b52c7', '#2bb3b1', '#e86aa6', '#6b3f2a'];

@@ -1,7 +1,7 @@
 // Deep imports only, so the bundler can drop the parts of Babylon we never use.
 export { Engine } from '@babylonjs/core/Engines/engine';
 export { Scene } from '@babylonjs/core/scene';
-export { Vector3, Quaternion, Matrix, Vector2 } from '@babylonjs/core/Maths/math.vector';
+export { Vector3, Quaternion, Matrix, Vector2, Vector4 } from '@babylonjs/core/Maths/math.vector';
 export { Color3, Color4 } from '@babylonjs/core/Maths/math.color';
 export { Mesh } from '@babylonjs/core/Meshes/mesh';
 export { InstancedMesh } from '@babylonjs/core/Meshes/instancedMesh';

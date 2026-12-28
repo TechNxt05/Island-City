@@ -21,7 +21,7 @@ export class Vehicle {
   /** Upgrade levels bought at the garage. */
   mods = { engine: 0, armour: 0, grip: 0 };
   /** Called with the speed change in m/s. */
-  onCrash: ((dv: number) => void) | null = null;
+  onCrash: ((dv: number, x: number, z: number) => void) | null = null;
   radius: number; length: number; seatY: number;
   private meshes: InstancedMesh[] = []; private wheels: { m: InstancedMesh; i: number; pos: Vector3; /** Height the suspension left it at. */ y?: number }[] = []; private low: InstancedMesh[] = []; private levels: InstancedMesh[][] = []; private person: InstancedMesh | null = null; private under: InstancedMesh | null = null; /** Roads are drawn a little above the ground the wheels stand on; this lifts the picture to match. */ raise = 0; private up = 0; private lod = -1; private rotors: { m: InstancedMesh; axis: Vector3; rate: number; a: number }[] = [];
   private p0: V3; private p1: V3; private q0: Q4; private q1: Q4; private lastV: V3 = { x: 0, y: 0, z: 0 }; private spinA = 0; private body!: InstancedMesh; private lean = 0; private bodyNode: TransformNode;
@@ -39,6 +39,16 @@ export class Vehicle {
     this.p0 = this.p1 = { ...pos }; this.q0 = this.q1 = this.phys.body.rotation(); this.buildView(); this.view(1, 0);
   }
 
+  /** Bodywork state: dents at the front, back, left and right from 0 to 1, and dirt from 0 to 1. */
+  dents = [0, 0, 0, 0]; dirt = 0; private shown = -1;
+  private showWear(force = false) { const [f, b, l, r] = this.dents, k = f + b * 7 + l * 49 + r * 343 + Math.round(this.dirt * 24) * 0.37; if (!force && Math.abs(k - this.shown) < 0.01) return; this.shown = k; for (const m of this.all()) { m.instancedBuffers.wear?.set(f, b, l, r); const t = m.instancedBuffers.tone; if (t) t.a = t.a > 0.5 ? 1 + this.dirt * 0.9 : -this.dirt * 0.9; } }
+  /** Marks the side that was hit. x and z point from the middle of the vehicle towards the blow. */
+  dent(x: number, z: number, n: number) { const q = this.phys.body.rotation(), l = rotate({ x: -q.x, y: -q.y, z: -q.z, w: q.w }, { x, y: 0, z }), L = Math.hypot(l.x, l.z) || 1, a = l.x / L, c = l.z / L, add = (i: number, k: number) => { if (k > 0.35) this.dents[i] = Math.min(1, this.dents[i] + n * k); }; add(0, c); add(1, -c); add(2, a); add(3, -a); this.showWear(); }
+  /** Good as new, and washed. */
+  private polish() { this.dents.fill(0); this.dirt = 0; this.showWear(); }
+  /** Picks up dirt off the road; rain rinses it off slowly. */
+  soil(dt: number, rough: boolean, wet: number) { if (this.phys.grounded < 1) return; const v = Math.min(1, Math.abs(this.speed) / 14); this.dirt = clamp(this.dirt + dt * (rough ? v * (0.012 + wet * 0.02) : wet > 0.3 ? -0.006 * wet : v * 0.0004), 0, 1); this.showWear(); }
+
   private buildView() {
     this.still = false;
     const d = this.def, col: RGB | undefined = this.paint && d.paint !== false ? hex(this.paint) : undefined;
@@ -55,8 +65,8 @@ export class Vehicle {
       if (b.wheels) for (const i of [0, 2]) { const m = this.bank.instance(`wheel|${b.wheels.r}|${b.wheels.w}`, bikeWheel(b.wheels.r, b.wheels.w)); m.parent = this.bodyNode; m.rotationQuaternion = new Quaternion(); this.wheels.push({ m, i, pos: new Vector3(0, b.wheels.r, i ? -0.74 : 0.74) }); }
     } else if (d.model!.startsWith('auto/')) {
       const B = (k: string, tone = col) => { const m = this.bank.piece(d.model!, k, tone, this.dead); this.meshes.push(m); m.parent = this.bodyNode; return m; }; this.body = B('body'); const near = [this.body]; this.under = this.bank.shade(this.phys instanceof CarBody ? this.phys.spec.half.x * 2 : 1.9, this.length); this.under.parent = this.bodyNode; this.under.position.y = 0.012; this.meshes.push(this.under); near.push(this.under);
-      if (!this.dead) { near.push(B('glass')); this.person = B('driver', SHIRTS[this.id % SHIRTS.length]); }
-      for (const k of this.bank.wheels(d.model!)) { const p = part(d.model!, k), i = (k.includes('front') ? 0 : 2) + (k.endsWith('left') ? 0 : 1), pos = new Vector3(p.pivot[0], p.pivot[1], p.pivot[2]); for (const q of [k, 'low-' + k]) { const m = this.bank.piece(d.model!, q.replace('back', 'front') /* front and back share one shape */, undefined, this.dead); m.parent = this.bodyNode; m.rotationQuaternion = new Quaternion(); this.wheels.push({ m, i, pos }); if (q === k) near.push(m); else this.low.push(m); } }
+      if (!this.dead) { if (partKeys(d.model!).includes('glass')) near.push(B('glass')); this.person = B('driver', SHIRTS[this.id % SHIRTS.length]); }
+      for (const k of this.bank.wheels(d.model!)) { const p = part(d.model!, k), i = (k.includes('front') ? 0 : 2) + (k.endsWith('left') ? 0 : 1), pos = new Vector3(p.pivot[0], p.pivot[1], p.pivot[2]); for (const q of [k, 'low-' + k]) { const m = this.bank.piece(d.model!, d.twoSizes ? q : q.replace('back', 'front') /* front and back share one shape */, undefined, this.dead); m.parent = this.bodyNode; m.rotationQuaternion = new Quaternion(); this.wheels.push({ m, i, pos }); if (q === k) near.push(m); else this.low.push(m); } }
       this.levels = [near, [B('body1'), ...this.low], [B('body2'), ...this.low]]; this.detail(0);
     } else {
       this.body = this.bank.model(d.model!, d.scale!, col, this.dead); this.meshes.push(this.body); const s = d.scale!;
@@ -65,7 +75,7 @@ export class Vehicle {
         const m = this.bank.instance(`${d.model}|${k}|${s[0]}|${this.dead}`, (g) => g.part(p, { x: 0, y: 0, z: 0, s: [s[0], s[1], s[1]] }, undefined, this.dead ? [60, 56, 54] : undefined)); m.parent = this.bodyNode; m.rotationQuaternion = new Quaternion(); this.wheels.push({ m, i, pos: new Vector3(p.pivot[0] * s[0], p.pivot[1] * s[1], p.pivot[2] * s[2]) });
       }
     }
-    this.body.parent = this.bodyNode;
+    this.body.parent = this.bodyNode; this.showWear(true);
   }
   private all() { return [...this.meshes, ...this.wheels.map((w) => w.m), ...this.rotors.map((r) => r.m)]; }
   /** Picks the version of the model that suits its distance from the camera. */
@@ -74,7 +84,7 @@ export class Vehicle {
     if (n !== k) { this.lod = n; const on = new Set(this.levels[n]); for (const l of this.levels) for (const m of l) m.setEnabled(on.has(m)); }
     this.under?.setEnabled(n === 0 && this.phys.grounded > 1); this.person?.setEnabled(n === 0 && this.driver !== 'none');
   }
-  repaint(h: string) { this.paint = h; this.buildView(); }
+  repaint(h: string) { this.paint = h; this.dirt = 0; this.buildView(); }
   setMods(m: { engine: number; armour: number; grip: number }) { this.mods = { ...m }; if (this.phys instanceof CarBody && this.def.handling) { const h = this.def.handling; Object.assign(this.phys.spec, { accel: h.accel * (1 + m.engine * 0.1), top: h.top * (1 + m.engine * 0.05), grip: h.grip * (1 + m.grip * 0.07) }); } }
 
   get pos(): V3 { return this.phys.body.translation(); }
@@ -96,13 +106,13 @@ export class Vehicle {
   }
   afterStep() {
     const b = this.phys.body; if (b.isSleeping()) { if (this.p0 !== this.p1) { this.p0 = this.p1; this.q0 = this.q1; } return; }
-    const v = b.linvel(), dv = Math.hypot(v.x - this.lastV.x, (v.y - this.lastV.y) * (this.phys instanceof CarBody && this.phys.grounded > 0 ? 0.2 : 0.7) /* wheels soak up landings */, v.z - this.lastV.z); this.lastV = { x: v.x, y: v.y, z: v.z };
+    const v = b.linvel(), ox = this.lastV.x - v.x, oz = this.lastV.z - v.z, dv = Math.hypot(v.x - this.lastV.x, (v.y - this.lastV.y) * (this.phys instanceof CarBody && this.phys.grounded > 0 ? 0.2 : 0.7) /* wheels soak up landings */, v.z - this.lastV.z); this.lastV = { x: v.x, y: v.y, z: v.z };
     this.p0 = this.p1; this.q0 = this.q1; this.p1 = b.translation(); this.q1 = b.rotation();
-    if (dv > 3.2) this.onCrash?.(dv);
+    if (dv > 3.2) this.onCrash?.(dv, ox, oz);
   }
   place(p: V3, yaw: number) { this.phys.place(p, yaw); this.still = false; this.p0 = this.p1 = { ...p }; this.q0 = this.q1 = this.phys.body.rotation(); this.lastV = { x: 0, y: 0, z: 0 }; }
   damage(n: number) { if (this.dead) return; this.health = Math.max(0, this.health - n / (1 + this.mods.armour * 0.35)); }
-  repair() { this.health = this.maxHealth; this.burning = 0; if (this.dead) { this.dead = false; this.phys.power = 1; this.buildView(); } this.phys.power = 1; }
+  repair() { this.polish(); this.health = this.maxHealth; this.burning = 0; if (this.dead) { this.dead = false; this.phys.power = 1; this.buildView(); } this.phys.power = 1; }
   wreck() { if (this.dead) return; this.dead = true; this.health = 0; this.buildView(); }
 
   /** Smoothed transform for drawing. */
@@ -113,7 +123,7 @@ export class Vehicle {
     if (this.phys instanceof CarBody) {
       const c = this.phys; this.spinA = (this.spinA + (c.speed / this.wheelR) * dt) % (Math.PI * 2);
       if (c.spec.bike) { const want = clamp(c.steerAngle * Math.abs(c.speed) * 0.16, -0.75, 0.75); this.lean += (want - this.lean) * Math.min(1, dt * 8); this.bodyNode.rotationQuaternion = Quaternion.RotationAxis(Vector3.Forward(true), -this.lean).normalize(); }
-      for (const w of this.wheels) { const len = c.vc.wheelSuspensionLength(w.i) ?? c.vc.wheelSuspensionRestLength(w.i)!, rest = c.vc.wheelSuspensionRestLength(w.i)!, y = c.vc.wheelChassisConnectionPointCs(w.i)!.y - Math.min(len, rest * 1.15); if (!c.body.isSleeping()) w.y = Math.max(w.pos.y - 0.12, y); w.m.position.set(w.pos.x, w.y ?? w.pos.y, w.pos.z); Quaternion.RotationYawPitchRollToRef(w.i < 2 ? c.steerAngle : 0, this.spinA, 0, w.m.rotationQuaternion!); }
+      for (const w of this.wheels) { const len = c.vc.wheelSuspensionLength(w.i) ?? c.vc.wheelSuspensionRestLength(w.i)!, rest = c.vc.wheelSuspensionRestLength(w.i)!, y = c.vc.wheelChassisConnectionPointCs(w.i)!.y - Math.min(len, rest * 1.15); if (!c.body.isSleeping()) w.y = Math.max(w.pos.y - 0.12, y + w.pos.y - this.wheelR /* bigger back wheels sit higher */); w.m.position.set(w.pos.x, w.y ?? w.pos.y, w.pos.z); Quaternion.RotationYawPitchRollToRef(w.i < 2 ? c.steerAngle : 0, this.spinA * (w.i < 2 ? 1 : this.wheelR / w.pos.y), 0, w.m.rotationQuaternion!); }
     }
     const spin = this.phys instanceof CraftBody ? this.phys.spin : 0;
     if (spin > 0.01) for (const r of this.rotors) { r.a += r.rate * spin * dt; Quaternion.RotationAxisToRef(r.axis, r.a, r.m.rotationQuaternion!); }

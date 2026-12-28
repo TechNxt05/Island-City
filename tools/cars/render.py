@@ -1,17 +1,22 @@
 """Preview pictures of a finished build: python render.py <out> <vehicle> <views>"""
 import sys, time, bpy, math
 from kit import *
-import car, fleet, bikes
-N_ = sys.argv[2]; BK = bikes.BIKES.get(N_); SP = None if BK else dict(car.BASE, **fleet.CARS[N_])
-t = time.time(); reset(); P = car.build(SP) if not BK else (lambda b: dict(solids=(), body=b[0], fit=[], inside=[], glass=[], wheel=b[1], driver=b[1], r=b[2]))(BK()); print('built', round(time.time() - t, 1), 's')
+import car, fleet, bikes, special
+N_ = sys.argv[2]; BK = bikes.BIKES.get(N_); SX = special.SPECIAL.get(N_); SP = None if BK or SX else dict(car.BASE, **fleet.CARS[N_])
+t = time.time(); reset(); P = dict(SX(), solids=(), fit=[], inside=[], glass=[]) if SX else car.build(SP) if not BK else (lambda b: dict(solids=(), body=b[0], fit=[], inside=[], glass=[], wheel=b[1], driver=b[1], r=b[2]))(BK()); print('built', round(time.time() - t, 1), 's')
 for o in P['solids']: o.hide_render = True
 for k, o in list(bpy.data.objects.items()):
     if o.name.startswith('in') and not o.users_collection: pass
-keep = {o.name for k in ('body', 'fit', 'inside', 'glass') for o in P[k]} | {P['wheel'].name, P['driver'].name}
+if SX: P['wheel'] = P['front']
+keep = {o.name for k in ('body', 'fit', 'inside', 'glass') for o in P[k]} | {P['wheel'].name, P['driver'].name} | ({P['back'].name} if SX else set())
 for o in list(bpy.data.objects):
     if o.name not in keep: bpy.data.objects.remove(o)
 w = P['wheel']
-for x, y, r in (((0, .74, 0), (0, -.74, 0)) if BK else ((-1, SP['WB_F'], 0), (-1, SP['WB_R'], 0), (1, SP['WB_F'], math.pi), (1, SP['WB_R'], math.pi))): q = w.copy(); q.location = (0, y, P['r']) if BK else (x * SP['TRACK'], y, SP['TYRE']); q.rotation_euler = (0, 0, r); bpy.context.scene.collection.objects.link(q)
+if SX:
+    for fb in ('front', 'back'):
+        for s in (1, -1): x, y, z = P['pos'][fb]; q = P[fb].copy(); q.location = (-s * x, y, z); q.rotation_euler = (0, 0, 0 if s > 0 else math.pi); bpy.context.scene.collection.objects.link(q)
+    bpy.data.objects.remove(P['back'])
+for x, y, r in () if SX else (((0, .74, 0), (0, -.74, 0)) if BK else ((-1, SP['WB_F'], 0), (-1, SP['WB_R'], 0), (1, SP['WB_F'], math.pi), (1, SP['WB_R'], math.pi))): q = w.copy(); q.location = (0, y, P['r']) if BK else (x * SP['TRACK'], y, SP['TYRE']); q.rotation_euler = (0, 0, r); bpy.context.scene.collection.objects.link(q)
 bpy.data.objects.remove(w)
 def shade(n, metal, rough, coat=0, trans=0, emit=0, col=None):
     m = bpy.data.materials[n]; m.use_nodes = True; b = m.node_tree.nodes['Principled BSDF']; b.inputs['Base Color'].default_value = col or m.diffuse_color; b.inputs['Metallic'].default_value = metal; b.inputs['Roughness'].default_value = rough; b.inputs['Coat Weight'].default_value = coat; b.inputs['Transmission Weight'].default_value = trans

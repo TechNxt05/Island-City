@@ -221,3 +221,5 @@ CARS['police'] = dict(SAL, name='POLICE', script=None, colour=(240, 241, 243), e
 
 from trucks import TRUCKS
 CARS.update(TRUCKS)
+from more import MORE
+CARS.update(MORE)

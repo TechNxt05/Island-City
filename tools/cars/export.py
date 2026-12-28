@@ -2,7 +2,7 @@
 Needs Blender's Python module (pip install bpy==4.2.0). Each vehicle is saved in tools/cars/out first, so one can be rebuilt alone."""
 import sys, os, json, time, random
 from kit import *
-import car, fleet, bikes
+import car, fleet, bikes, special
 HERE = os.path.dirname(os.path.abspath(__file__)); OUT = os.path.join(HERE, 'out'); os.makedirs(OUT, exist_ok=True)
 CLEAR = {'glass', 'lens'}
 SKINS = {'lens', 'paint', 'glass', 'trim', 'gap', 'tail', 'chrome', 'darkchrome', 'lamp', 'lampin', 'amber', 'bulb', 'plastic', 'bedliner', 'white', 'black', 'blue', 'yellow', 'red'}
@@ -80,8 +80,18 @@ def make_bike(name):
     t = time.time(); reset(); blob = bytearray(); P, w, r = bikes.BIKES[name](); body = join(P, 'body'); low = copy(body); B = corners(thin(body, 11000), None); ao = shade_corners([B]); rec = dict(body=pack(B, ao, blob)); C = corners(thin(low, 1100), None); rec['body1'] = pack(C, ao, blob); lw = copy(w); W = corners(thin(w, 2200), None); aw = shade_corners([W]); rec['tyre'] = pack(W, aw, blob); rec['low-tyre'] = pack(corners(thin(lw, 260), None), aw, blob)
     json.dump(rec, open(os.path.join(OUT, name + '.json'), 'w')); open(os.path.join(OUT, name + '.bin'), 'wb').write(blob); print(name, {k: v['t'] // 3 for k, v in rec.items()}, len(blob) // 1024, 'KB', round(time.time() - t), 's', flush=True)
 
+def make_special(name):
+    t = time.time(); reset(); blob = bytearray(); A = special.SPECIAL[name](); body = join(A['body'], 'body'); b1, b2 = copy(body), copy(body); B = corners(thin(body, 16000), None); ao = shade_corners([B]); rec = dict(body=pack(B, ao, blob)); D = corners(A['driver'], None); rec['driver'] = pack(D, shade_corners([D]), blob)
+    for fb in ('front', 'back'):
+        x, y, z = A['pos'][fb]; low = copy(A[fb]); W = corners(thin(A[fb], 2800), None); aw = shade_corners([W])
+        for tag, C in (('wheel', W), ('low-wheel', corners(thin(low, 420), None))):
+            L = pack(C, aw, blob)
+            for sd, q, px in (('left', L, -x), ('right', dict(L, turn=1), x)): rec[f'{tag}-{fb}-{sd}'] = dict(q, pivot=[-px, z, y])
+    for key, o, want in (('body1', b1, 4200), ('body2', b2, 900)): rec[key] = pack(corners(thin(o, want), None), ao, blob)
+    json.dump(rec, open(os.path.join(OUT, name + '.json'), 'w')); open(os.path.join(OUT, name + '.bin'), 'wb').write(blob); print(name, {k: v['t'] // 3 for k, v in rec.items() if 'right' not in k}, len(blob) // 1024, 'KB', round(time.time() - t), 's', flush=True)
+
 for n in sys.argv[1:]:
-    if n != '--only': (make_bike if n in bikes.BIKES else make)(n)
+    if n != '--only': (make_bike if n in bikes.BIKES else make_special if n in special.SPECIAL else make)(n)
 if '--only' in sys.argv: sys.exit()   # several can run side by side; merge afterwards with no names
 full, idx = bytearray(), {}
 for f in sorted(os.listdir(OUT)):

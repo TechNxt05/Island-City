@@ -27,7 +27,7 @@ export class Traffic {
     for (const id of Object.keys(links)) for (const l of links[id]) { if (l.road.kind === 'dirt') continue; const n = l.road.pts.length; for (let i = 3; i < n - 3; i += 3) { const p = l.road.pts[l.rev ? n - 1 - i : i], d = dist2(p.x, p.z, c.x, c.z); if (d > near && d < far) opts.push({ l, i }); } }
     for (let t = 0; t < 6 && opts.length; t++) {
       const { l, i } = pick(rnd, opts), pts = lanePts(l, LANE), p = pts[i], q = pts[i + 1]; if (g.fleet.list.some((v) => dist2(v.pos.x, v.pos.z, p.x, p.z) < 14)) continue; if (g.inView(p.x, p.z) && dist2(p.x, p.z, c.x, c.z) < 170) continue;
-      const zone = Math.abs(p.x) < 330 && p.z > -100 && p.z < 420 ? 'city' : p.x > 440 && p.z > 150 ? 'industrial' : 'country', id = pick(rnd, TRAFFIC[zone]), v = g.fleet.spawnAt(id, p.x, p.z, Math.atan2(q.x - p.x, q.z - p.z), pick(rnd, PAINTS)); v.driver = 'traffic'; v.phys.body.setLinvel({ x: (q.x - p.x) * 1.2, y: 0, z: (q.z - p.z) * 1.2 }, true);
+      const zone = Math.abs(p.x) < 330 && p.z > -100 && p.z < 420 ? 'city' : p.x > 440 && p.z > 150 ? 'industrial' : 'country', id = pick(rnd, TRAFFIC[zone]), v = g.fleet.spawnAt(id, p.x, p.z, Math.atan2(q.x - p.x, q.z - p.z), pick(rnd, PAINTS)); v.driver = 'traffic'; v.dirt = rnd() ** 3 * (zone === 'country' ? 0.9 : 0.5); v.phys.body.setLinvel({ x: (q.x - p.x) * 1.2, y: 0, z: (q.z - p.z) * 1.2 }, true);
       const next = this.choose(l), path = new PathFollower(this.lay(l, next)); path.i = Math.max(0, i - 2); this.cars.push({ v, path, link: l, next, angry: 0, wait: 0, jam: 0, cruise: 0.85 + rnd() * 0.3 }); return;
     }
   }

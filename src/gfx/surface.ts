@@ -31,18 +31,22 @@ export class Surface extends MaterialPluginBase {
   private get tagged() { return this.kind === 'world' || this.toned; }
   private get scanned() { return !!detail && !!relief && this.kind !== 'skin' && !this.toned; }
   override prepareDefinesBeforeAttributes(d: MaterialDefines) { if (this.tagged) d._needUVs = true; d.SURFACE = true; d.TONED = this.toned; d.CLEAR = this.kind === 'glass'; d.SCANNED = this.scanned; d.K_WORLD = this.tagged; d.K_GROUND = this.kind === 'ground'; d.K_ROAD = this.kind === 'road'; d.K_SKIN = this.kind === 'skin'; }
-  override getAttributes(a: string[]) { if (this.toned) a.push('tone'); }
+  override getAttributes(a: string[]) { if (this.toned) a.push('tone', 'wear'); }
   override getUniformBuffersNames(u: string[]) { u.push('Env'); }
   override getSamplers(s: string[]) { s.push('scanA', 'scanB'); }
   override hardBindForSubMesh(_u: UniformBuffer, _s: Scene, _e: AbstractEngine, sub: SubMesh) { const e = sub.effect; env.bind(e); if (e && this.scanned) { e.setTexture('scanA', detail); e.setTexture('scanB', relief); } }
   override getCustomCode(type: string): Record<string, string> | null {
     if (type === 'vertex') return {
-      CUSTOM_VERTEX_DEFINITIONS: `#ifdef K_WORLD\nvarying float vSurf;\n#endif\n#ifdef TONED\nattribute vec4 tone; varying vec4 vTone; varying vec3 vLocal;\n#endif`,
+      CUSTOM_VERTEX_DEFINITIONS: `#ifdef K_WORLD\nvarying float vSurf;\n#endif\n#ifdef TONED\nattribute vec4 tone; attribute vec4 wear; varying vec4 vTone; varying vec3 vLocal; varying float vDent;
+float dn(vec3 p){ return sin(p.x*4.1+p.z*2.3+1.)*sin(p.y*5.3+p.x*1.7)+.6*sin(p.z*7.9-p.y*3.1+p.x*5.7); }
+/* How badly the panel at p is crushed. */
+float crush(vec3 p){ return wear.x*smoothstep(1.,2.3,p.z)+wear.y*smoothstep(1.,2.3,-p.z)+wear.z*smoothstep(.55,.95,p.x)*(1.-smoothstep(1.2,2.,abs(p.z)))+wear.w*smoothstep(.55,.95,-p.x)*(1.-smoothstep(1.2,2.,abs(p.z))); }\n#endif`,
+      CUSTOM_VERTEX_UPDATE_POSITION: `#ifdef TONED\nvDent=0.; { float sid=uv.y*255.; float c=dot(wear,vec4(1.))>.001&&sid!=15.?crush(positionUpdated):0.; if(c>.001){ vec3 p=positionUpdated; float d=.5+.5*dn(p*1.3); vDent=c*d; positionUpdated.z-=sign(p.z)*(wear.x*step(0.,p.z)+wear.y*step(p.z,0.))*smoothstep(1.,2.4,abs(p.z))*(.05+.13*d); positionUpdated.x-=sign(p.x)*(p.x>0.?wear.z:wear.w)*smoothstep(.55,.95,abs(p.x))*.11*d; positionUpdated.y+=(wear.x*step(0.,p.z)+wear.y*step(p.z,0.))*smoothstep(1.2,2.2,abs(p.z))*.03*dn(p*2.1); } }\n#endif`,
       CUSTOM_VERTEX_MAIN_END: `#ifdef K_WORLD\nvSurf=uv.y*255.;\n#endif\n#ifdef TONED\nvTone=tone; vLocal=position;\n#endif`,
     };
     return {
       CUSTOM_FRAGMENT_DEFINITIONS: `#ifdef K_WORLD\nvarying float vSurf;\n#endif
-#ifdef TONED\nvarying vec4 vTone; varying vec3 vLocal;\n#endif
+#ifdef TONED\nvarying vec4 vTone; varying vec3 vLocal; varying float vDent;\n#endif
 #ifdef SCANNED\nuniform highp sampler2DArray scanA; uniform highp sampler2DArray scanB;\n#endif
 ${ENV_GLSL}
 float hash2(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
@@ -56,6 +60,9 @@ surf=int(vSurf+.5);
 #ifdef TONED
 if(surf==2){ if(vTone.a>.5) baseColor.rgb=vTone.rgb*min(1.,max(baseColor.r,max(baseColor.g,baseColor.b))*1.0366); gloss=1.; f0=.10; rough=.16; float fc=max(dot(normalW,viewDirectionW),0.); baseColor.rgb*=mix(.62,1.12,fc); if(eyeD<7.) baseColor.rgb*=1.+(hash2(floor(vLocal.xy*700.)+floor(vLocal.z*700.)*7.13)-.5)*.2*fc*(1.-eyeD/7.); }
 else if(surf==0){ gloss=.25; rough=.5; } else if(surf==7){ gloss=1.; f0=.74; rough=.12; baseColor.rgb*=.75; } else if(surf==13){ gloss=1.; f0=.42; rough=.34; baseColor.rgb*=.85; } else if(surf==8){ gloss=.22; rough=.62; } else if(surf==9){ gloss=.8; f0=.12; rough=.15; } else if(surf==10||surf==12){ gloss=1.; f0=.06; rough=.12; } else if(surf==14&&vTone.a>.5) baseColor.rgb*=.35+.5*vTone.rgb;
+if(vDent>.02&&surf!=15&&surf!=11){ vec3 q=vLocal*2.6; vec3 dnm=vec3(cos(q.y*3.+q.z*2.),cos(q.z*3.4+q.x*2.2),cos(q.x*3.1+q.y*2.6)); normalW=normalize(normalW+dnm*min(.55,vDent*.8)); float sc=smoothstep(.62,.9,vnoise(vec2(vLocal.y*26.+vLocal.x*3.,(vLocal.z+vLocal.x)*5.))+vDent*.35-.1); if(surf==2){ baseColor.rgb=mix(baseColor.rgb,vec3(.33,.34,.36),sc*min(1.,vDent*1.4)); gloss*=1.-.5*min(1.,vDent); rough=mix(rough,.5,min(1.,vDent)); } else if(surf==9){ baseColor.rgb*=1.-.6*min(1.,vDent*1.5); } }
+float dirtK=vTone.a>.5?vTone.a-1.:-vTone.a;
+if(dirtK>.02&&surf!=15&&surf!=11&&surf!=14){ float low=1.-smoothstep(.15,1.25,vLocal.y),dk=clamp(dirtK*(low*1.5+.12)+(vnoise(vLocal.zy*7.)+vnoise(vLocal.xz*9.)-1.)*.5*dirtK,0.,.88); if(surf==1) dk*=.45; baseColor.rgb=mix(baseColor.rgb,vec3(.34,.27,.19),dk); gloss*=1.-dk; rough=mix(rough,.95,dk); f0*=1.-dk*.7; }
 #endif
 if(surf==1){ gloss=1.; f0=.16; rough=.12;
 #ifdef TONED
@@ -105,7 +112,7 @@ sk=around(R,vPositionW,rough*rough); if(surf==7||surf==13) sk*=baseColor.rgb*1.4
 #endif
 sk*=.75+.25*aggShadow;
 #ifdef CLEAR
-floor0=baseColor.r>.4?.05:.5; clearA=fr+(1.-fr)*floor0; color.rgb=(sk*fr+color.rgb*(1.-fr)*floor0)/max(clearA,.001); fr=0.;
+floor0=baseColor.r>.4?.05:.5; if(vDent>.12){ vec2 g=vLocal.xy*9.+vLocal.z*6.; float w1=abs(vnoise(g)-.5),w2=abs(vnoise(g*2.3+4.)-.5); float ck=(1.-smoothstep(.0,.035,min(w1,w2)))*min(1.,vDent*2.); color.rgb=mix(color.rgb,vec3(.75,.8,.82),ck); floor0=max(floor0,ck*.8); } clearA=fr+(1.-fr)*floor0; color.rgb=(sk*fr+color.rgb*(1.-fr)*floor0)/max(clearA,.001); fr=0.;
 #endif
 if(surf==1) sk*=.8+.35*vnoise(R.xz*3.+vPositionW.xz*.05); color.rgb=mix(color.rgb,sk,clamp(fr*gloss,0.,1.)); }
 #else

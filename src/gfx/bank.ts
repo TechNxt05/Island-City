@@ -1,6 +1,6 @@
 import { Geo, type RGB } from './geo';
 import { part, partKeys } from './models';
-import { Color4, InstancedMesh, type Mesh, type Scene } from './babylon';
+import { Color4, Vector4, InstancedMesh, type Mesh, type Scene } from './babylon';
 import type { Mats } from './materials';
 import type { Casters } from './casters';
 
@@ -11,11 +11,11 @@ export class Bank {
   constructor(private scene: Scene, private mats: Mats) {}
   source(key: string, build: (g: Geo) => void, clear = false): Mesh {
     let m = this.src.get(key);
-    if (!m) { const g = new Geo(); build(g); m = g.mesh('bank:' + key, this.scene, clear ? this.mats.glass : this.mats.paint); m.isVisible = false; m.receiveShadows = !clear; m.alwaysSelectAsActiveMesh = false; m.registerInstancedBuffer('tone', 4); m.instancedBuffers.tone = new Color4(0, 0, 0, 0); this.src.set(key, m); }
+    if (!m) { const g = new Geo(); build(g); m = g.mesh('bank:' + key, this.scene, clear ? this.mats.glass : this.mats.paint); m.isVisible = false; m.receiveShadows = !clear; m.alwaysSelectAsActiveMesh = false; m.registerInstancedBuffer('tone', 4); m.instancedBuffers.tone = new Color4(0, 0, 0, 0); m.registerInstancedBuffer('wear', 4); m.instancedBuffers.wear = new Vector4(0, 0, 0, 0); this.src.set(key, m); }
     return m;
   }
   /** Sets the body colour of one copy. */
-  tone(m: InstancedMesh, c?: RGB) { m.instancedBuffers.tone = c ? new Color4(c[0] / 255, c[1] / 255, c[2] / 255, 1) : new Color4(0, 0, 0, 0); return m; }
+  tone(m: InstancedMesh, c?: RGB) { m.instancedBuffers.wear = new Vector4(0, 0, 0, 0); m.instancedBuffers.tone = c ? new Color4(c[0] / 255, c[1] / 255, c[2] / 255, 1) : new Color4(0, 0, 0, 0); return m; }
   instance(key: string, build: (g: Geo) => void): InstancedMesh { const i = this.source(key, build).createInstance(key); i.isPickable = false; this.tone(i); this.shadow?.addShadowCaster(i, false); return i; }
   model(name: string, scale: [number, number, number], paint?: RGB, burnt = false) {
     return this.tone(this.instance(`${name}|${scale}|${burnt}`, (g) => g.part(part(name), { x: 0, y: 0, z: 0, s: scale }, undefined, burnt ? [52, 48, 46] : undefined)), burnt ? undefined : paint);
