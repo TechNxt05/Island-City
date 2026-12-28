@@ -27,27 +27,27 @@ export async function loadSurfaces(scene: Scene) {
 export type Kind = 'world' | 'vehicle' | 'glass' | 'ground' | 'road' | 'dirt' | 'skin' | 'scaly' | 'facade' | 'leafy' | 'grass' | 'farleaf';
 /** Shared shading for everything solid: scanned detail, sky reflections, wet ground, sun haze and colour grading, all in one pass. */
 export class Surface extends MaterialPluginBase {
-  constructor(m: StandardMaterial, private kind: Kind, /** Scales per metre, for 'scaly'. */ private cells = 12) { super(m, 'Surface', 200, { SURFACE: false, TONED: false, CLEAR: false, SCANNED: false, K_WORLD: false, K_GROUND: false, K_ROAD: false, K_SKIN: false, K_SCALY: false, SCALES: 0, K_FACADE: false, K_LEAF: false, K_GRASS: false, K_FARLEAF: false }); this.registerForExtraEvents = true; this._enable(true); }
+  constructor(m: StandardMaterial, private kind: Kind, /** Scales per metre, for 'scaly'. */ private cells = 12) { super(m, 'Surface', 200, { SURFACE: false, TONED: false, CLEAR: false, SCANNED: false, K_WORLD: false, K_GROUND: false, K_ROAD: false, K_SKIN: false, K_SCALY: false, K_PERSON: false, SCALES: 0, K_FACADE: false, K_LEAF: false, K_GRASS: false, K_FARLEAF: false }); this.registerForExtraEvents = true; this._enable(true); }
   override getClassName() { return 'Surface'; }
   private get toned() { return this.kind === 'vehicle' || this.kind === 'glass'; }
   private get tagged() { return this.kind === 'world' || this.toned; }
   private get scanned() { return this.kind !== 'leafy' && this.kind !== 'grass' && this.kind !== 'farleaf' && !!detail && !!relief && this.kind !== 'skin' && this.kind !== 'scaly' && !this.toned; }
-  override prepareDefinesBeforeAttributes(d: MaterialDefines) { if (this.tagged) d._needUVs = true; d.SURFACE = true; d.TONED = this.toned; d.CLEAR = this.kind === 'glass'; d.SCANNED = this.scanned; d.K_WORLD = this.tagged; d.K_GROUND = this.kind === 'ground'; d.K_ROAD = this.kind === 'road'; d.K_SKIN = this.kind === 'skin' || this.kind === 'scaly'; d.K_SCALY = this.kind === 'scaly'; d.SCALES = this.cells; d.K_FACADE = this.kind === 'facade'; d.K_FARLEAF = this.kind === 'farleaf'; d.K_LEAF = this.kind === 'leafy' || this.kind === 'grass' || this.kind === 'farleaf'; d.K_GRASS = this.kind === 'grass'; }
-  override getAttributes(a: string[]) { if (this.toned) a.push('tone', 'wear'); if (this.kind === 'facade') a.push('fa', 'fb'); if (this.kind === 'leafy' || this.kind === 'farleaf') a.push('root'); }
+  override prepareDefinesBeforeAttributes(d: MaterialDefines) { if (this.tagged) d._needUVs = true; d.SURFACE = true; d.TONED = this.toned; d.CLEAR = this.kind === 'glass'; d.SCANNED = this.scanned; d.K_WORLD = this.tagged; d.K_GROUND = this.kind === 'ground'; d.K_ROAD = this.kind === 'road'; d.K_SKIN = this.kind === 'skin' || this.kind === 'scaly'; d.K_SCALY = this.kind === 'scaly'; d.K_PERSON = this.kind === 'skin'; d.SCALES = this.cells; d.K_FACADE = this.kind === 'facade'; d.K_FARLEAF = this.kind === 'farleaf'; d.K_LEAF = this.kind === 'leafy' || this.kind === 'grass' || this.kind === 'farleaf'; d.K_GRASS = this.kind === 'grass'; }
+  override getAttributes(a: string[]) { if (this.toned) a.push('tone', 'wear'); if (this.kind === 'facade') a.push('fa', 'fb'); if (this.kind === 'skin') a.push('canon'); if (this.kind === 'leafy' || this.kind === 'farleaf') a.push('root'); }
   override getUniformBuffersNames(u: string[]) { u.push('Env'); }
   override getSamplers(s: string[]) { s.push('scanA', 'scanB', 'signs'); }
   override hardBindForSubMesh(_u: UniformBuffer, _s: Scene, _e: AbstractEngine, sub: SubMesh) { const e = sub.effect; env.bind(e); if (e && this.kind === 'facade') e.setTexture('signs', (signs ??= signTexture(_s))); if (e && this.scanned) { e.setTexture('scanA', detail); e.setTexture('scanB', relief); } }
   override getCustomCode(type: string): Record<string, string> | null {
     if (type === 'vertex') return {
-      CUSTOM_VERTEX_DEFINITIONS: `#ifdef K_LEAF\n${ENV_GLSL}\n#ifndef K_GRASS\nattribute vec2 root;\n#endif\n#endif\n#ifdef K_FACADE\nattribute vec4 fa; attribute vec4 fb; varying vec4 vFa; varying vec4 vFb;\n#endif\n#ifdef K_SCALY\nvarying vec3 vRest; varying vec3 vRestN; varying float vSkin;\n#endif\n#ifdef K_WORLD\nvarying float vSurf;\n#endif\n#ifdef TONED\nattribute vec4 tone; attribute vec4 wear; varying vec4 vTone; varying vec3 vLocal; varying float vDent;
+      CUSTOM_VERTEX_DEFINITIONS: `#ifdef K_PERSON\nattribute vec4 canon; varying vec3 vCan; varying float vTag;\n#endif\n#ifdef K_LEAF\n${ENV_GLSL}\n#ifndef K_GRASS\nattribute vec2 root;\n#endif\n#endif\n#ifdef K_FACADE\nattribute vec4 fa; attribute vec4 fb; varying vec4 vFa; varying vec4 vFb;\n#endif\n#ifdef K_SCALY\nvarying vec3 vRest; varying vec3 vRestN; varying float vSkin;\n#endif\n#ifdef K_WORLD\nvarying float vSurf;\n#endif\n#ifdef TONED\nattribute vec4 tone; attribute vec4 wear; varying vec4 vTone; varying vec3 vLocal; varying float vDent;
 float dn(vec3 p){ return sin(p.x*4.1+p.z*2.3+1.)*sin(p.y*5.3+p.x*1.7)+.6*sin(p.z*7.9-p.y*3.1+p.x*5.7); }
 /* How badly the panel at p is crushed. */
 float crush(vec3 p){ return wear.x*smoothstep(1.,2.3,p.z)+wear.y*smoothstep(1.,2.3,-p.z)+wear.z*smoothstep(.55,.95,p.x)*(1.-smoothstep(1.2,2.,abs(p.z)))+wear.w*smoothstep(.55,.95,-p.x)*(1.-smoothstep(1.2,2.,abs(p.z))); }\n#endif`,
       CUSTOM_VERTEX_UPDATE_POSITION: `#ifdef K_LEAF\n{ float w=color.a,t=eMisc.x; vec3 q=positionUpdated;\n#ifndef K_GRASS\n{ float away=distance(root,eMisc.yz);\n#ifdef K_FARLEAF\nif(away<eMisc.w) positionUpdated.y-=9000.;\n#else\nif(away>=eMisc.w) positionUpdated.y-=9000.;\n#endif\n}\n#endif\n float gust=.6+.4*sin(t*.5+q.x*.02+q.z*.03); positionUpdated.x+=w*gust*(sin(t*1.7+q.x*.31+q.z*.17)*.16+sin(t*4.3+q.x*1.9+q.y)*.045); positionUpdated.z+=w*gust*(cos(t*1.4+q.z*.29+q.x*.13)*.12+sin(t*4.9+q.z*2.1)*.04);\n#ifdef K_GRASS\npositionUpdated.y-=w*2.*smoothstep(17.,27.,distance(q.xz,eMisc.yz))*.9;\n#endif\n}\n#endif\n#ifdef TONED\nvDent=0.; { float sid=uv.y*255.; float c=dot(wear,vec4(1.))>.001&&sid!=15.?crush(positionUpdated):0.; if(c>.001){ vec3 p=positionUpdated; float d=.5+.5*dn(p*1.3); vDent=c*d; positionUpdated.z-=sign(p.z)*(wear.x*step(0.,p.z)+wear.y*step(p.z,0.))*smoothstep(1.,2.4,abs(p.z))*(.05+.13*d); positionUpdated.x-=sign(p.x)*(p.x>0.?wear.z:wear.w)*smoothstep(.55,.95,abs(p.x))*.11*d; positionUpdated.y+=(wear.x*step(0.,p.z)+wear.y*step(p.z,0.))*smoothstep(1.2,2.2,abs(p.z))*.03*dn(p*2.1); } }\n#endif`,
-      CUSTOM_VERTEX_MAIN_END: `#ifdef K_FACADE\nvFa=fa; vFb=fb;\n#endif\n#ifdef K_SCALY\nvRest=position; vRestN=normal; vSkin=color.a;\n#endif\n#ifdef K_WORLD\nvSurf=uv.y*255.;\n#endif\n#ifdef TONED\nvTone=tone; vLocal=position;\n#endif`,
+      CUSTOM_VERTEX_MAIN_END: `#ifdef K_PERSON\nvCan=canon.xyz; vTag=color.a;\n#endif\n#ifdef K_FACADE\nvFa=fa; vFb=fb;\n#endif\n#ifdef K_SCALY\nvRest=position; vRestN=normal; vSkin=color.a;\n#endif\n#ifdef K_WORLD\nvSurf=uv.y*255.;\n#endif\n#ifdef TONED\nvTone=tone; vLocal=position;\n#endif`,
     };
     return {
-      CUSTOM_FRAGMENT_DEFINITIONS: `#ifdef K_FACADE\nvarying vec4 vFa; varying vec4 vFb; uniform sampler2D signs;\n#endif
+      CUSTOM_FRAGMENT_DEFINITIONS: `#ifdef K_PERSON\nvarying vec3 vCan; varying float vTag;\n#endif\n#ifdef K_FACADE\nvarying vec4 vFa; varying vec4 vFb; uniform sampler2D signs;\n#endif
 #ifdef K_WORLD\nvarying float vSurf;\n#endif
 #ifdef K_SCALY\nvarying vec3 vRest; varying vec3 vRestN; varying float vSkin;\n#endif
 #ifdef TONED\nvarying vec4 vTone; varying vec3 vLocal; varying float vDent;\n#endif
@@ -105,6 +105,37 @@ ${FACADE_GLSL}
  float big=vnoise(q*.13)*.6+vnoise(q*.41)*.4; baseColor.rgb*=mix(1.,.8+.4*big,mid);
  if(near>.0){ vec2 c=scales(q); float h=c.x; baseColor.rgb*=mix(1.,(.80+.22*h)*(.9+.2*c.y),near); vec3 dx=dFdx(vPositionW),dy=dFdy(vPositionW),r1=cross(dy,normalW),r2=cross(normalW,dx); float det=dot(dx,r1); vec3 g=sign(det)*(dFdx(h)*r1+dFdy(h)*r2); normalW=normalize(abs(det)*normalW-g*near*.11/float(SCALES)); }
 } }
+#endif
+#ifdef K_PERSON
+{ float tg=floor(vTag*255.+.5),kind=mod(tg,16.),slot=floor(tg/16.); vec3 c=vCan*8.9; float ax=abs(c.x),near=1.-smoothstep(3.5,8.,eyeD),fine=1.-smoothstep(1.6,4.,eyeD),h=0.; vec3 albedo=baseColor.rgb;
+if(kind==1.){ gloss=.34; rough=.5; f0=.03;
+ if(c.y>5.95){ float face=step(.75,c.z),fem=step(.5,slot)*(1.-step(1.5,slot)),sc=smoothstep(-.10,.10,c.y-(c.z>1.?7.93:c.z>.84?mix(7.45,7.8,(c.z-.84)/.16):c.z>.6?7.12+smoothstep(.76,.84,c.z)*.33:c.z>.3?7.4:6.72))*step(.0,.78-ax);
+  float dy=c.y-6.607,lp=1.-smoothstep(.78,1.04,length(vec2(ax/.262,dy/(dy>0.?.088-.022*smoothstep(.07,0.,ax):.108)))); lp*=face*step(1.15,c.z);
+  albedo=mix(albedo,albedo*mix(vec3(.86,.62,.60),vec3(.86,.42,.42),fem),lp*.85); gloss+=lp*.25; albedo*=1.-.55*face*step(1.15,c.z)*smoothstep(.016,.004,abs(dy+.006*cos(ax*9.)))*smoothstep(.27,.2,ax);
+  float yb=7.462+.026*smoothstep(.14,.36,ax)-.06*smoothstep(.36,.56,ax),th=mix(.036,.023,fem)*(1.-.62*smoothstep(.28,.55,ax)),st=vnoise(vec2(ax*46.-c.y*30.,c.y*22.)); float br=smoothstep(th*1.35,th*.45,abs(c.y-yb))*smoothstep(.115,.17,ax)*smoothstep(.57,.47,ax)*face; albedo*=1.-br*mix(.5,.76,st);
+  vec2 ec=vec2((ax-.315)/.142,(c.y-7.282)/.058); float e=length(ec); albedo*=1.-face*step(1.05,c.z)*(smoothstep(1.32,1.02,e)*(ec.y>0.?mix(.45,.78,fem):.22)+smoothstep(2.3,1.1,e)*.14);
+  albedo*=1.-.6*face*smoothstep(1.1,.5,length(vec2((ax-.082)/.05,(c.y-6.842)/.03)))*step(1.35,c.z);
+  float warm=smoothstep(.34,.08,length(vec2(ax-.44,(c.y-6.98)*1.1)))*.5+smoothstep(.16,.03,length(vec2(ax,c.y-6.95)))*.5; albedo*=mix(vec3(1.),vec3(1.06,.90,.88),warm*face);
+  if(slot==2.){ float b=smoothstep(7.05,6.75,c.y)*smoothstep(6.05,6.3,c.y)*smoothstep(.55,.8,c.z)*(1.-lp)*smoothstep(.02,.08,abs(ax-.0)+max(0.,.0)); albedo=mix(albedo,albedo*vec3(.66,.68,.72),b*(.35+.35*vnoise(c.xy*60.))); }
+  albedo*=1.-.45*sc; h+=.00012*fine*vnoise(c.xy*30.+c.z*22.); }
+ else h+=.00012*fine*vnoise(c.xy*26.+c.z*20.);
+ albedo*=.95+.1*vnoise(c.xy*5.+c.z*4.); gloss*=.8+.4*vnoise(c.xy*9.); }
+else if(kind==2.){ float s1=vnoise(vec2(c.x*17.,c.y*.9+c.z*2.)),s2=vnoise(vec2(c.x*52.,c.y*1.6)),s=mix(.5,s1*.55+s2*.45,1.-smoothstep(5.,14.,eyeD)); if(eyeD<14.){ if(c.z<0.){ if(s>-c.z*3.4+.06) discard; } else if(c.z>.62&&s>1.12-(c.z-.62)*1.9) discard; } albedo*=.62+.72*s; gloss=.3; rough=.55; f0=.04; h=.0011*s*near; }
+else if(kind==3.){ float r=length(c.xy),k=smoothstep(.50,.45,r); albedo=mix(vec3(.60,.585,.565)*(1.-.25*smoothstep(.5,.95,r)),baseColor.rgb*(.7+.9*vnoise(vec2(atan(c.y,c.x)*9.,r*4.)))*(1.25-.8*smoothstep(.34,.48,r)),k); albedo*=1.-.96*smoothstep(.22,.18,r); albedo*=.55+.45*smoothstep(.42,.05,c.y); gloss=1.; rough=.06; f0=.035; }
+else { float limb=exp(-pow((ax-3.1)*1.5,2.))*step(2.,ax)+exp(-pow((c.y+3.7)*1.1,2.))+exp(-pow((c.y-1.2)*1.0,2.))*.8+exp(-pow((c.y+.3)*1.2,2.))*.7+exp(-pow((c.y+7.1)*1.6,2.))*.9; vec2 q=vec2(ax*1.1+c.z*.9,c.y*2.1+ax*.9); float fold=vnoise(q*1.25)+.5*vnoise(q*2.7+5.),am=(.35+limb)*near;
+ gloss=.06; rough=.85; f0=.035;
+ if(kind==0.){ h=.0052*fold*am; albedo*=.94+.08*fold+fine*.05*(vnoise(c.xy*90.+c.z*70.)-.5); }
+ else if(kind==4.){ h=.0062*fold*am; albedo*=(.80+.34*exp(-pow((c.y+1.9)*.55,2.))*smoothstep(-.2,.9,c.z)+.08*fold)*(1.-.09*(1.-smoothstep(1.2,2.4,eyeD))*smoothstep(-.2,.9,sin((c.x+c.y*.7+c.z)*150.))); float sm=smoothstep(.035,.02,abs(c.y+7.28)); albedo=mix(albedo,vec3(.42,.28,.13),sm*.35*near); }
+ else if(kind==5.){ h=.0045*fold*am+.00022*fine*vnoise(c.xy*24.+c.z*20.); gloss=.65; rough=.34; f0=.05; albedo*=.85+.2*fold; }
+ else if(kind==6.){ h=.0036*fold*am; albedo*=.93+.09*fold+.05*fine*(vnoise(vec2(c.x*70.,(c.y+c.z)*12.))-.5); }
+ else if(kind==7.){ h=.0056*fold*am; albedo*=(.9+.12*fold)*(1.+.06*(1.-smoothstep(.9,1.7,eyeD))*sin((ax+c.z)*44.)); }
+ else if(kind==8.){ gloss=1.; rough=.2; f0=max(albedo.r,.05)>.2?.55:.06; }
+ else if(kind==9.){ gloss=.45; rough=.4; f0=.045; }
+ else if(kind==10.){ h=.005*fold*am; float n=vnoise(c.xy*1.9+c.z*1.7),m=vnoise(c.xy*2.6+c.z*2.1+9.); albedo*=n>.58?.55:m>.60?1.45:.95; }
+ else if(kind==11.){ gloss=.9; rough=.3; f0=.3; albedo*=.92+.12*sin((c.x+c.y+c.z)*60.)*near; } }
+baseColor.rgb=albedo;
+if(h!=0.){ vec3 dx=dFdx(vPositionW),dy=dFdy(vPositionW),r1=cross(dy,normalW),r2=cross(normalW,dx); float det=dot(dx,r1); vec3 g=sign(det)*(dFdx(h)*r1+dFdy(h)*r2); normalW=normalize(abs(det)*normalW-g*1.6); }
+}
 #endif
 #ifdef TONED
 float look=vTone.a>.5?floor((vTone.a-.5)*.5):0.; vec3 coat=vTone.rgb;
@@ -176,7 +207,10 @@ if(eRoom.z>0.){ vec2 rel=vPositionW.xz-eRoom.xy,d=max(eRoom.zw-abs(rel),0.),c=(f
 { float th=pow(max(dot(-viewDirectionW,eSun.xyz),0.),3.); color.rgb+=baseColor.rgb*vec3(1.05,1.1,.55)*eSunC.rgb*(.10+.55*th)*clamp(aggShadow*2.-1.,0.,1.); }
 #endif
 { vec3 V=viewDirectionW,H=normalize(V+eSun.xyz); float sunV=clamp(aggShadow*2.-1.,0.,1.),floor0=0.,ex=mix(160.,6.,rough*rough);
-#if !defined(K_SKIN) || defined(K_SCALY)
+#ifdef K_PERSON
+{ float tk=mod(floor(vTag*255.+.5),16.); if(tk==1.){ float nl=dot(normalW,eSun.xyz); color.rgb+=baseColor.rgb*vec3(.42,.12,.07)*eSunC.rgb*exp(-pow((nl-.02)*4.2,2.))*(1.-eSun.w)*.55; } }
+#endif
+#if !defined(K_SKIN) || defined(K_SCALY) || defined(K_PERSON)
  color.rgb+=eSunC.rgb*pow(max(dot(normalW,H),0.),ex)*(1.-rough)*sunV*step(0.,dot(normalW,eSun.xyz))*mix(.35,1.1,gloss);
 
 #ifdef TONED

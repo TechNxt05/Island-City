@@ -4,28 +4,38 @@ import type { Casters } from '../gfx/casters';
 import { Animated, RigSet } from './animated';
 
 /** Outfit names are kept from the first version of the game so old saves still work. */
-const LOOKS: Record<string, string> = { 'male-a': 'men/Casual', 'male-b': 'men/Casual2', 'male-c': 'men/Suit', 'male-d': 'men/Punk', 'male-e': 'men/Beach', 'male-f': 'men/Adventurer', 'female-a': 'women/Casual', 'female-b': 'women/Formal', 'female-c': 'women/Suit', 'female-d': 'women/Punk', 'female-e': 'women/Worker', 'female-f': 'women/Soldier', worker: 'men/Worker', swat: 'men/Swat' };
-export const SKINS = Object.keys(LOOKS).filter((k) => k !== 'worker' && k !== 'swat');
+const LOOKS: Record<string, string> = { 'male-a': 'men/Casual', 'male-b': 'men/Casual2', 'male-c': 'men/Suit', 'male-d': 'men/Punk', 'male-e': 'men/Beach', 'male-f': 'men/Adventurer', 'female-a': 'women/Casual', 'female-b': 'women/Formal', 'female-c': 'women/Suit', 'female-d': 'women/Punk', 'female-e': 'women/Worker', 'female-f': 'women/Soldier', worker: 'men/Worker', swat: 'men/Swat', police: 'men/Police' };
+export const SKINS = Object.keys(LOOKS).filter((k) => k !== 'worker' && k !== 'swat' && k !== 'police');
 export const LOOK_NAMES: Record<string, string> = { 'male-a': 'Everyday', 'male-b': 'Layers', 'male-c': 'Sharp suit', 'male-d': 'Punk', 'male-e': 'Beach day', 'male-f': 'Explorer', 'female-a': 'Weekend', 'female-b': 'Evening', 'female-c': 'Executive', 'female-d': 'Street punk', 'female-e': 'Hard hat', 'female-f': 'Commando' };
-type RGB = [number, number, number];
-const TONES: RGB[] = [[241, 199, 165], [224, 172, 134], [198, 139, 100], [160, 105, 72], [118, 76, 52], [82, 53, 38]], HAIR: RGB[] = [[28, 22, 20], [62, 40, 26], [112, 72, 40], [176, 130, 74], [120, 48, 28], [150, 150, 154]];
-const near = (c: Uint8Array, i: number) => Math.max(c[i], c[i + 1], c[i + 2]);
-/** Gives a copy its own skin, hair and clothes colours. */
-function vary(n: number) {
-  return (c: Uint8Array) => {
-    const t = TONES[(n * 5 + 1) % 6], h = HAIR[(n * 7 + 2) % 6], turn = (n * 0.37) % 1, base = new Map<number, number>(); for (const tag of [1, 2]) { let m = 1; for (let i = 0; i < c.length; i += 4) if (c[i + 3] === tag) m = Math.max(m, near(c, i)); base.set(tag, m); }
-    for (let i = 0; i < c.length; i += 4) { const tag = c[i + 3]; if (tag === 1 || tag === 2) { const k = near(c, i) / base.get(tag)!, w = tag === 1 ? t : h; for (let a = 0; a < 3; a++) c[i + a] = w[a] * k; } else if (tag === 0) { const r = c[i], g = c[i + 1], b = c[i + 2], a = turn * 6.283, l = (r + g + b) / 3, u = Math.cos(a), v = Math.sin(a) * 0.577; const R = l + (r - l) * u + (b - g) * v, G = l + (g - l) * u + (r - b) * v, B = l + (b - l) * u + (g - r) * v; c[i] = Math.max(0, Math.min(255, R)); c[i + 1] = Math.max(0, Math.min(255, G)); c[i + 2] = Math.max(0, Math.min(255, B)); } }
+type RGB = [number, number, number]; type Paint = (c: Uint8Array) => void;
+/* What a point is made of is stored with its colour: kind + 16 * slot. */
+const SKIN = 1, HAIR = 2;
+const TONES: RGB[] = [[236, 196, 168], [222, 174, 142], [198, 146, 112], [164, 114, 84], [120, 80, 58], [86, 57, 43]], LOCKS: RGB[] = [[42, 34, 31], [74, 52, 38], [118, 84, 56], [186, 148, 100], [128, 66, 42], [158, 156, 154]];
+/** Everyday clothes colours: tops, trousers, shoes. */
+const TOPS: RGB[] = [[62, 78, 104], [128, 52, 50], [196, 190, 178], [66, 84, 70], [54, 54, 60], [150, 122, 84], [98, 124, 146], [120, 96, 122], [170, 140, 62], [88, 60, 52]], LEGS: RGB[] = [[62, 82, 116], [46, 50, 62], [128, 112, 88], [92, 116, 148], [66, 66, 68], [84, 76, 62]], FEET: RGB[] = [[222, 220, 214], [48, 46, 48], [116, 78, 54], [150, 150, 154]];
+const SUITS: RGB[] = [[52, 58, 74], [72, 72, 76], [40, 40, 44], [92, 88, 82], [58, 64, 92], [84, 70, 60]];
+/** Gives a copy its own skin, hair and clothes, keeping the shadows baked into the colours. */
+function vary(n: number, salt: number): Paint {
+  return (c) => {
+    const k = n * 7 + salt * 3, want: Record<number, RGB> = { [SKIN]: TONES[k % 6], [HAIR]: LOCKS[(k * 5 + n) % (k % 6 > 3 ? 2 : 6)], 16: TOPS[(k * 3 + salt) % 10], 32: LEGS[(k + salt) % 6], 48: FEET[(k + n) % 4], 64: SUITS[(k + n) % 6] }, top = new Map<number, number>(), key = (t: number) => ((t & 15) === SKIN ? SKIN : (t & 15) === HAIR ? HAIR : t & 240);
+    for (let i = 0; i < c.length; i += 4) { const q = key(c[i + 3]); if (want[q]) top.set(q, Math.max(top.get(q) ?? 1, c[i], c[i + 1], c[i + 2])); }
+    for (let i = 0; i < c.length; i += 4) { const q = key(c[i + 3]), w = want[q]; if (!w) continue; const m = Math.max(c[i], c[i + 1], c[i + 2]) / top.get(q)!; for (let a = 0; a < 3; a++) c[i + a] = w[a] * m; }
   };
 }
-/** Dark blue uniform with a light shirt. */
-const uniform = (c: Uint8Array) => { for (let i = 0; i < c.length; i += 4) if (c[i + 3] === 0) { const m = near(c, i), w: RGB = m > 170 ? [150, 178, 214] : m > 60 ? [38, 54, 98] : [26, 34, 62]; for (let a = 0; a < 3; a++) c[i + a] = w[a]; } };
 
 /** Loads people and makes animated copies. */
 export class Cast {
   private rig: RigSet; shadow: Casters | null = null; private mask: Uint8Array | null = null;
-  constructor(public scene: Scene) { const m = new StandardMaterial('people', scene); m.specularColor = Color3.Black(); m.sideOrientation = 1; new Surface(m, 'skin'); this.rig = new RigSet(scene, m); }
+  constructor(public scene: Scene) { const m = new StandardMaterial('people', scene); m.specularColor = Color3.Black(); m.sideOrientation = 1; new Surface(m, 'skin'); this.rig = new RigSet(scene, m); this.rig.keepAlpha = true; }
   async load() { await this.rig.load('people'); const lower = ['Hips', 'Abdomen', 'UpperLeg', 'LowerLeg', 'Foot']; this.mask = Uint8Array.from(this.rig.data.file.bones, (b) => (lower.some((l) => b.startsWith(l)) ? 0 : 1)); }
   /** variant 0 keeps the original colours. */
-  make(skin: string, cop = false, variant = 0) { const id = LOOKS[skin] ?? LOOKS['male-a'], body = this.rig.body(id, cop ? 'cop' : 'v' + variant, cop ? uniform : variant ? vary(variant) : undefined); return new Character(this.rig, body, id.split('/')[0], 0.97, this.shadow, this.mask); }
+  make(skin: string, cop = false, variant = 0) {
+    const id = LOOKS[cop ? 'police' : skin] ?? LOOKS['male-a'], salt = Object.values(LOOKS).indexOf(id), paint = variant ? vary(variant, salt) : undefined, c = new Character(this.rig, this.rig.body(id, 'v' + variant, paint), id.split('/')[0], 0.97, this.shadow, this.mask);
+    c.addFar(this.rig.body(id + '#far', 'v' + variant, paint)); return c;
+  }
 }
-export class Character extends Animated {}
+/** Swaps to a simpler body with distance. Zooming in brings the detail back. */
+export class Character extends Animated {
+  override update(dt: number) { const cam = this.mesh.getScene().activeCamera; if (cam && this.root.isEnabled()) { const p = cam.globalPosition, q = this.root.position, d = Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) * (cam.fov / 0.9); this.detail(d < (this.close ? 11.5 : 10)); this.close = d < 11.5; } super.update(dt); }
+  private close = true;
+}

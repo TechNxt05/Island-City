@@ -4,7 +4,7 @@ import { Bone } from '@babylonjs/core/Bones/bone';
 import { BoundingInfo } from '@babylonjs/core/Culling/boundingInfo';
 import { Matrix, Mesh, Quaternion, TransformNode, Vector3, VertexBuffer, type Scene, type StandardMaterial } from '../gfx/babylon';
 import type { Casters } from '../gfx/casters';
-import { Pose, RigData, mixPose, palette, ride, sample, shoulder, tilt, type Outfit, type Ride, type RigFile, type Stance } from './rig';
+import { Pose, RigData, mixPose, palette, ride, sample, shoulder, tilt, unpack, type Outfit, type Ride, type RigFile, type Stance } from './rig';
 
 /** Hands our own bone matrices to the engine instead of letting it animate bones one by one. */
 /** People and dinosaurs get the same bone count, so they share one shader and nothing has to compile during play. */
@@ -19,12 +19,12 @@ export class RigSet {
   constructor(private scene: Scene, private mat: StandardMaterial) {}
   /** The colour's fourth value says what the skin is made of (dinosaurs). */ keepAlpha = false;
   async load(name: string) { const base = import.meta.env.BASE_URL + 'assets/' + name, [j, b] = await Promise.all([fetch(base + '.json').then((r) => { if (!r.ok) throw new Error(name); return r.json() as Promise<RigFile>; }), fetch(base + '.bin').then((r) => { if (!r.ok) throw new Error(name); return r.arrayBuffer().then(unzip); })]); this.data = new RigData(j, b); }
-  /** Colours as stored: red, green, blue and a tag (0 clothes, 1 skin, 2 hair, 3 eyes). */
+  /** Colours as stored: red, green, blue and what it is made of (people: kind + 16 * slot). */
   body(id: string, key: string, recolor?: (c: Uint8Array) => void, material = this.mat): Mesh {
     const k = id + '|' + key; let m = this.src.get(k); if (!m) {
-      const o: Outfit = this.data.file.outfits[id], bin = this.data.bin, e = this.scene.getEngine(), P = new Float32Array(o.v * 3), raw = new Int16Array(bin, o.pos, o.v * 3); for (let i = 0; i < raw.length; i++) P[i] = raw[i] * (o.scale ?? 1 / 8192); const N = new Int8Array(o.v * 4), rn = new Int8Array(bin, o.nor, o.v * 3); for (let i = 0; i < o.v; i++) { N[i * 4] = rn[i * 3]; N[i * 4 + 1] = rn[i * 3 + 1]; N[i * 4 + 2] = rn[i * 3 + 2]; } const C = new Uint8Array(bin.slice(o.col, o.col + o.v * 4)); recolor?.(C); if (!this.keepAlpha) for (let i = 3; i < C.length; i += 4) C[i] = 255;
+      const o: Outfit = this.data.file.outfits[id], bin = this.data.bin, e = this.scene.getEngine(), P = new Float32Array(o.v * 3), raw = o.packed ? unpack(bin, o.pos, o.v, 3) : new Int16Array(bin, o.pos, o.v * 3); for (let i = 0; i < raw.length; i++) P[i] = raw[i] * (o.scale ?? 1 / 8192); const N = new Int8Array(o.v * 4), rn = new Int8Array(bin, o.nor, o.v * 3); for (let i = 0; i < o.v; i++) { N[i * 4] = rn[i * 3]; N[i * 4 + 1] = rn[i * 3 + 1]; N[i * 4 + 2] = rn[i * 3 + 2]; } const C = new Uint8Array(bin.slice(o.col, o.col + o.v * 4)); recolor?.(C); if (!this.keepAlpha) for (let i = 3; i < C.length; i += 4) C[i] = 255;
       m = new Mesh('body:' + k, this.scene); const vb = (d: Int8Array | Uint8Array, kind: string, size: number, type: number, norm: boolean) => m!.setVerticesBuffer(new VertexBuffer(e, d, kind, false, false, 4, false, 0, size, type, norm, true), false);
-      m.setVerticesBuffer(new VertexBuffer(e, P, VertexBuffer.PositionKind, false), true, o.v); vb(N, VertexBuffer.NormalKind, 3, VertexBuffer.BYTE, true); vb(C, VertexBuffer.ColorKind, 4, VertexBuffer.UNSIGNED_BYTE, true); vb(new Uint8Array(bin, o.bone, o.v * 4), VertexBuffer.MatricesIndicesKind, 4, VertexBuffer.UNSIGNED_BYTE, false); vb(new Uint8Array(bin, o.weight, o.v * 4), VertexBuffer.MatricesWeightsKind, 4, VertexBuffer.UNSIGNED_BYTE, true); m.setIndices(new Uint16Array(bin, o.idx, o.t), o.v);
+      m.setVerticesBuffer(new VertexBuffer(e, P, VertexBuffer.PositionKind, false), true, o.v); vb(N, VertexBuffer.NormalKind, 3, VertexBuffer.BYTE, true); vb(C, VertexBuffer.ColorKind, 4, VertexBuffer.UNSIGNED_BYTE, true); vb(new Uint8Array(bin, o.bone, o.v * 4), VertexBuffer.MatricesIndicesKind, 4, VertexBuffer.UNSIGNED_BYTE, false); vb(new Uint8Array(bin, o.weight, o.v * 4), VertexBuffer.MatricesWeightsKind, 4, VertexBuffer.UNSIGNED_BYTE, true); if (o.canon != null) m.setVerticesBuffer(new VertexBuffer(e, unpack(bin, o.canon, o.v, 3, 4), 'canon', false, false, 8, false, 0, 4, VertexBuffer.SHORT, true, true), false); m.setIndices(o.packed ? new Uint16Array(unpack(bin, o.idx, o.t, 1).buffer) : new Uint16Array(bin, o.idx, o.t), o.v);
       m.material = material; m.hasVertexAlpha = false; m.numBoneInfluencers = 4; m.isPickable = false; m.setEnabled(false); this.src.set(k, m);
     } return m;
   }
