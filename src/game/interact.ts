@@ -1,0 +1,53 @@
+import type { Game } from './game';
+import { ALL_PLACES, type Place } from '../world/layout';
+import { MEAL } from './state';
+import { FERRY } from '../dino/park';
+import { isOpen, opens } from './underworld';
+import { dist2 } from '../core/math';
+
+interface Option { text: string; run: () => void }
+/** Works out what the E key does where the player stands. */
+export class Interact {
+  constructor(private g: Game) {}
+  private place(p: Place): Option | null {
+    const g = this.g, v = g.player.vehicle, m = g.menus, hot = g.police.wanted.stars > 0, enter = (id: string, text: string): Option | null => (v ? null : { text, run: () => (hot ? g.toast('Lose the police first', 'bad') : g.enterRoom(id)) }), busy = !!g.story.run;
+    const race = (id: string) => ({ name: 'Races', note: 'Pick an event and earn prize money.', run: () => m.raceList(id) }), ok = (o: Option): Option => (busy ? { text: o.text, run: () => g.toast('Finish your mission first', 'bad') } : o);
+    const door = (id: string, text: string) => (isOpen(id, g.sky.hour) ? text : `${p.name}. ${opens(id)}`);
+    switch (p.id) {
+      case 'home': return v ? null : { text: 'Your house', run: () => m.choose('Your house', [{ name: 'Go inside', note: 'Sleep, save or change clothes.', run: () => (hot ? g.toast('Lose the police first', 'bad') : g.enterRoom('home')) }, { name: 'Your vehicles', note: 'Bring one here or sell it.', run: () => m.owned() }]) };
+      case 'garage': return { text: 'Respray & Mods', run: () => m.garage() };
+      case 'dealer': return { text: 'Island Motors', run: () => m.choose('Island Motors', [{ name: 'Buy a vehicle', note: 'Cars, trucks and motorbikes.', run: () => m.dealer('land') }, ...(busy ? [] : [race('dealer')])]) };
+      case 'hospital': return enter('hospital', 'Enter the hospital'); case 'diner': return enter('diner', 'Enter the diner'); case 'clothes': return enter('clothes', 'Enter the shop');
+      case 'police': return hot && !v ? { text: 'Turn yourself in', run: () => g.bus.emit('busted', undefined) } : null;
+      case 'taxi': return g.jobs.kind === 'taxi' ? { text: 'End your taxi shift', run: () => g.jobs.stop('Shift over') } : ok({ text: 'Start a taxi shift', run: () => { if (v?.def.id !== 'taxi') { if (v) g.toggleVehicle(); const t = g.fleet.spawnAt('taxi', p.x + 9, p.z, 0); t.keep = true; g.board(t); g.camera.cut(); } g.jobs.startTaxi(); } });
+      case 'depot': return ok({ text: 'Harbour Freight', run: () => m.choose('Harbour Freight', [{ name: 'Delivery run', note: 'Four parcels around the island in any car.', run: () => g.jobs.startDelivery() }, race('depot')]) });
+      case 'raceway': return ok({ text: 'Island Raceway', run: () => m.raceList('raceway') });
+      case 'airfield': return { text: 'Airfield', run: () => m.choose('Airfield', [{ name: 'Buy an aircraft', note: 'Helicopters and planes.', run: () => m.dealer('air') }, ...(busy ? [] : [race('airfield')])]) };
+      case 'arms': return v ? null : { text: 'Harbour Arms', run: () => (hot ? g.toast('Lose the police first', 'bad') : m.arms()) };
+      case 'marina': return { text: 'Marina', run: () => m.choose('Marina', [{ name: 'Buy a boat', note: 'Boats, jet skis and submarines.', run: () => m.dealer('sea') }, ...(busy ? [] : [{ name: 'Ferry to Dino Island', note: `$${FERRY}. You can also cross by boat, aircraft or submarine.`, run: () => void g.isle.park.ferry(true) }])]) };
+      case 'bank': return v ? null : { text: door('bank', 'Enter Island Bank'), run: () => g.life.door('bank', 'bank') }; case 'jewel': return v ? null : { text: door('jewel', 'Enter Tidewater Jewels'), run: () => g.life.door('jewel', 'jewel') };
+      case 'store1': case 'store2': case 'store3': return v ? null : { text: 'Enter the corner store', run: () => g.life.door(p.id, 'store') };
+      case 'club': case 'casino': case 'bar': case 'hotel': case 'gym': return v ? null : { text: door(p.id, `Enter ${p.name}`), run: () => g.life.door(p.id, p.id) };
+      case 'estate': return { text: 'Island Estates', run: () => g.lifeMenus.estate() }; case 'chop': return g.life.sell() ?? (v ? null : { text: 'Chop shop', run: () => g.toast('Bring a stolen car here to sell it', 'info') });
+      case 'dinodock': return ok({ text: `Ferry to Island City ($${FERRY})`, run: () => void g.isle.park.ferry(false) }); case 'dinocentre': return ok({ text: 'Visitor centre', run: () => g.isle.park.menu() });
+    }
+    return null;
+  }
+  private room(): Option | null {
+    const g = this.g, i = g.inside!, r = i.room, p = g.player.pos, s = r.spots.find((q) => dist2(q.x, q.z, p.x, p.z) < 2.2); if (dist2(r.exit.x, r.exit.z, p.x, p.z) < 1.6 && (r.id !== 'jail' || g.life.unlocked)) return { text: 'Leave', run: () => g.leaveRoom() }; if (!s) return null;
+    const pay = (n: number, hp: number, msg: string) => { if (g.player.health >= 100) return g.toast('You are already in good shape', 'info'); if (!g.state.spend(n)) return g.toast('Not enough money', 'bad'); g.player.health = Math.min(100, g.player.health + hp); g.audio.cash(); g.toast(msg, 'good'); };
+    if (r.people) return g.life.spot(r.id, s.id, s.text, s); return { text: s.text, run: { sleep: () => g.sleep(), wardrobe: () => g.menus.wardrobe(false), shop: () => g.menus.wardrobe(true), meal: () => pay(MEAL, 50, 'That hit the spot'), heal: () => pay(60, 100, 'Good as new') }[s.id]! };
+  }
+  /** The available action, if any. */
+  find(): Option | null {
+    const g = this.g, f = g.focus, v = g.player.vehicle; if (g.player.dead || g.races.active || (v && Math.abs(v.speed) > 3)) return null; if (g.inside) return this.room();
+    const r = v ? 7 : 3; if (!g.story.run && !g.police.wanted.stars) for (const m of g.story.open) { const p = g.story.marker(m); if (dist2(p.x, p.z, f.x, f.z) < r) return { text: `Start mission: ${m.name}`, run: () => g.story.begin(m.id) }; }
+    for (const p of ALL_PLACES) if (dist2(p.x, p.z, f.x, f.z) < r) { const o = this.place(p); if (o) return o; } return g.isle.here ? g.isle.park.option() : g.life.street();
+  }
+  update() {
+    const g = this.g; if (g.life.timing) { g.hud.prompt = { key: 'E', text: 'Stop the marker inside the zone' }; if (g.input.hit('interact')) g.life.press(); return; }
+    const o = this.find(), v = g.player.vehicle; if (o) { g.hud.prompt = { key: 'E', text: o.text }; if (g.input.hit('interact')) o.run(); return; }
+    if (!v && !g.inside && !g.player.dead) { const n = g.nearVehicle(); if (n) { g.hud.prompt = { key: 'F', text: `${n.driver === 'traffic' ? 'Take' : 'Enter'} ${n.def.name}` }; return; } }
+    g.hud.prompt = !g.input.locked && !g.input.gamepad && g.time - g.startedAt < 12 && !v ? { key: 'Click', text: 'Look around with the mouse' } : null;
+  }
+}

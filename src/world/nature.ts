@@ -1,0 +1,44 @@
+import type { RGB } from '../gfx/geo';
+import { noise, pick, rng, smooth } from '../core/math';
+import { PADS, PEAK, RUNWAY } from './layout';
+import { heightAt, slopeAt, surfaceAt } from './terrain';
+import type { Statics } from './statics';
+
+const PINES = ['nature/tree_pineRoundA', 'nature/tree_pineRoundC', 'nature/tree_pineTallA', 'nature/tree_pineTallB', 'nature/tree_pineTallC', 'nature/tree_pineDefaultA'];
+const LEAFY = ['nature/tree_default', 'nature/tree_oak', 'nature/tree_oak_dark', 'nature/tree_detailed', 'nature/tree_fat', 'nature/tree_simple'];
+const PALMS = ['nature/tree_palm', 'nature/tree_palmBend', 'nature/tree_palmTall', 'nature/tree_palmDetailedTall'];
+
+export function buildNature(s: Statics, density: number) {
+  const r = rng(2024); let trees = 0;
+  const free = (x: number, z: number, m: number) => {
+    for (const p of PADS) if (Math.abs(x - p.x) < p.hx + 8 && Math.abs(z - p.z) < p.hz + 8) return false;
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (surfaceAt(x + a * m, z + b * m)) return false;
+    return true;
+  };
+  const tree = (n: string, x: number, z: number, h: number, sc: number, leaf: RGB, kind: 'cone' | 'ball') => {
+    s.model(n, { x, y: h - 0.1, z, yaw: r() * 6.28, s: sc }, { far: 'none', collide: 'trunk' }); trees++;
+    s.both(x, z, (g) => { if (g !== s.near(x, z)) { if (kind === 'cone') g.cyl(x, h + sc * 0.2, z, sc * 0.3, 0, sc * 1.25, leaf, { seg: 4, caps: false }); else g.cyl(x, h + sc * 0.3, z, sc * 0.34, sc * 0.12, sc * 0.95, leaf, { seg: 5 }); } });
+  };
+  const tries = Math.round(15000 * density);
+  for (let i = 0; i < tries; i++) {
+    const x = (r() * 2 - 1) * 900, z = (r() * 2 - 1) * 900, h = heightAt(x, z); if (h < 2.2 || h > 88) continue;
+    const forest = smooth(-300, -430, x) * smooth(-150, -300, z), mount = 1 - smooth(PEAK.r * 0.7, PEAK.r * 1.3, Math.hypot(x - PEAK.x, z - PEAK.z)), sl = slopeAt(x, z), clump = smooth(0.45, 0.7, noise(x / 55 + 3, z / 55));
+    const south = z > 600;
+    if (south && h < 6.5) { if (r() < 0.1 && free(x, z, 9)) tree(pick(r, PALMS), x, z, h, 6 + r() * 2.5, [92, 168, 84], 'ball'); continue; }
+    const p = forest * 0.75 + mount * 0.42 * (1 - smooth(55, 85, h)) + (1 - forest) * (1 - mount) * 0.3 * clump;
+    if (sl > 0.75 || r() > p || !free(x, z, 9)) continue;
+    if (x < -470 && x > RUNWAY.x - 60 && z > -330 && z < 640) continue; // clear flight path
+    if (forest + mount > 0.4) tree(pick(r, PINES), x, z, h, 5.5 + r() * 4, [48, 104, 72], 'cone'); else tree(pick(r, LEAFY), x, z, h, 5 + r() * 3, [92, 158, 82], 'ball');
+  }
+  for (let i = 0; i < 2600 * density; i++) {
+    const x = (r() * 2 - 1) * 900, z = (r() * 2 - 1) * 900, h = heightAt(x, z); if (h < 3 || !free(x, z, 6)) continue; const k = r();
+    if (h > 40 || k < 0.12) { const sc = 3 + r() * 5; s.model(pick(r, ['nature/rock_largeA', 'nature/rock_largeB', 'nature/rock_largeC', 'nature/rock_largeD', 'nature/rock_tallA', 'nature/rock_tallB']), { x, y: h - 0.4, z, yaw: r() * 6, s: sc }, { far: 'none', collide: true, shrink: 0.7 }); }
+    else if (k < 0.5) s.model(pick(r, ['nature/plant_bush', 'nature/plant_bushDetailed', 'nature/plant_bushLarge']), { x, y: h, z, yaw: r() * 6, s: 4 + r() * 2 }, { far: 'none' });
+    else s.model(pick(r, ['nature/flower_redA', 'nature/flower_yellowA', 'nature/flower_purpleA', 'nature/grass_large', 'nature/grass', 'nature/mushroom_redGroup']), { x, y: h, z, yaw: r() * 6, s: 4 }, { far: 'none' });
+  }
+  // Sea floor.
+  for (let i = 0; i < 700; i++) { const a = r() * 6.28, d = 880 + r() * 330, x = Math.cos(a) * d, z = Math.sin(a) * d, h = heightAt(x, z); if (h > -5) continue; const k = r(); if (k < 0.35) s.model(pick(r, ['nature/rock_largeA', 'nature/rock_largeC', 'nature/rock_tallD']), { x, y: h - 0.5, z, yaw: a * 9, s: 4 + r() * 6 }, { far: 'none', collide: true, shrink: 0.7, tint: [150, 180, 175] }); else s.model(k < 0.7 ? 'nature/plant_bushLarge' : 'nature/grass_large', { x, y: h, z, yaw: a * 5, s: 5 + r() * 6 }, { far: 'none', tint: k < 0.5 ? [255, 130, 170] : k < 0.6 ? [255, 190, 120] : [130, 220, 170] }); }
+  // Crop fields between the city and the south road.
+  for (let a = 0; a < 16; a++) for (let b = 0; b < 9; b++) { const x = 80 + a * 6 - 40 * 0, z = 480 + b * 7; if (free(x, z, 7)) s.model(b < 5 ? 'nature/crops_wheatStageB' : 'nature/crops_cornStageC', { x, y: heightAt(x, z), z, s: 6 }, { far: 'none' }); }
+  return trees;
+}

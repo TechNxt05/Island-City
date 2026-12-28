@@ -1,0 +1,144 @@
+import type { V2 } from '../core/math';
+import { DINO_AMBIENT, DINO_PLACES, isleRegion, onIsle } from '../dino/layout';
+
+/** Map axes: x grows east, z grows south. 1 unit = 1 metre. Sea level is y = 0. */
+export const CELL = 4;
+export const GRID = 641;
+export const HALF = ((GRID - 1) * CELL) / 2; // 1280
+
+export interface Pad { id: string; x: number; z: number; hx: number; hz: number; h: number; margin: number; ground: 'concrete' | 'grass' | 'suburb' | 'tarmac' }
+export const PADS: Pad[] = [
+  { id: 'city', x: 0, z: 160, hx: 325, hz: 268, h: 6, margin: 46, ground: 'concrete' },
+  { id: 'suburb', x: -60, z: -262, hx: 290, hz: 108, h: 9, margin: 46, ground: 'suburb' },
+  { id: 'industrial', x: 650, z: 330, hx: 190, hz: 180, h: 4, margin: 40, ground: 'concrete' },
+  { id: 'airport', x: -640, z: 150, hx: 145, hz: 370, h: 7, margin: 60, ground: 'grass' },
+  { id: 'circuit', x: 610, z: -285, hx: 240, hz: 262, h: 8, margin: 60, ground: 'grass' },
+];
+
+export const CITY_X = [-300, -180, -60, 60, 180, 300];
+export const CITY_Z = [-80, 40, 160, 280, 400];
+export const SUB_X = [-300, -180, -60, 60, 180];
+export const SUB_Z = [-200, -320];
+export const IND_X = [500, 640, 780];
+export const IND_Z = [200, 330, 460];
+
+export type RoadKind = 'street' | 'highway' | 'dirt';
+export interface RoadNode extends V2 { id: string; light?: boolean }
+export interface RoadDef { id: string; a: string; b: string; via: V2[]; kind: RoadKind; width: number }
+
+export const NODES: Record<string, RoadNode> = {};
+export const ROADS: RoadDef[] = [];
+const node = (id: string, x: number, z: number, light = false) => (NODES[id] = { id, x, z, light });
+const road = (a: string, b: string, kind: RoadKind, via: [number, number][] = [], width = kind === 'dirt' ? 9 : 12) =>
+  ROADS.push({ id: `${a}>${b}`, a, b, kind, width, via: via.map(([x, z]) => ({ x, z })) });
+function grid(p: string, X: number[], Z: number[], light: (i: number, j: number) => boolean) {
+  X.forEach((x, i) => Z.forEach((z, j) => node(`${p}${i}${j}`, x, z, light(i, j))));
+  X.forEach((_, i) => Z.forEach((_z, j) => {
+    if (i + 1 < X.length) road(`${p}${i}${j}`, `${p}${i + 1}${j}`, 'street');
+    if (j + 1 < Z.length) road(`${p}${i}${j}`, `${p}${i}${j + 1}`, 'street');
+  }));
+}
+grid('c', CITY_X, CITY_Z, (i, j) => i > 0 && i < 5 && j > 0 && j < 4);
+grid('s', SUB_X, SUB_Z, () => false);
+grid('i', IND_X, IND_Z, () => false);
+
+node('air', -470, 160); node('sw', -330, 600); node('beach', -60, 640); node('se', 330, 620);
+node('track', 330, -60); node('ne', 310, -480); node('pass', -60, -455); node('forest', -430, -430); node('west', -470, -150);
+node('pier', 180, 655); node('summit', -150, -735);
+
+road('s10', 'c10', 'highway'); road('s30', 'c30', 'highway'); road('s40', 'c40', 'highway');
+road('c02', 'air', 'highway'); road('air', 'sw', 'highway', [[-462, 330], [-430, 490]]); road('sw', 'beach', 'highway', [[-200, 632]]);
+road('beach', 'pier', 'highway', [[60, 652]]); road('pier', 'se', 'highway'); road('se', 'i02', 'highway', [[430, 560]]);
+road('c24', 'beach', 'highway'); road('c44', 'pier', 'highway');
+road('c52', 'i00', 'highway', [[400, 172]]); road('c50', 'track', 'highway'); road('track', 'i10', 'highway', [[470, 20], [610, 60]]);
+road('track', 'ne', 'highway', [[322, -270]]); road('ne', 'pass', 'highway', [[130, -500]]); road('s21', 'pass', 'highway');
+road('pass', 'forest', 'highway', [[-240, -430]]); road('forest', 'west', 'highway', [[-500, -300]]); road('west', 'air', 'highway', [[-452, 0]]);
+road('s01', 'forest', 'street', [[-360, -390]]);
+road('pass', 'summit', 'dirt', [[70, -570], [130, -690], [50, -810], [-100, -860], [-250, -800], [-300, -690], [-235, -595], [-120, -590], [-55, -670], [-80, -750]]);
+road('forest', 'west', 'dirt', [[-560, -520], [-700, -560], [-790, -440], [-720, -300], [-590, -260]]);
+
+/** Racing circuit centre line (closed), run clockwise as listed. */
+export const CIRCUIT: V2[] = ([
+  [450, -100], [600, -96], [735, -100], [808, -140], [812, -215], [755, -258], [680, -240], [620, -205], [560, -232], [585, -305],
+  [690, -335], [795, -352], [818, -430], [765, -500], [640, -512], [560, -462], [500, -405], [448, -452], [404, -430], [412, -330], [432, -240], [392, -160],
+] as [number, number][]).map(([x, z]) => ({ x, z }));
+export const CIRCUIT_WIDTH = 15;
+
+export const RUNWAY = { x: -705, z0: -190, z1: 490, w: 42 };
+export const TAXI = { x: -620, w: 20 };
+
+/** Superellipse radius: a rounded-square island. */
+export const COAST = 905;
+export const ISLET = { x: 960, z: 860, r: 95 };
+export const WRECK = { x: 560, z: 1090 };
+export const PEAK = { x: -150, z: -725, r: 270, h: 118 };
+
+/** Solid platforms reaching over the water (axis aligned). */
+export interface Deck { id: string; x: number; z: number; hx: number; hz: number; y: number; wood?: boolean }
+export const DECKS: Deck[] = [
+  { id: 'harbour', x: 925, z: 330, hx: 105, hz: 16, y: 4 },
+  { id: 'harbour2', x: 1012, z: 280, hx: 18, hz: 66, y: 4 },
+  { id: 'pier', x: 180, z: 868, hx: 9, hz: 105, y: 3.4, wood: true },
+  { id: 'pierhead', x: 180, z: 985, hx: 30, hz: 24, y: 3.4, wood: true },
+  { id: 'marina', x: -200, z: 860, hx: 4, hz: 90, y: 1.6, wood: true },
+  { id: 'marinaT', x: -200, z: 950, hx: 46, hz: 4, y: 1.6, wood: true },
+];
+
+export interface Place { id: string; name: string; x: number; z: number; yaw: number; icon: string }
+const HP = Math.PI / 2;
+/** Interactive places. Positions are kerbside markers the player walks or drives into. */
+export const PLACES: Place[] = [
+  { id: 'home', name: 'Your house', x: -240, z: -211, yaw: 0, icon: 'home' },
+  { id: 'garage', name: 'Respray & Mods', x: -240, z: 291, yaw: 0, icon: 'spray' },
+  { id: 'dealer', name: 'Island Motors', x: 240, z: 291, yaw: 0, icon: 'car' },
+  { id: 'hospital', name: 'Hospital', x: 120, z: 51, yaw: 0, icon: 'health' },
+  { id: 'police', name: 'Police station', x: -120, z: 51, yaw: 0, icon: 'police' },
+  { id: 'diner', name: 'Corner Diner', x: 71, z: -20, yaw: HP, icon: 'food' },
+  { id: 'clothes', name: 'Threads Clothing', x: -71, z: 100, yaw: -HP, icon: 'clothes' },
+  { id: 'arms', name: 'Harbour Arms', x: -291, z: 100, yaw: HP, icon: 'target' },
+  { id: 'taxi', name: 'Taxi depot', x: 291, z: 100, yaw: -HP, icon: 'taxi' },
+  { id: 'depot', name: 'Harbour Freight', x: 651, z: 260, yaw: HP, icon: 'box' },
+  { id: 'raceway', name: 'Island Raceway', x: 520, z: -70, yaw: 0, icon: 'flag' },
+  { id: 'airfield', name: 'Airfield', x: -545, z: 160, yaw: 0, icon: 'plane' },
+  { id: 'marina', name: 'Marina', x: -185, z: 745, yaw: 0, icon: 'boat' },
+  { id: 'bank', name: 'Island Bank', x: 49, z: 100, yaw: -HP, icon: 'bank' }, { id: 'jewel', name: 'Tidewater Jewels', x: 0, z: 149, yaw: Math.PI, icon: 'gem' },
+  { id: 'store1', name: 'Corner Store', x: 169, z: -20, yaw: -HP, icon: 'cart' }, { id: 'store2', name: 'Corner Store', x: -191, z: 220, yaw: -HP, icon: 'cart' }, { id: 'store3', name: 'Corner Store', x: 191, z: 220, yaw: HP, icon: 'cart' },
+  { id: 'club', name: 'Club Neon', x: 71, z: 220, yaw: HP, icon: 'music' }, { id: 'casino', name: 'Palm Casino', x: 169, z: 220, yaw: -HP, icon: 'dice' }, { id: 'bar', name: 'The Anchor', x: -71, z: 220, yaw: -HP, icon: 'glass' }, { id: 'hotel', name: 'Bayview Hotel', x: -169, z: 220, yaw: HP, icon: 'bed' },
+  { id: 'gym', name: 'Ironside Gym', x: -71, z: 340, yaw: -HP, icon: 'gym' }, { id: 'estate', name: 'Island Estates', x: 49, z: -20, yaw: -HP, icon: 'key' }, { id: 'chop', name: 'Chop shop', x: 629, z: 400, yaw: -HP, icon: 'wrench' },
+];
+/** Places on both islands. */
+export const ALL_PLACES: Place[] = [...PLACES, ...DINO_PLACES];
+export const placeById = (id: string) => ALL_PLACES.find((p) => p.id === id)!;
+
+/** What each city block holds; key is column,row. Unlisted blocks are ordinary shops and offices. */
+export const BLOCKS: Record<string, 'park' | 'police' | 'hospital' | 'garage' | 'dealer' | 'plaza' | 'parking'> = {
+  '2,2': 'park', '1,1': 'police', '3,1': 'hospital', '0,3': 'garage', '4,3': 'dealer', '4,0': 'parking',
+};
+/** Blocks where towers stand. */
+export const isDowntown = (i: number, j: number) => Math.abs(i - 2) + Math.abs(j - 1.6) < 2.3;
+
+export function regionAt(x: number, z: number): string {
+  if (onIsle(x, z)) return isleRegion(x, z);
+  if (x > 340 && x < 870 && z > -560 && z < -20) return 'Island Raceway';
+  if (x > 440 && z > 130 && z < 560) return x > 830 ? 'Harbour' : 'Industrial District';
+  if (Math.abs(x) < 330 && z > -110 && z < 430) return Math.abs(x) < 190 && z > 20 && z < 300 ? 'Downtown' : 'City Outskirts';
+  if (x > -355 && x < 235 && z > -375 && z <= -110) return 'Maple Suburb';
+  if (x < -480 && z > -230 && z < 530) return 'Airport';
+  if (Math.hypot(x - PEAK.x, z - PEAK.z) < 270) return 'Mount Ember';
+  if (x < -340 && z < -200) return 'Pine Forest';
+  if (Math.hypot(x - ISLET.x, z - ISLET.z) < 140) return 'Lighthouse Islet';
+  if (Math.sqrt(Math.sqrt(x ** 4 + z ** 4)) > COAST) return 'Open Sea';
+  if (z > 660) return 'Sunset Beach';
+  return 'Countryside';
+}
+
+/** Cash machines on the pavements, and the spot where the beach party gathers after dark. */
+export const ATMS = [{ x: 47.2, z: 72, yaw: HP }, { x: -167.4, z: 78, yaw: -HP }, { x: 167.4, z: 90, yaw: HP }, { x: -72.6, z: 310, yaw: HP }, { x: 190, z: 6, yaw: -HP }, { x: -47.4, z: -44, yaw: -HP }];
+export const PARTY = { x: 60, z: 752 };
+
+/** Stunt ramps. Yaw is the direction of travel. */
+export const JUMPS = [{ x: -300, z: 730, yaw: HP }, { x: 40, z: 735, yaw: -HP }, { x: -590, z: 460, yaw: Math.PI }, { x: 640, z: 555, yaw: -HP }, { x: 420, z: 90, yaw: -HP }, { x: -400, z: 60, yaw: 0 }];
+/** Hidden gems. Those with y sit on the sea floor or up high. */
+export const TREASURE: { x: number; z: number; y?: number }[] = [{ x: 0, z: 232 }, { x: -640, z: -428 }, { x: -158, z: -744 }, { x: 963, z: 868 }, { x: 180, z: 1004 }, { x: -200, z: 953 }, { x: 1012, z: 338 }, { x: 806, z: 278 }, { x: -540, z: 128 }, { x: 556, z: 1075, y: -1 }, { x: 700, z: 1050, y: -1 }, { x: -820, z: 60 }, { x: 610, z: -300 }, { x: -420, z: 566 }, { x: 240, z: -20 }];
+/** Craft that wait at the airfield and marina, free for anyone bold enough. */
+export const AMBIENT: { def: string; x: number; z: number; yaw: number; paint?: string }[] = [{ def: 'heli', x: -590, z: -80, yaw: -HP, paint: '#2f6fd0' }, { def: 'prop', x: -582, z: 40, yaw: -HP, paint: '#d8433f' }, { def: 'prop', x: -582, z: 2, yaw: -HP, paint: '#2fa36b' }, { def: 'jet', x: -585, z: 250, yaw: Math.PI, paint: '#f4f4f6' }, { def: 'cargoheli', x: -590, z: 395, yaw: -HP, paint: '#f0b429' }, { def: 'speedboat', x: -190, z: 880, yaw: 0 }, { def: 'raceboat', x: -212, z: 880, yaw: 0 }, { def: 'jetski', x: -190, z: 905, yaw: 0, paint: '#f0b429' }, { def: 'jetski', x: 165, z: 905, yaw: 0, paint: '#d8433f' }, { def: 'fishing', x: -212, z: 905, yaw: 0 }, { def: 'sub', x: 985, z: 372, yaw: 0 }, { def: 'formula', x: 584, z: -66, yaw: HP, paint: '#d8433f' }, { def: 'dirtbike', x: -632, z: -436, yaw: 0, paint: '#2fa36b' }, { def: 'tractor', x: 90, z: 470, yaw: 1 }, ...DINO_AMBIENT];

@@ -1,0 +1,13 @@
+import { describe, expect, it } from 'vitest';
+import { AMMO_CAP, ORDER, WEAPONS, absorb, addAmmo, falloff, freshWeapon, hitChance, hitPerson, reload, repairWeapons, spreadOf } from '../src/game/weapons';
+import { State, freshSave } from '../src/game/state';
+describe('weapons', () => {
+  it('reloading moves rounds and never creates any', () => { const h = { mag: 3, ammo: 5 }; expect(reload('pistol', h)).toBe(5); expect(h).toEqual({ mag: 8, ammo: 0 }); const f = freshWeapon('rifle'); f.mag = 10; reload('rifle', f); expect(f).toEqual({ mag: 30, ammo: 70 }); });
+  it('ammo stops at the carrying limit', () => { const h = freshWeapon('shotgun'); let n = 0; while (addAmmo('shotgun', h)) n++; expect(h.ammo).toBe(WEAPONS.shotgun.ammo * AMMO_CAP); expect(n).toBe(AMMO_CAP - 1); });
+  it('damage fades with distance and ends at the range', () => { for (const id of ORDER) { const w = WEAPONS[id]; expect(falloff(w, 0)).toBe(1); expect(falloff(w, w.range)).toBe(0); expect(falloff(w, w.range * 0.8)).toBeLessThan(1); } });
+  it('crouching steadies aim, moving and rapid fire spoil it', () => { const w = WEAPONS.rifle, s = (speed: number, crouch: boolean, heat: number) => spreadOf(w, { speed, crouch, heat }); expect(s(0, true, 0)).toBeLessThan(s(0, false, 0)); expect(s(3, false, 0)).toBeGreaterThan(s(0, false, 0)); expect(s(0, false, 1)).toBeGreaterThan(s(0, false, 0)); });
+  it('armour takes most of a hit, then runs out', () => { expect(absorb(100, 10)).toEqual({ armour: 93, dmg: 3 }); expect(absorb(2, 10)).toEqual({ armour: 0, dmg: 8 }); expect(absorb(0, 10).dmg).toBe(10); });
+  it('officers miss more at range, when you run and when you crouch', () => { expect(hitChance(30, 0, false, 3)).toBeLessThan(hitChance(8, 0, false, 3)); expect(hitChance(8, 7, false, 3)).toBeLessThan(hitChance(8, 0, false, 3)); expect(hitChance(8, 0, true, 3)).toBeLessThan(hitChance(8, 0, false, 3)); });
+  it('shots hit people in front, not behind, above or beside', () => { const o = { x: 0, y: 1.5, z: 0 }, f = { x: 0, y: 0, z: 1 }; expect(hitPerson(o, f, { x: 0, y: 0, z: 10 })!.t).toBeCloseTo(9.64, 1); expect(hitPerson(o, f, { x: 0, y: 0, z: 10 })!.h).toBeCloseTo(1.5); expect(hitPerson(o, f, { x: 0, y: 0, z: -10 })).toBeNull(); expect(hitPerson(o, f, { x: 1, y: 0, z: 10 })).toBeNull(); expect(hitPerson(o, f, { x: 0, y: -4, z: 10 })).toBeNull(); });
+  it('old saves load without weapons and bad data is cleaned', () => { const old = { ...freshSave() } as Record<string, unknown>; delete old.weapons; delete old.armour; const d = new State(old).d; expect(d.weapons).toEqual({}); expect(d.armour).toBe(0); expect(repairWeapons({ pistol: { mag: 999, ammo: -4 }, laser: { mag: 1, ammo: 1 }, rifle: 'x' })).toEqual({ pistol: { mag: 12, ammo: 0 } }); });
+});

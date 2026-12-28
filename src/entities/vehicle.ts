@@ -1,0 +1,104 @@
+import { Quaternion, TransformNode, Vector3, type InstancedMesh, type Scene } from '../gfx/babylon';
+import type { Bank } from '../gfx/bank';
+import { part, partKeys } from '../gfx/models';
+import type { RGB } from '../gfx/geo';
+import { BUILT, bikeWheel } from './craftModels';
+import { DEFS, type VehicleDef } from './vehicleDefs';
+import { CarBody, type CarSpec, type Drivable } from '../physics/car';
+import { CraftBody, type Env } from '../physics/craft';
+import type { Physics } from '../physics/physics';
+import { hex } from '../gfx/geo';
+import { clamp, rotate, yawOf, type Q4, type V3 } from '../core/math';
+
+export type Driver = 'none' | 'player' | 'traffic' | 'police' | 'racer';
+let nextId = 1;
+
+export class Vehicle {
+  id = nextId++; def: VehicleDef; phys: Drivable; root: TransformNode; health: number; driver: Driver = 'none';
+  /** Set once the vehicle has been taken by the player or belongs to a mission, so it is not cleaned up. */
+  keep = false; owned = false; dead = false; siren = false; horn = 0; burning = 0; lastHit = 0;
+  /** Upgrade levels bought at the garage. */
+  mods = { engine: 0, armour: 0, grip: 0 };
+  /** Called with the speed change in m/s. */
+  onCrash: ((dv: number) => void) | null = null;
+  radius: number; length: number; seatY: number;
+  private meshes: InstancedMesh[] = []; private wheels: { m: InstancedMesh; i: number; pos: Vector3 }[] = []; private rotors: { m: InstancedMesh; axis: Vector3; rate: number; a: number }[] = [];
+  private p0: V3; private p1: V3; private q0: Q4; private q1: Q4; private lastV: V3 = { x: 0, y: 0, z: 0 }; private spinA = 0; private body!: InstancedMesh; private lean = 0; private bodyNode: TransformNode;
+  wheelR = 0.4; private still = false;
+
+  constructor(private scene: Scene, private bank: Bank, physics: Physics, env: Env, defId: string, pos: V3, yaw: number, public paint: string | null = null) {
+    const d = (this.def = DEFS[defId]); this.health = d.health; this.root = new TransformNode('veh', scene); this.root.rotationQuaternion = new Quaternion(); this.bodyNode = new TransformNode('vb', scene); this.bodyNode.parent = this.root;
+    if (d.handling) {
+      let spec: CarSpec; const h = d.handling;
+      if (d.built) { const w = BUILT[d.built].wheels!; this.wheelR = w.r; spec = { ...h, half: { x: 0.32, y: 0.42, z: 0.98 }, cy: 0.82, wheelR: w.r, track: 0.2, front: 0.74, rear: -0.74, bike: true }; }
+      else { const s = d.scale!, b = part(d.model!), keys = partKeys(d.model!), f = part(d.model!, keys.find((k) => k.includes('front'))!), r = part(d.model!, keys.find((k) => k.includes('back'))!); this.wheelR = f.max[1] * s[1];
+        const hx = ((b.max[0] - b.min[0]) / 2) * s[0], hz = ((b.max[2] - b.min[2]) / 2) * s[2], bottom = this.wheelR * 0.75, top = b.max[1] * s[1] * 0.94; spec = { ...h, half: { x: hx * 0.94, y: (top - bottom) / 2, z: hz * 0.98 }, cy: (top + bottom) / 2, wheelR: this.wheelR, track: Math.abs(f.pivot[0]) * s[0] + 0.12, front: f.pivot[2] * s[2], rear: r.pivot[2] * s[2] }; }
+      this.phys = new CarBody(physics, spec, pos, yaw); this.radius = spec.half.x + 1.5; this.length = spec.half.z * 2; this.seatY = spec.cy;
+    } else { const c = d.craft!; this.phys = new CraftBody(physics, c, env, pos, yaw); this.radius = c.half.x + 2.2; this.length = c.half.z * 2; this.seatY = c.cy; }
+    this.p0 = this.p1 = { ...pos }; this.q0 = this.q1 = this.phys.body.rotation(); this.buildView(); this.view(1, 0);
+  }
+
+  private buildView() {
+    this.still = false;
+    const d = this.def, col: RGB | undefined = this.paint && d.paint !== false ? hex(this.paint) : undefined;
+    for (const m of [...this.meshes, ...this.wheels.map((w) => w.m), ...this.rotors.map((r) => r.m)]) this.bank.release(m); this.meshes = []; this.wheels = []; this.rotors = [];
+    if (d.built) {
+      const b = BUILT[d.built], c: RGB = col ?? hex(d.cls === 'sub' ? '#f0b429' : d.cls === 'air' ? '#d8433f' : '#2f6fd0');
+      this.body = this.bank.tone(this.bank.instance(`${d.built}|${this.dead}`, (g) => b.build(g, this.dead ? [50, 46, 44] : [246, 246, 246])), this.dead ? undefined : c); this.meshes.push(this.body);
+      for (const r of b.rotors ?? []) { const m = this.bank.instance(`${d.built}:r${r.at}`, r.geo); m.position.set(...r.at); m.parent = this.bodyNode; m.rotationQuaternion = new Quaternion(); this.rotors.push({ m, axis: new Vector3(+(r.axis === 'x'), +(r.axis === 'y'), +(r.axis === 'z')), rate: r.rate, a: 0 }); }
+      if (b.wheels) for (const i of [0, 2]) { const m = this.bank.instance(`wheel|${b.wheels.r}|${b.wheels.w}`, bikeWheel(b.wheels.r, b.wheels.w)); m.parent = this.bodyNode; m.rotationQuaternion = new Quaternion(); this.wheels.push({ m, i, pos: new Vector3(0, b.wheels.r, i ? -0.74 : 0.74) }); }
+    } else {
+      this.body = this.bank.model(d.model!, d.scale!, col, this.dead); this.meshes.push(this.body); const s = d.scale!;
+      for (const k of this.bank.wheels(d.model!)) {
+        const p = part(d.model!, k), left = p.pivot[0] > 0, front = k.includes('front'), i = (front ? 0 : 2) + (left ? 0 : 1);
+        const m = this.bank.instance(`${d.model}|${k}|${s[0]}|${this.dead}`, (g) => g.part(p, { x: 0, y: 0, z: 0, s: [s[0], s[1], s[1]] }, undefined, this.dead ? [60, 56, 54] : undefined)); m.parent = this.bodyNode; m.rotationQuaternion = new Quaternion(); this.wheels.push({ m, i, pos: new Vector3(p.pivot[0] * s[0], p.pivot[1] * s[1], p.pivot[2] * s[2]) });
+      }
+    }
+    this.body.parent = this.bodyNode;
+  }
+  repaint(h: string) { this.paint = h; this.buildView(); }
+  setMods(m: { engine: number; armour: number; grip: number }) { this.mods = { ...m }; if (this.phys instanceof CarBody && this.def.handling) { const h = this.def.handling; Object.assign(this.phys.spec, { accel: h.accel * (1 + m.engine * 0.1), top: h.top * (1 + m.engine * 0.05), grip: h.grip * (1 + m.grip * 0.07) }); } }
+
+  get pos(): V3 { return this.phys.body.translation(); }
+  get yaw() { return yawOf(this.phys.body.rotation()); }
+  get speed() { return this.phys.speed; }
+  get kind() { return this.def.craft?.kind ?? 'car'; }
+  get maxHealth() { return this.def.health; }
+  get seat() { return this.def.built ? BUILT[this.def.built].seat : this.def.cls === 'boat' ? ([0, 0.75, -0.2] as [number, number, number]) : undefined; }
+  get openTop() { return this.def.cls === 'boat' || !!(this.def.built && BUILT[this.def.built].open); }
+  get anchor() { return this.bodyNode; }
+  /** Point beside the driver's door. */
+  door(side = 1): V3 { const b = this.pos, o = rotate(this.phys.body.rotation(), { x: (this.radius - 0.4) * side, y: 0, z: 0.3 }); return { x: b.x + o.x, y: b.y + o.y, z: b.z + o.z }; }
+
+  step(dt: number, surface: number) {
+    if (this.phys instanceof CarBody) { this.phys.surface = surface; this.phys.power = this.dead ? 0 : this.health < this.maxHealth * 0.25 ? 0.6 : 1; if (this.dead) { this.phys.controls.throttle = 0; this.phys.controls.brake = 1; } }
+    else { (this.phys as CraftBody).running = this.driver !== 'none' && !this.dead; if (this.dead) this.phys.power = 0; }
+    this.phys.step(dt);
+  }
+  afterStep() {
+    const b = this.phys.body; if (b.isSleeping()) { if (this.p0 !== this.p1) { this.p0 = this.p1; this.q0 = this.q1; } return; }
+    const v = b.linvel(), dv = Math.hypot(v.x - this.lastV.x, (v.y - this.lastV.y) * (this.phys instanceof CarBody && this.phys.grounded > 0 ? 0.2 : 0.7) /* wheels soak up landings */, v.z - this.lastV.z); this.lastV = { x: v.x, y: v.y, z: v.z };
+    this.p0 = this.p1; this.q0 = this.q1; this.p1 = b.translation(); this.q1 = b.rotation();
+    if (dv > 3.2) this.onCrash?.(dv);
+  }
+  place(p: V3, yaw: number) { this.phys.place(p, yaw); this.still = false; this.p0 = this.p1 = { ...p }; this.q0 = this.q1 = this.phys.body.rotation(); this.lastV = { x: 0, y: 0, z: 0 }; }
+  damage(n: number) { if (this.dead) return; this.health = Math.max(0, this.health - n / (1 + this.mods.armour * 0.35)); }
+  repair() { this.health = this.maxHealth; this.burning = 0; if (this.dead) { this.dead = false; this.phys.power = 1; this.buildView(); } this.phys.power = 1; }
+  wreck() { if (this.dead) return; this.dead = true; this.health = 0; this.buildView(); }
+
+  /** Smoothed transform for drawing. */
+  view(alpha: number, dt: number) {
+    const still = this.phys.body.isSleeping() && this.p0 === this.p1; if (still && this.still && !this.rotors.length) return; this.still = still;
+    const a = this.p0, b = this.p1; this.root.position.set(a.x + (b.x - a.x) * alpha, a.y + (b.y - a.y) * alpha, a.z + (b.z - a.z) * alpha);
+    const q = this.root.rotationQuaternion!; Quaternion.SlerpToRef(new Quaternion(this.q0.x, this.q0.y, this.q0.z, this.q0.w), new Quaternion(this.q1.x, this.q1.y, this.q1.z, this.q1.w), alpha, q);
+    if (this.phys instanceof CarBody) {
+      const c = this.phys; this.spinA = (this.spinA + (c.speed / this.wheelR) * dt) % (Math.PI * 2);
+      if (c.spec.bike) { const want = clamp(c.steerAngle * Math.abs(c.speed) * 0.16, -0.75, 0.75); this.lean += (want - this.lean) * Math.min(1, dt * 8); this.bodyNode.rotationQuaternion = Quaternion.RotationAxis(Vector3.Forward(true), -this.lean).normalize(); }
+      for (const w of this.wheels) { const len = c.vc.wheelSuspensionLength(w.i) ?? c.vc.wheelSuspensionRestLength(w.i)!, rest = c.vc.wheelSuspensionRestLength(w.i)!, y = c.vc.wheelChassisConnectionPointCs(w.i)!.y - Math.min(len, rest * 1.15); w.m.position.set(w.pos.x, c.body.isSleeping() ? w.pos.y : Math.max(w.pos.y - 0.12, y), w.pos.z); Quaternion.RotationYawPitchRollToRef(w.i < 2 ? c.steerAngle : 0, this.spinA, 0, w.m.rotationQuaternion!); }
+    }
+    const spin = this.phys instanceof CraftBody ? this.phys.spin : 0;
+    if (spin > 0.01) for (const r of this.rotors) { r.a += r.rate * spin * dt; Quaternion.RotationAxisToRef(r.axis, r.a, r.m.rotationQuaternion!); }
+  }
+  setVisible(v: boolean) { this.root.setEnabled(v); }
+  dispose() { for (const m of [...this.meshes, ...this.wheels.map((w) => w.m), ...this.rotors.map((r) => r.m)]) this.bank.release(m); this.phys.dispose(); this.bodyNode.dispose(); this.root.dispose(); this.dead = true; void this.scene; }
+}

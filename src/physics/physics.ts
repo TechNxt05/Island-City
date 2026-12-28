@@ -1,0 +1,60 @@
+import RAPIER from '@dimforge/rapier3d-compat';
+import type { V3 } from '../core/math';
+
+export { RAPIER };
+export const STEP = 1 / 60;
+
+/** Collision groups: membership in the high 16 bits, filter in the low 16. */
+const G = { STATIC: 1, DYNAMIC: 2, PLAYER: 4, PED: 8, SENSOR: 16 };
+const grp = (m: number, f: number) => (m << 16) | f;
+export const GROUPS = {
+  static: grp(G.STATIC, 0xffff),
+  dynamic: grp(G.DYNAMIC, 0xffff),
+  player: grp(G.PLAYER, G.STATIC | G.DYNAMIC),
+  ped: grp(G.PED, G.STATIC),
+  /** Large animals: solid for vehicles, ignored by people and by shots, which use their own test. */
+  beast: grp(G.PED, G.DYNAMIC),
+  /** Query filters */
+  hitWorld: grp(0xffff, G.STATIC),
+  hitSolid: grp(0xffff, G.STATIC | G.DYNAMIC),
+};
+
+export class Physics {
+  world: RAPIER.World;
+  private acc = 0;
+  private before: ((dt: number) => void)[] = [];
+  private after: ((dt: number) => void)[] = [];
+  /** Fraction between the last two steps, used to interpolate rendering. */
+  alpha = 0;
+  constructor() { this.world = new RAPIER.World({ x: 0, y: -14, z: 0 }); this.world.timestep = STEP;
+    // Rapier re-scans every collider after each step in case a soft body was cut. We have none, and thousands of walls.
+    (this.world as unknown as { mapNewSoftBodies(): void }).mapNewSoftBodies = () => {};
+  }
+
+  static async create() { await RAPIER.init(); return new Physics(); }
+  onBefore(f: (dt: number) => void) { this.before.push(f); }
+  onAfter(f: (dt: number) => void) { this.after.push(f); }
+
+  step() { for (const f of this.before) f(STEP); this.world.step(); for (const f of this.after) f(STEP); }
+  /** Advances by real time. At most 4 steps, so a slow frame slows the game instead of spiralling. */
+  update(dt: number) {
+    this.acc = Math.min(this.acc + dt, STEP * 4);
+    while (this.acc >= STEP) { this.step(); this.acc -= STEP; }
+    this.alpha = this.acc / STEP;
+  }
+
+  box(x: number, y: number, z: number, hx: number, hy: number, hz: number, yaw = 0, friction = 0.8) {
+    return this.world.createCollider(RAPIER.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, y, z)
+      .setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }).setCollisionGroups(GROUPS.static).setFriction(friction));
+  }
+  cylinder(x: number, y: number, z: number, hh: number, r: number) {
+    return this.world.createCollider(RAPIER.ColliderDesc.cylinder(hh, r).setTranslation(x, y, z).setCollisionGroups(GROUPS.static));
+  }
+  /** First hit with the body it belongs to, which is null for the map. */
+  hit(o: V3, d: V3, max: number, groups = GROUPS.hitSolid): { t: number; body: RAPIER.RigidBody | null } | null { const h = this.world.castRay(new RAPIER.Ray(o, d), max, true, undefined, groups); return h ? { t: h.timeOfImpact, body: h.collider.parent() } : null; }
+  /** Distance to the first hit, or null. */
+  ray(o: V3, d: V3, max: number, groups = GROUPS.hitWorld, exclude?: RAPIER.RigidBody): number | null {
+    const h = this.world.castRay(new RAPIER.Ray(o, d), max, true, undefined, groups, undefined, exclude);
+    return h ? h.timeOfImpact : null;
+  }
+}

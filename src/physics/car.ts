@@ -1,0 +1,158 @@
+import { RAPIER, GROUPS, type Physics } from './physics';
+import { approach, clamp, dot3, rotate, yawQuat, type Q4, type V3 } from '../core/math';
+
+export interface CarSpec {
+  mass: number;
+  /** Chassis collider half extents. */
+  half: V3;
+  /** Collider centre above the origin. The origin sits on the ground between the wheels. */
+  cy: number;
+  wheelR: number; track: number; front: number; rear: number;
+  /** Peak drive acceleration in m/s². */
+  accel: number;
+  /** Top speed in m/s. */
+  top: number;
+  brake: number;
+  /** Max steering angle at low speed, radians. */
+  steer: number;
+  grip: number;
+  drive: 'rear' | 'front' | 'all';
+  /** Extra grip away from tarmac, 0..1. */
+  offroad: number;
+  suspension?: number;
+  bike?: boolean;
+}
+export interface Controls { throttle: number; steer: number; brake: number; handbrake: boolean; boost?: boolean; /** Climb or dive, for aircraft and submarines. */ lift: number }
+export const noControls = (): Controls => ({ throttle: 0, steer: 0, brake: 0, handbrake: false, lift: 0 });
+
+/** What every drivable thing offers, whatever moves it. */
+export interface Drivable {
+  body: RAPIER.RigidBody; controls: Controls; speed: number; slip: number; grounded: number; power: number;
+  step(dt: number): void; upright(): void; place(p: V3, yaw: number): void; dispose(): void;
+}
+
+/** Wheel order: front left, front right, rear left, rear right. Left is +X when facing +Z. */
+export class CarBody implements Drivable {
+  body: RAPIER.RigidBody;
+  collider: RAPIER.Collider;
+  vc: RAPIER.DynamicRayCastVehicleController;
+  controls = noControls();
+  steerAngle = 0;
+  /** Signed forward speed, m/s. */
+  speed = 0;
+  /** Sideways speed, m/s. Used for skids and drift scoring. */
+  slip = 0;
+  grounded = 0;
+  /** Grip multiplier of the surface under the car. */
+  surface = 1;
+  /** Scales engine output, reduced by damage. */
+  power = 1;
+  private idle = 0;
+
+  constructor(private phys: Physics, public spec: CarSpec, pos: V3, yaw = 0) {
+    const s = spec, w = phys.world;
+    this.body = w.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(pos.x, pos.y, pos.z).setRotation(yawQuat(yaw))
+      .setLinearDamping(0.02).setAngularDamping(0.6).setCcdEnabled(true));
+    this.collider = w.createCollider(RAPIER.ColliderDesc.roundCuboid(s.half.x - 0.1, s.half.y - 0.1, s.half.z - 0.1, 0.1)
+      .setTranslation(0, s.cy, 0).setFriction(0.25).setRestitution(0.1).setCollisionGroups(GROUPS.dynamic).setMass(0), this.body);
+    // Low centre of mass keeps arcade cornering from rolling the car.
+    const I = (a: number, b: number) => (s.mass / 3) * (a * a + b * b);
+    const h = Math.max(s.half.y, 0.5);
+    this.body.setAdditionalMassProperties(s.mass, { x: 0, y: s.wheelR * 0.85, z: 0 }, { x: I(h, s.half.z), y: I(s.half.x, s.half.z), z: I(s.half.x, h) * 1.6 }, { x: 0, y: 0, z: 0, w: 1 }, true);
+    this.vc = w.createVehicleController(this.body);
+    this.vc.indexUpAxis = 1;
+    this.vc.setIndexForwardAxis = 2;
+    const rest = s.suspension ?? 0.3, tx = s.track;
+    for (const [x, z] of [[tx, s.front], [-tx, s.front], [tx, s.rear], [-tx, s.rear]]) {
+      this.vc.addWheel({ x, y: s.wheelR + rest * 0.75, z }, { x: 0, y: -1, z: 0 }, { x: -1, y: 0, z: 0 }, rest, s.wheelR);
+    }
+    for (let i = 0; i < 4; i++) {
+      this.vc.setWheelSuspensionStiffness(i, 34);
+      this.vc.setWheelSuspensionCompression(i, 3.4);
+      this.vc.setWheelSuspensionRelaxation(i, 4.4);
+      this.vc.setWheelMaxSuspensionTravel(i, rest);
+      this.vc.setWheelMaxSuspensionForce(i, s.mass * 60);
+      this.vc.setWheelSideFrictionStiffness(i, 1);
+    }
+  }
+
+  get pos() { return this.body.translation(); }
+  get rot(): Q4 { return this.body.rotation(); }
+
+  step(dt: number) {
+    const s = this.spec, b = this.body, c = this.controls;
+    const active = Math.abs(c.throttle) > 0.01 || c.brake > 0.01 || Math.abs(c.steer) > 0.01;
+    if (b.isSleeping() && !active) { this.speed = this.slip = 0; return; }
+    if (active) b.wakeUp();
+
+    const q = b.rotation(), vel = b.linvel();
+    const fwd = rotate(q, { x: 0, y: 0, z: 1 }), left = rotate(q, { x: 1, y: 0, z: 0 }), up = rotate(q, { x: 0, y: 1, z: 0 });
+    this.speed = dot3(vel, fwd);
+    this.slip = dot3(vel, left);
+    const v = Math.abs(this.speed);
+
+    // Steering narrows with speed so the car stays controllable flat out.
+    const maxSteer = s.steer / (1 + (v / 17) ** 1.45);
+    const target = -c.steer * maxSteer;
+    this.steerAngle = approach(this.steerAngle, target, dt * (Math.abs(target) < Math.abs(this.steerAngle) ? 3.6 : 2.4));
+
+    let drive = 0, brake = c.brake * s.brake;
+    if (c.throttle > 0) {
+      if (this.speed < -1) brake = s.brake;
+      else drive = c.throttle * s.accel * (c.boost ? 1.35 : 1) * Math.max(0, 1 - (v / (s.top * (c.boost ? 1.12 : 1))) ** 2.2);
+    } else if (c.throttle < 0) {
+      if (this.speed > 1) brake = -c.throttle * s.brake;
+      else drive = c.throttle * s.accel * 0.6 * Math.max(0, 1 - v / (s.top * 0.28));
+    } else brake = Math.max(brake, 0.9 + v * 0.02);
+    drive *= this.power * (0.55 + 0.45 * this.surface);
+
+    const front = s.drive !== 'rear', rear = s.drive !== 'front', n = (front ? 2 : 0) + (rear ? 2 : 0);
+    const grip = s.grip * this.surface;
+    this.grounded = 0;
+    for (let i = 0; i < 4; i++) {
+      const isFront = i < 2, driven = isFront ? front : rear;
+      this.vc.setWheelSteering(i, isFront ? this.steerAngle : 0);
+      this.vc.setWheelEngineForce(i, driven ? (drive * s.mass) / n : 0);
+      const hb = c.handbrake && !isFront;
+      this.vc.setWheelBrake(i, (hb ? s.brake * 0.6 : brake * (isFront ? 1.15 : 0.85)) * s.mass * dt * 0.25);
+      this.vc.setWheelFrictionSlip(i, hb ? grip * 0.42 : grip * (isFront ? 1 : 1.06));
+      if (this.vc.wheelIsInContact(i)) this.grounded++;
+    }
+    this.vc.updateVehicle(dt, undefined, GROUPS.hitSolid, (col) => col.parent()?.handle !== b.handle);
+
+    if (this.grounded >= 2) {
+      // Downforce plus a yaw assist that settles slides.
+      b.applyImpulse({ x: -up.x * v * s.mass * 0.09 * dt, y: -up.y * v * s.mass * 0.09 * dt, z: -up.z * v * s.mass * 0.09 * dt }, true);
+      const w = b.angvel(), damp = c.handbrake ? 0.4 : 1.8;
+      b.setAngvel({ x: w.x, y: w.y * (1 - damp * dt * clamp(v / 25, 0, 1)), z: w.z }, true);
+    }
+    if (!s.bike && (this.grounded === 0 || (this.grounded < 4 && up.y < 0.94)) && up.y > -0.2) {
+      // Rights itself in the air or when tipping. The axis is up × world up.
+      const w = b.angvel(), k = (this.grounded ? 9 : 5) * dt;
+      b.setAngvel({ x: w.x * (1 - 1.2 * dt) - up.z * k, y: w.y, z: w.z * (1 - 1.2 * dt) + up.x * k }, true);
+    }
+    // Back on its wheels after two seconds on the roof or side, if somebody is driving.
+    this.flipped = active && up.y < 0.3 && v < 4 && this.power > 0 ? this.flipped + dt : 0;
+    if (this.flipped > 2) { this.flipped = 0; this.upright(); }
+    if (s.bike) { // Two-wheelers are balanced for the rider.
+      const w = b.angvel(), along = dot3(w, fwd), want = -left.y * 9; // replace the roll rate outright
+      b.setAngvel({ x: w.x + fwd.x * (want - along), y: w.y + fwd.y * (want - along), z: w.z + fwd.z * (want - along) }, true);
+    }
+
+    this.idle = !active && v < 0.15 && this.grounded === 4 ? this.idle + dt : 0;
+    if (this.idle > 1.2) { b.sleep(); this.idle = 0; }
+  }
+
+  private flipped = 0;
+  /** Puts the car upright where it stands. */
+  upright() {
+    const p = this.pos, f = rotate(this.rot, { x: 0, y: 0, z: 1 });
+    this.place({ x: p.x, y: p.y + 1, z: p.z }, Math.atan2(f.x, f.z));
+  }
+  place(p: V3, yaw: number) {
+    this.body.setTranslation(p, true); this.body.setRotation(yawQuat(yaw), true);
+    this.body.setLinvel({ x: 0, y: 0, z: 0 }, true); this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
+    this.steerAngle = 0;
+  }
+  dispose() { this.phys.world.removeVehicleController(this.vc); this.phys.world.removeRigidBody(this.body); }
+}

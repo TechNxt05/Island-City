@@ -1,0 +1,41 @@
+/** Compact skeletal animation. Every pose is one rotation per bone, measured from the rest pose, plus the hip position. No engine code, so it can be tested alone. */
+export interface Outfit { skel: string; v: number; t: number; pos: number; nor: number; col: number; bone: number; weight: number; idx: number; scale?: number }
+export interface RigFile { bones: string[]; parent: number[]; fps: number; clips: Record<string, [number, number]>; skeletons: Record<string, { rest: number[][]; quat: number; hips: number; /** Own clip table, and a position for every bone when lengths are not fixed. */ clips?: Record<string, [number, number]>; pos?: number; posScale?: number }>; outfits: Record<string, Outfit> }
+export class RigData {
+  n: number; parent: number[]; private skel: Record<string, { rest: Float32Array; off: Float32Array; quat: Int16Array; hips: Float32Array; clips: Record<string, [number, number]>; pos: Int16Array | null; ps: number }> = {};
+  constructor(public file: RigFile, public bin: ArrayBuffer) {
+    this.n = file.bones.length; this.parent = file.parent;
+    for (const [k, s] of Object.entries(file.skeletons)) { const clips = s.clips ?? file.clips; let total = 0; for (const c of Object.values(clips)) total = Math.max(total, c[0] + c[1]); const rest = new Float32Array(s.rest.flat()), off = rest.slice(); for (let b = this.n - 1; b > 0; b--) for (let a = 0; a < 3; a++) if (this.parent[b] >= 0) off[b * 3 + a] -= rest[this.parent[b] * 3 + a]; this.skel[k] = { rest, off, quat: new Int16Array(bin, s.quat, total * this.n * 4), hips: s.pos == null ? new Float32Array(bin, s.hips, total * 3) : new Float32Array(0), clips, pos: s.pos == null ? null : new Int16Array(bin, s.pos, total * this.n * 3), ps: s.posScale ?? 1 }; }
+  }
+  get(k: string) { return this.skel[k]; }
+  has(clip: string, skel?: string) { return clip in (skel ? this.skel[skel].clips : this.file.clips); }
+  length(clip: string, skel?: string) { const c = (skel ? this.skel[skel].clips : this.file.clips)[clip]; return c ? (c[1] - 1) / this.file.fps : 0; }
+  bone(name: string) { return this.file.bones.indexOf(name); }
+}
+export class Pose { q: Float32Array; h = new Float32Array(3); /** Joint positions, for skeletons that store them. */ p: Float32Array | null = null; constructor(n: number, full = false) { if (full) this.p = new Float32Array(n * 3); this.q = new Float32Array(n * 4); for (let i = 0; i < n; i++) this.q[i * 4 + 3] = 1; } copy(p: Pose) { this.q.set(p.q); this.h.set(p.h); if (this.p && p.p) this.p.set(p.p); } }
+
+/** Reads a clip at a time in seconds. Looping clips end on the frame they start with. */
+export function sample(d: RigData, skel: string, clip: string, t: number, loop: boolean, out: Pose) {
+  const s = d.get(skel), c = s.clips[clip], last = c[1] - 1; let f = t * d.file.fps; f = loop ? ((f % last) + last) % last : Math.min(last, Math.max(0, f)); const i = Math.floor(f), k = f - i, a = (c[0] + i) * d.n * 4, b = (c[0] + Math.min(last, i + 1)) * d.n * 4, Q = s.quat, q = out.q;
+  for (let j = 0; j < d.n * 4; j += 4) { let x = Q[a + j], y = Q[a + j + 1], z = Q[a + j + 2], w = Q[a + j + 3]; x += (Q[b + j] - x) * k; y += (Q[b + j + 1] - y) * k; z += (Q[b + j + 2] - z) * k; w += (Q[b + j + 3] - w) * k; const L = 1 / Math.sqrt(x * x + y * y + z * z + w * w || 1); q[j] = x * L; q[j + 1] = y * L; q[j + 2] = z * L; q[j + 3] = w * L; }
+  if (s.pos && out.p) { const P = s.pos, u = (c[0] + i) * d.n * 3, v = (c[0] + Math.min(last, i + 1)) * d.n * 3; for (let j = 0; j < d.n * 3; j++) out.p[j] = (P[u + j] + (P[v + j] - P[u + j]) * k) * s.ps; return; }
+  const h0 = (c[0] + i) * 3, h1 = (c[0] + Math.min(last, i + 1)) * 3; for (let j = 0; j < 3; j++) out.h[j] = s.hips[h0 + j] + (s.hips[h1 + j] - s.hips[h0 + j]) * k;
+}
+/** Moves a pose towards another. With a mask, only bones marked 1 move. */
+export function mixPose(a: Pose, b: Pose, k: number, mask?: Uint8Array) {
+  const p = a.q, r = b.q; for (let j = 0, i = 0; j < p.length; j += 4, i++) { if (mask && !mask[i]) continue; const s = p[j] * r[j] + p[j + 1] * r[j + 1] + p[j + 2] * r[j + 2] + p[j + 3] * r[j + 3] < 0 ? -k : k, m = 1 - k, x = p[j] * m + r[j] * s, y = p[j + 1] * m + r[j + 1] * s, z = p[j + 2] * m + r[j + 2] * s, w = p[j + 3] * m + r[j + 3] * s, L = 1 / Math.sqrt(x * x + y * y + z * z + w * w || 1); p[j] = x * L; p[j + 1] = y * L; p[j + 2] = z * L; p[j + 3] = w * L; }
+  if (!mask && a.p && b.p) for (let j = 0; j < a.p.length; j++) a.p[j] += (b.p[j] - a.p[j]) * k;
+  if (!mask) for (let j = 0; j < 3; j++) a.h[j] += (b.h[j] - a.h[j]) * k;
+}
+/** Tilts marked bones about the sideways axis, for aiming up and down. */
+export function tilt(p: Pose, angle: number, mask: Uint8Array) { const s = Math.sin(angle / 2), c = Math.cos(angle / 2), q = p.q; for (let i = 0; i < mask.length; i++) if (mask[i]) { const j = i * 4, x = q[j], y = q[j + 1], z = q[j + 2], w = q[j + 3]; q[j] = c * x + s * w; q[j + 1] = c * y - s * z; q[j + 2] = c * z + s * y; q[j + 3] = c * w - s * x; } }
+/** Turns a pose into one matrix per bone, and records where each joint ends up. */
+export function palette(d: RigData, skel: string, p: Pose, out: Float32Array, joints: Float32Array) {
+  const s = d.get(skel), q = p.q;
+  for (let b = 0; b < d.n; b++) {
+    const j = b * 4, x = q[j], y = q[j + 1], z = q[j + 2], w = q[j + 3], m = b * 16; const r0 = 1 - 2 * (y * y + z * z), r1 = 2 * (x * y + w * z), r2 = 2 * (x * z - w * y), r3 = 2 * (x * y - w * z), r4 = 1 - 2 * (x * x + z * z), r5 = 2 * (y * z + w * x), r6 = 2 * (x * z + w * y), r7 = 2 * (y * z - w * x), r8 = 1 - 2 * (x * x + y * y);
+    out[m] = r0; out[m + 1] = r1; out[m + 2] = r2; out[m + 4] = r3; out[m + 5] = r4; out[m + 6] = r5; out[m + 8] = r6; out[m + 9] = r7; out[m + 10] = r8; out[m + 15] = 1;
+    let jx, jy, jz; const a = d.parent[b]; if (p.p) { jx = p.p[b * 3]; jy = p.p[b * 3 + 1]; jz = p.p[b * 3 + 2]; } else if (a < 0) { jx = p.h[0]; jy = p.h[1]; jz = p.h[2]; } else { const P = a * 16, ox = s.off[b * 3], oy = s.off[b * 3 + 1], oz = s.off[b * 3 + 2]; jx = joints[a * 3] + out[P] * ox + out[P + 4] * oy + out[P + 8] * oz; jy = joints[a * 3 + 1] + out[P + 1] * ox + out[P + 5] * oy + out[P + 9] * oz; jz = joints[a * 3 + 2] + out[P + 2] * ox + out[P + 6] * oy + out[P + 10] * oz; }
+    joints[b * 3] = jx; joints[b * 3 + 1] = jy; joints[b * 3 + 2] = jz; const rx = s.rest[b * 3], ry = s.rest[b * 3 + 1], rz = s.rest[b * 3 + 2]; out[m + 12] = jx - (r0 * rx + r3 * ry + r6 * rz); out[m + 13] = jy - (r1 * rx + r4 * ry + r7 * rz); out[m + 14] = jz - (r2 * rx + r5 * ry + r8 * rz);
+  }
+}

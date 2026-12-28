@@ -1,0 +1,20 @@
+import { UniformBuffer } from '@babylonjs/core/Materials/uniformBuffer';
+import type { Effect, Scene } from './babylon';
+import type { Color3 } from './babylon';
+import type { V3 } from '../core/math';
+
+/** One block of light and mood settings read by every shader, so sky, sea, ground and people always agree. */
+export const ENV_GLSL = `layout(std140) uniform Env { vec4 eTop; vec4 eHor; vec4 eSun; vec4 eSunC; vec4 eGrade; vec4 eLift; vec4 eGain; vec4 eMisc; };
+vec3 skyAt(vec3 r){ vec3 c=mix(eHor.rgb,eTop.rgb,1.-pow(1.-max(r.y,0.),3.2)); return mix(c,eHor.rgb*vec3(.42,.42,.44),smoothstep(.02,-.25,r.y)); }
+vec3 sunHaze(vec3 r){ float s=max(dot(r,eSun.xyz),0.),q=s*s*s*s; return eSunC.rgb*(q*q*q*q*q*q*.28+q*s*.12)*(1.-eSun.w); }
+vec3 grade(vec3 c){ c*=eGrade.x; float l=dot(c,vec3(.3,.59,.11)); c=max(mix(vec3(l),c,eGrade.y),0.); vec3 k=c/(1.+max(c-.82,0.)*.9); k=mix(k,k*k*(3.-2.*min(k,1.)),eGrade.z); return k*eGain.rgb+eLift.rgb*(1.-clamp(l,0.,1.)); }
+`;
+let ubo: UniformBuffer | null = null; const V: Record<string, [number, number, number, number]> = { eTop: [0, 0, 0, 0], eHor: [0, 0, 0, 0], eSun: [0, 1, 0, 0], eSunC: [0, 0, 0, 0], eGrade: [1, 1, 0, 0], eLift: [0, 0, 0, 0], eGain: [1, 1, 1, 0], eMisc: [0, 0, 0, 0] };
+export const env = {
+  init(scene: Scene) { ubo = new UniformBuffer(scene.getEngine(), undefined, true, 'Env'); for (const k in V) ubo.addUniform(k, 4); ubo.create(); this.push(); },
+  color(k: 'eTop' | 'eHor' | 'eSunC' | 'eLift' | 'eGain', c: Color3, w = 0) { V[k] = [c.r, c.g, c.b, w]; },
+  vec(k: string, x: number, y: number, z: number, w = 0) { V[k] = [x, y, z, w]; },
+  sun(d: V3, night: number) { V.eSun = [d.x, d.y, d.z, night]; },
+  push() { if (!ubo) return; for (const k in V) ubo.updateFloat4(k, ...V[k]); ubo.update(); },
+  bind(e: Effect | null) { if (e && ubo) e.bindUniformBuffer(ubo.getBuffer()!, 'Env'); },
+};

@@ -1,0 +1,60 @@
+import { RAPIER, GROUPS, type Physics } from '../physics/physics';
+import type { Cast, Character } from './character';
+import type { Vehicle } from './vehicle';
+import { clamp, damp, lerp, wrapAngle, yawQuat, type V3 } from '../core/math';
+
+const R = 0.34, HH = 0.54, TALL = (R + HH) * 2;
+export interface Move { x: number; y: number; camYaw: number; sprint: boolean; jump: boolean; up: number }
+
+export class Player {
+  body: RAPIER.RigidBody; col: RAPIER.Collider; private ctl: RAPIER.KinematicCharacterController; char: Character;
+  /** Feet position. */
+  pos: V3; private prev: V3; yaw = 0; vel: V3 = { x: 0, y: 0, z: 0 }; grounded = false; swimming = false; health = 100; stamina = 1; air = 1; vehicle: Vehicle | null = null; dead = false; stun = 0; chute = false; crouch = false; dance = false; /** Stamina used while running, lower with training. */ fit = 1; /** Direction faced while aiming or blocking, or null. */ aim: number | null = null; private roll = 0; private rollYaw = 0; private fallFrom = 0; private jumpBuf = 0; private coyote = 0; skin: string;
+  onFall: ((speed: number) => void) | null = null; onSplash: (() => void) | null = null;
+  constructor(phys: Physics, private cast: Cast, pos: V3, skin: string) {
+    this.pos = { ...pos }; this.prev = { ...pos }; const w = phys.world; this.skin = skin;
+    this.body = w.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(pos.x, pos.y + TALL / 2, pos.z)); this.col = w.createCollider(RAPIER.ColliderDesc.capsule(HH, R).setCollisionGroups(GROUPS.player), this.body);
+    this.ctl = w.createCharacterController(0.03); this.ctl.enableAutostep(0.45, 0.2, true); this.ctl.enableSnapToGround(0.4); this.ctl.setMaxSlopeClimbAngle(0.95); this.ctl.setMinSlopeSlideAngle(1.05); this.ctl.setApplyImpulsesToDynamicBodies(true); this.ctl.setCharacterMass(80);
+    this.char = cast.make(skin);
+  }
+  /** Short tumble that avoids hits. */
+  dodge(camYaw: number, m: { x: number; y: number }) { if (this.roll > 0 || !this.grounded || this.stamina < 0.2 || this.swimming || this.stun > 0) return; this.stamina -= 0.2; this.roll = 0.62; this.rollYaw = Math.hypot(m.x, m.y) > 0.1 ? Math.atan2(-m.x, m.y) + camYaw : this.yaw; this.char.upper(''); this.char.act('roll', this.char.rigData.length('roll') / 0.66); }
+  get rolling() { return this.roll > 0; }
+  setSkin(s: string) { if (s === this.skin) return; this.skin = s; this.char.dispose(); this.char = this.cast.make(s); if (this.vehicle) this.attach(this.vehicle); }
+  get speed() { return Math.hypot(this.vel.x, this.vel.z); }
+  teleport(p: V3, yaw = this.yaw) { this.pos = { ...p }; this.prev = { ...p }; this.vel = { x: 0, y: 0, z: 0 }; this.yaw = yaw; this.fallFrom = p.y; this.body.setTranslation({ x: p.x, y: p.y + TALL / 2, z: p.z }, true); }
+
+  enter(v: Vehicle) { this.vehicle = v; this.col.setEnabled(false); this.attach(v); }
+  private attach(v: Vehicle) { const c = this.char, s = v.seat; if (s && v.openTop) { c.setVisible(true); c.root.parent = v.anchor; c.place(s[0], s[1], s[2], 0); c.play(v.def.cls === 'boat' && !v.def.built ? 'idle' : 'drive'); } else c.setVisible(false); }
+  leave(p: V3, yaw: number) { this.vehicle = null; this.char.root.parent = null; this.char.setVisible(true); this.col.setEnabled(true); this.teleport(p, yaw); }
+
+  step(dt: number, m: Move, water: number) {
+    this.prev = { ...this.pos }; if (this.vehicle) return; const v = this.vel; this.stun = Math.max(0, this.stun - dt); this.roll = Math.max(0, this.roll - dt); if (this.swimming) this.crouch = false;
+    const mag = this.dead || this.stun > 0 ? 0 : Math.min(1, Math.hypot(m.x, m.y)), deep = water - this.pos.y, was = this.swimming; this.swimming = deep > (was ? 1.15 : 1.35); if (this.swimming && !was && v.y < -4) this.onSplash?.();
+    const run = m.sprint && this.aim == null && this.stamina > 0.02 && mag > 0.1; this.stamina = clamp(this.stamina + dt * (run ? -0.07 * this.fit : 0.16), 0, 1);
+    const top = this.swimming ? (run ? 4.2 : 2.6) : run ? 7.6 : this.crouch ? 1.7 : this.aim != null ? 2.5 : 3.4, dir = Math.atan2(-m.x, m.y) + m.camYaw, tx = mag > 0.05 ? Math.sin(dir) * top * mag : 0, tz = mag > 0.05 ? Math.cos(dir) * top * mag : 0, a = damp(this.swimming ? 4 : this.grounded ? 14 : 3, dt);
+    if (run) this.crouch = false; if (this.roll > 0) { v.x = Math.sin(this.rollYaw) * 6.8; v.z = Math.cos(this.rollYaw) * 6.8; this.yaw += wrapAngle(this.rollYaw - this.yaw) * damp(20, dt); } else { v.x += (tx - v.x) * a; v.z += (tz - v.z) * a; }
+    if (this.roll > 0) { /* direction is fixed */ } else if (this.aim != null) this.yaw += wrapAngle(this.aim - this.yaw) * damp(18, dt); else if (mag > 0.05) this.yaw += wrapAngle(dir - this.yaw) * damp(13, dt);
+    if (this.swimming) this.chute = false; if (this.swimming) { const want = m.up !== 0 ? m.up * 3 : 0, surf = deep - 1.3; v.y = lerp(v.y, want < 0 || surf > 0.4 ? (want || Math.min(1.6, surf * 1.2)) : (surf) * 3, damp(5, dt)); if (surf < 0.05 && v.y > 0.6) v.y = 0.6; if (m.jump && surf < 0.3) v.y = 6.4; this.fallFrom = this.pos.y; }
+    else {
+      this.jumpBuf = m.jump ? 0.14 : Math.max(0, this.jumpBuf - dt); this.coyote = this.grounded ? 0.1 : Math.max(0, this.coyote - dt); v.y -= 20 * dt; if (this.grounded && v.y < -2) v.y = -2; if (this.grounded || this.dead) this.chute = false; else if (m.jump && !this.chute && v.y < -9) { this.chute = true; this.jumpBuf = 0; } if (this.chute) { v.y = Math.max(v.y, -4.2); this.fallFrom = this.pos.y; v.x += Math.sin(this.yaw) * dt * 9; v.z += Math.cos(this.yaw) * dt * 9; }
+      if (this.jumpBuf > 0 && this.coyote > 0 && !this.dead) { v.y = 7.2; this.jumpBuf = this.coyote = 0; this.fallFrom = this.pos.y; }
+    }
+    this.air = deep > 2 ? Math.max(0, this.air - dt / 28) : Math.min(1, this.air + dt / 3);
+    this.ctl.computeColliderMovement(this.col, { x: v.x * dt, y: v.y * dt, z: v.z * dt }, undefined, GROUPS.player); const d = this.ctl.computedMovement(), g = this.ctl.computedGrounded();
+    if (g && !this.grounded && !this.swimming) { const drop = this.fallFrom - this.pos.y; if (drop > 5) this.onFall?.(drop); } if (g) this.fallFrom = this.pos.y; else this.fallFrom = Math.max(this.fallFrom, this.pos.y);
+    this.grounded = g; if (v.y > 0 && d.y < v.y * dt * 0.3) v.y = 0; this.pos = { x: this.pos.x + d.x, y: this.pos.y + d.y, z: this.pos.z + d.z }; this.body.setNextKinematicTranslation({ x: this.pos.x, y: this.pos.y + TALL / 2, z: this.pos.z });
+  }
+  /** Pushes the player over, for example when hit by a car. */
+  shove(x: number, y: number, z: number, t = 0.7) { this.vel.x += x; this.vel.y = Math.max(this.vel.y, y); this.vel.z += z; this.grounded = false; this.stun = t; }
+
+  view(alpha: number, dt: number) {
+    const c = this.char; c.update(dt); if (this.vehicle) return; const p = this.at(alpha), s = this.speed; c.place(p.x, p.y - 0.02 - (this.swimming ? 0.35 : 0), p.z, this.yaw);
+    if (this.dead) { if (c.current !== 'die') c.act('die', 1); return; } if (this.stun > 0) { c.play('fall', 1); return; }
+    if (this.swimming) c.play(s > 0.6 ? 'swim' : 'tread', 1.1); else if (this.chute) c.play('fall', 0.5); else if (!this.grounded && Math.abs(this.vel.y) > 2.5) c.play(this.vel.y > 0 ? 'jump' : 'fall', 1); else if (this.crouch) { if (s > 0.3) c.play('sneak', this.back(s / 1.2)); else c.play('crouch'); } else if (s > 4.6) c.play('sprint', s / 6.6); else if (s > 2.3) c.play('jog', this.back(s / 3.4)); else if (s > 0.3) c.play('walk', this.back(s / 1.5)); else c.play(this.dance ? 'dance' : 'idle');
+  }
+  /** Steps play backwards when retreating from an aimed target. */
+  private back(k: number) { return this.aim != null && this.vel.x * Math.sin(this.yaw) + this.vel.z * Math.cos(this.yaw) < -0.2 ? -k : k; }
+  at(alpha: number): V3 { return { x: lerp(this.prev.x, this.pos.x, alpha), y: lerp(this.prev.y, this.pos.y, alpha), z: lerp(this.prev.z, this.pos.z, alpha) }; }
+  get quat() { return yawQuat(this.yaw); }
+}

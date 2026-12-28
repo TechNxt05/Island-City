@@ -1,0 +1,38 @@
+ISLAND CITY - CREDITS AND LICENCES
+
+3D models and characters (all Creative Commons Zero, CC0 1.0, public domain)
+  By Kenney, www.kenney.nl. Modified for this game: merged, recoloured and resized.
+  - Car Kit 3.1
+  - City Kit (Commercial) 2.1
+  - City Kit (Industrial) 2.0
+  - City Kit (Suburban) 2.0
+  - Nature Kit 2.1
+  - Racing Kit 1.2
+  - Watercraft Kit
+  Licence: https://creativecommons.org/publicdomain/zero/1.0/
+  Credit is not required by the licence. It is given with thanks.
+
+People, moves and weapons (CC0 1.0, public domain)
+  By Quaternius, quaternius.com. Modified for this game: merged, recoloured, retargeted.
+  - Ultimate Modular Men, Ultimate Modular Women
+  - Universal Animation Library
+  - Ultimate Gun Pack
+  - Animated Dinosaur Pack
+
+Surface textures (CC0 1.0, public domain)
+  From Poly Haven, polyhaven.com. Resized and packed together.
+  - asphalt_02, concrete_floor_02, painted_plaster_wall, red_brick_03,
+    leafy_grass, coast_sand_01, rock_face_03, forest_leaves_02
+
+Made for this game
+  Motorbikes, jet ski, helicopters, planes, submarine, island, roads, interiors,
+  textures, all sounds and all music. Sounds and music are generated in the browser.
+
+Software
+  - Babylon.js            Apache License 2.0   https://www.babylonjs.com
+  - Rapier physics        Apache License 2.0   https://rapier.rs
+  - idb-keyval            Apache License 2.0   https://github.com/jakearchibald/idb-keyval
+  - Neon serverless driver MIT License         https://github.com/neondatabase/serverless
+
+Fonts
+  - Barlow and Barlow Condensed by Jeremy Tribby, SIL Open Font License 1.1

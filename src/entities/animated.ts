@@ -1,0 +1,63 @@
+import { Skeleton } from '@babylonjs/core/Bones/skeleton';
+import { Bone } from '@babylonjs/core/Bones/bone';
+import { BoundingInfo } from '@babylonjs/core/Culling/boundingInfo';
+import { Matrix, Mesh, Quaternion, TransformNode, Vector3, VertexBuffer, type Scene, type StandardMaterial } from '../gfx/babylon';
+import type { Casters } from '../gfx/casters';
+import { Pose, RigData, mixPose, palette, sample, tilt, type Outfit, type RigFile } from './rig';
+
+/** Hands our own bone matrices to the engine instead of letting it animate bones one by one. */
+/** People and dinosaurs get the same bone count, so they share one shader and nothing has to compile during play. */
+const BONES = 29;
+class PosedSkeleton extends Skeleton {
+  data: Float32Array; constructor(scene: Scene, n: number) { super('posed', 'posed', scene); this.useTextureToStoreBoneMatrices = false; for (let i = 0; i < n; i++) new Bone('b' + i, this, null, Matrix.Identity()); this.data = new Float32Array((n + 1) * 16); for (let i = 0; i <= n; i++) for (const k of [0, 5, 10, 15]) this.data[i * 16 + k] = 1; }
+  override prepare() {} override getTransformMatrices() { return this.data; }
+}
+/** Downloads and unpacks a rig file: moves plus ready-to-draw bodies. */
+export class RigSet {
+  data!: RigData; private src = new Map<string, Mesh>();
+  constructor(private scene: Scene, private mat: StandardMaterial) {}
+  async load(name: string) { const base = import.meta.env.BASE_URL + 'assets/' + name, [j, b] = await Promise.all([fetch(base + '.json').then((r) => { if (!r.ok) throw new Error(name); return r.json() as Promise<RigFile>; }), fetch(base + '.bin').then((r) => { if (!r.ok) throw new Error(name); return r.arrayBuffer(); })]); this.data = new RigData(j, b); }
+  /** Colours as stored: red, green, blue and a tag (0 clothes, 1 skin, 2 hair, 3 eyes). */
+  body(id: string, key: string, recolor?: (c: Uint8Array) => void, material = this.mat): Mesh {
+    const k = id + '|' + key; let m = this.src.get(k); if (!m) {
+      const o: Outfit = this.data.file.outfits[id], bin = this.data.bin, e = this.scene.getEngine(), P = new Float32Array(o.v * 3), raw = new Int16Array(bin, o.pos, o.v * 3); for (let i = 0; i < raw.length; i++) P[i] = raw[i] * (o.scale ?? 1 / 8192); const N = new Int8Array(o.v * 4), rn = new Int8Array(bin, o.nor, o.v * 3); for (let i = 0; i < o.v; i++) { N[i * 4] = rn[i * 3]; N[i * 4 + 1] = rn[i * 3 + 1]; N[i * 4 + 2] = rn[i * 3 + 2]; } const C = new Uint8Array(bin.slice(o.col, o.col + o.v * 4)); recolor?.(C); for (let i = 3; i < C.length; i += 4) C[i] = 255;
+      m = new Mesh('body:' + k, this.scene); const vb = (d: Int8Array | Uint8Array, kind: string, size: number, type: number, norm: boolean) => m!.setVerticesBuffer(new VertexBuffer(e, d, kind, false, false, 4, false, 0, size, type, norm, true), false);
+      m.setVerticesBuffer(new VertexBuffer(e, P, VertexBuffer.PositionKind, false), true, o.v); vb(N, VertexBuffer.NormalKind, 3, VertexBuffer.BYTE, true); vb(C, VertexBuffer.ColorKind, 4, VertexBuffer.UNSIGNED_BYTE, true); vb(new Uint8Array(bin, o.bone, o.v * 4), VertexBuffer.MatricesIndicesKind, 4, VertexBuffer.UNSIGNED_BYTE, false); vb(new Uint8Array(bin, o.weight, o.v * 4), VertexBuffer.MatricesWeightsKind, 4, VertexBuffer.UNSIGNED_BYTE, true); m.setIndices(new Uint16Array(bin, o.idx, o.t), o.v);
+      m.material = material; m.hasVertexAlpha = false; m.numBoneInfluencers = 4; m.isPickable = false; m.setEnabled(false); this.src.set(k, m);
+    } return m;
+  }
+}
+export class Animated {
+  root: TransformNode; mesh: Mesh; private sk: PosedSkeleton; private pose: Pose; private from: Pose; private up: Pose; private joints: Float32Array; private cur = ''; private t = 0; private rate = 1; private loop = true; private once = 0; private blend = 1; private fadeT = 0.16; private skel: string;
+  private upClip = ''; private upT = 0; private upRate = 1; private upLoop = true; private upW = 0; private upOn = false; /** Up and down aim in radians. */ pitch = 0; private held: { node: TransformNode; bone: number }[] = [];
+  constructor(protected rig: RigSet, body: Mesh, skel: string, scale: number, protected casters: Casters | null, private mask: Uint8Array | null = null, reach = 1.3) {
+    const scene = body.getScene(), n = rig.data.n; this.skel = skel; this.root = new TransformNode('char', scene); this.root.rotationQuaternion = new Quaternion(); this.root.scaling.setAll(scale); this.sk = new PosedSkeleton(scene, Math.max(n, BONES)); this.mesh = body.clone('person', this.root, true); this.mesh.setEnabled(true); this.mesh.skeleton = this.sk; this.mesh.isPickable = false; this.mesh.receiveShadows = false; this.mesh.setBoundingInfo(new BoundingInfo(new Vector3(-reach, -0.2, -reach), new Vector3(reach, reach * 1.7, reach))); this.mesh.doNotSyncBoundingInfo = false;
+    const full = !!rig.data.get(skel).pos; this.pose = new Pose(n, full); this.from = new Pose(n, full); this.up = new Pose(n, full); this.joints = new Float32Array(n * 3); casters?.addShadowCaster(this.mesh); this.play('idle'); this.t = Math.random() * 3; this.apply();
+  }
+  dispose() { this.casters?.removeShadowCaster(this.mesh); for (const h of this.held) h.node.dispose(); this.mesh.dispose(); this.sk.dispose(); this.root.dispose(); }
+  get current() { return this.cur; } get acting() { return this.once > 0; } get rigData() { return this.rig.data; }
+  private kickT = 0; /** Draw every nth update only; used for people far away. */ lazy = 1; private skipN = 0;
+  private legs: Uint8Array | null = null;
+  /** A front kick, laid over whatever is playing. */
+  kick() { this.kickT = 0.42; }
+  play(name: string, speed = 1, loop = true, fade = 0.16) {
+    if (!this.rig.data.has(name, this.skel)) return; if (this.cur === name && loop) { this.rate = speed; return; } if (this.once > 0 && loop) return;
+    this.from.copy(this.pose); this.blend = this.cur ? 0 : 1; this.fadeT = fade; this.cur = name; this.t = 0; this.rate = speed; this.loop = loop; this.once = loop ? 0 : this.rig.data.length(name, this.skel) / speed;
+  }
+  /** Plays once, then returns to normal animation. */
+  act(name: string, speed = 1.3) { this.once = 0; this.play(name, speed, false, 0.08); }
+  /** Plays on the upper body only, over whatever the legs are doing. Empty name lowers the arms again. */
+  upper(name: string, speed = 1, loop = true) { if (!name) { this.upOn = false; return; } if (!this.rig.data.has(name, this.skel)) return; if (this.upClip !== name || !this.upOn) { this.upClip = name; this.upT = 0; } this.upRate = speed; this.upLoop = loop; this.upOn = true; }
+  get upperDone() { return !this.upOn || (!this.upLoop && this.upT >= this.rig.data.length(this.upClip, this.skel)); }
+  update(dt: number) { if (this.once > 0) this.once -= dt; this.t += dt * this.rate; this.upT += dt * this.upRate; this.blend = Math.min(1, this.blend + dt / this.fadeT); this.upW += ((this.upOn ? 1 : 0) - this.upW) * Math.min(1, dt * 14); this.kickT = Math.max(0, this.kickT - dt); if (this.root.isEnabled() && ++this.skipN >= this.lazy) { this.skipN = 0; this.apply(); } }
+  private apply() {
+    const d = this.rig.data; sample(d, this.skel, this.cur, this.t, this.loop, this.pose); if (this.blend < 1) { const k = this.blend * this.blend * (3 - 2 * this.blend); mixPose(this.pose, this.from, 1 - k); }
+    if (this.upW > 0.01 && this.mask && this.upClip) { sample(d, this.skel, this.upClip, this.upT, this.upLoop, this.up); if (this.pitch) tilt(this.up, -this.pitch, this.mask); mixPose(this.pose, this.up, this.upW, this.mask); }
+    if (this.kickT > 0) { const k = Math.sin((this.kickT / 0.42) * Math.PI), m = (this.legs ??= Uint8Array.from(d.file.bones, (b) => (/(UpperLeg|LowerLeg|Foot)\.R/.test(b) ? 1 : 0))); tilt(this.pose, -1.5 * k, m); if (this.mask) tilt(this.pose, -0.3 * k, this.mask); }
+    palette(d, this.skel, this.pose, this.sk.data, this.joints); for (const h of this.held) { const j = h.bone * 3, q = h.bone * 4; h.node.position.set(this.joints[j], this.joints[j + 1], this.joints[j + 2]); h.node.rotationQuaternion!.set(this.pose.q[q], this.pose.q[q + 1], this.pose.q[q + 2], this.pose.q[q + 3]); }
+  }
+  /** A point that follows a bone, for things held in the hand. */
+  grip(bone: string) { const node = new TransformNode('grip', this.root.getScene()); node.parent = this.root; node.rotationQuaternion = new Quaternion(); const e = { node, bone: this.rig.data.bone(bone) }; this.held.push(e); return node; }
+  place(x: number, y: number, z: number, yaw: number) { this.root.position.set(x, y, z); Quaternion.RotationYawPitchRollToRef(yaw, 0, 0, this.root.rotationQuaternion!); }
+  setVisible(v: boolean) { if (this.root.isEnabled() !== v) this.root.setEnabled(v); }
+}

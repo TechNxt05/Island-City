@@ -1,0 +1,106 @@
+import { MaterialPluginBase } from '@babylonjs/core/Materials/materialPluginBase';
+import { RawTexture2DArray } from '@babylonjs/core/Materials/Textures/rawTexture2DArray';
+import type { MaterialDefines } from '@babylonjs/core/Materials/materialDefines';
+import type { UniformBuffer } from '@babylonjs/core/Materials/uniformBuffer';
+import type { SubMesh } from '@babylonjs/core/Meshes/subMesh';
+import type { AbstractEngine } from '@babylonjs/core/Engines/abstractEngine';
+import { Texture, type Scene, type StandardMaterial } from './babylon';
+import { ENV_GLSL, env } from './env';
+
+/** What a vertex is made of. Stored in the second texture coordinate by Geo. */
+export const SURF = { plain: 0, glass: 1, paint: 2, wall: 3, brick: 4, leaf: 5, rock: 6 } as const;
+/** Slices of the scanned texture strips. Same order as tools/bake-textures.py. */
+const LAYER = { asphalt: 0, concrete: 1, plaster: 2, brick: 3, grass: 4, sand: 5, rock: 6, leaves: 7 } as const, SIZE = 512;
+let detail: RawTexture2DArray | null = null, relief: RawTexture2DArray | null = null;
+
+/** Loads the scanned surfaces. Without them the world falls back to plain colour, so a failed download is harmless. */
+export async function loadSurfaces(scene: Scene) {
+  const one = async (n: string) => {
+    const r = await fetch(import.meta.env.BASE_URL + `assets/tex/${n}.jpg`); if (!r.ok) throw new Error(n); const b = await createImageBitmap(await r.blob()), c = document.createElement('canvas'); c.width = b.width; c.height = b.height; const x = c.getContext('2d', { willReadFrequently: true })!; x.drawImage(b, 0, 0); const px = new Uint8Array(x.getImageData(0, 0, b.width, b.height).data.buffer);
+    const t = RawTexture2DArray.CreateRGBATexture(px, SIZE, SIZE, b.height / SIZE, scene, true, false, Texture.TRILINEAR_SAMPLINGMODE); t.wrapU = t.wrapV = Texture.WRAP_ADDRESSMODE; t.anisotropicFilteringLevel = 4; b.close(); return t;
+  };
+  try { [detail, relief] = await Promise.all([one('detail'), one('relief')]); } catch (e) { console.warn('Detailed surfaces did not load; using plain ones.', e); }
+}
+
+export type Kind = 'world' | 'vehicle' | 'ground' | 'road' | 'dirt' | 'skin';
+/** Shared shading for everything solid: scanned detail, sky reflections, wet ground, sun haze and colour grading, all in one pass. */
+export class Surface extends MaterialPluginBase {
+  constructor(m: StandardMaterial, private kind: Kind) { super(m, 'Surface', 200, { SURFACE: false, TONED: false, SCANNED: false, K_WORLD: false, K_GROUND: false, K_ROAD: false, K_SKIN: false }); this.registerForExtraEvents = true; this._enable(true); }
+  override getClassName() { return 'Surface'; }
+  private get tagged() { return this.kind === 'world' || this.kind === 'vehicle'; }
+  private get scanned() { return !!detail && !!relief && this.kind !== 'skin' && this.kind !== 'vehicle'; }
+  override prepareDefinesBeforeAttributes(d: MaterialDefines) { if (this.tagged) d._needUVs = true; d.SURFACE = true; d.TONED = this.kind === 'vehicle'; d.SCANNED = this.scanned; d.K_WORLD = this.tagged; d.K_GROUND = this.kind === 'ground'; d.K_ROAD = this.kind === 'road'; d.K_SKIN = this.kind === 'skin'; }
+  override getAttributes(a: string[]) { if (this.kind === 'vehicle') a.push('tone'); }
+  override getUniformBuffersNames(u: string[]) { u.push('Env'); }
+  override getSamplers(s: string[]) { s.push('scanA', 'scanB'); }
+  override hardBindForSubMesh(_u: UniformBuffer, _s: Scene, _e: AbstractEngine, sub: SubMesh) { const e = sub.effect; env.bind(e); if (e && this.scanned) { e.setTexture('scanA', detail); e.setTexture('scanB', relief); } }
+  override getCustomCode(type: string): Record<string, string> | null {
+    if (type === 'vertex') return {
+      CUSTOM_VERTEX_DEFINITIONS: `#ifdef K_WORLD\nvarying float vSurf;\n#endif\n#ifdef TONED\nattribute vec4 tone; varying vec4 vTone;\n#endif`,
+      CUSTOM_VERTEX_MAIN_END: `#ifdef K_WORLD\nvSurf=uv.y*255.;\n#endif\n#ifdef TONED\nvTone=tone;\n#endif`,
+    };
+    return {
+      CUSTOM_FRAGMENT_DEFINITIONS: `#ifdef K_WORLD\nvarying float vSurf;\n#endif
+#ifdef TONED\nvarying vec4 vTone;\n#endif
+#ifdef SCANNED\nuniform highp sampler2DArray scanA; uniform highp sampler2DArray scanB;\n#endif
+${ENV_GLSL}
+float hash2(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
+float vnoise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hash2(i),hash2(i+vec2(1,0)),f.x),mix(hash2(i+vec2(0,1)),hash2(i+vec2(1,1)),f.x),f.y); }`,
+      CUSTOM_FRAGMENT_UPDATE_DIFFUSE: `int surf=0; float gloss=0.,f0=.04,rough=.85,eyeD=length(vEyePosition.xyz-vPositionW);
+#ifdef K_WORLD
+surf=int(vSurf+.5);
+#endif
+#ifdef TONED
+if(surf==2){ if(vTone.a>.5) baseColor.rgb=vTone.rgb*min(1.,max(baseColor.r,max(baseColor.g,baseColor.b))*1.0366); gloss=.9; f0=.07; rough=.28; } else if(surf==0){ gloss=.25; rough=.5; }
+#endif
+if(surf==1){ gloss=1.; f0=.16; rough=.12;
+#ifdef TONED
+baseColor.rgb=vec3(.07,.085,.105); f0=.09;
+#endif
+}
+float wet=0.;
+#ifdef SCANNED
+if(surf!=1&&eyeD<320.){
+ vec3 an=abs(normalW); float lay=1.,sc=.33,amt=.5,bump=.5; vec2 q=vPositionW.xz; vec3 T=vec3(1,0,0),B=vec3(0,0,1);
+ #ifndef K_ROAD
+ if(an.y<max(an.x,an.z)){ if(an.x>an.z){ q=vPositionW.zy; T=vec3(0,0,1); B=vec3(0,1,0); } else { q=vPositionW.xy; T=vec3(1,0,0); B=vec3(0,1,0); } }
+ #endif
+ #ifdef K_ROAD
+ lay=${LAYER.asphalt}.; sc=.25; amt=1.; bump=.6;
+ #endif
+ #ifdef K_GROUND
+ float gr=baseColor.g-baseColor.r, sd=baseColor.r-baseColor.b; q=vPositionW.xz; T=vec3(1,0,0); B=vec3(0,0,1);
+ if(gr>.05){ lay=baseColor.g<.5?${LAYER.leaves}.:${LAYER.grass}.; sc=.3; amt=.75; bump=.7; baseColor.rgb*=vec3(.86,.8,.78); } else if(sd>.17){ lay=${LAYER.sand}.; sc=.22; amt=1.; bump=.5; } else if(normalW.y<.985){ lay=${LAYER.rock}.; sc=.11; amt=1.; bump=1.; if(an.y<max(an.x,an.z)*1.6){ if(an.x>an.z){ q=vPositionW.zy; T=vec3(0,0,1); B=vec3(0,1,0); } else { q=vPositionW.xy; B=vec3(0,1,0); } } }
+ #endif
+ #ifdef K_WORLD
+ if(surf==0&&an.y>=.6){ if(baseColor.g-baseColor.r>.05){ lay=${LAYER.grass}.; sc=.3; amt=.75; bump=.7; baseColor.rgb*=vec3(.86,.8,.78); } else baseColor.rgb*=.9; }
+ if(surf==3||(surf==0&&an.y<.6)){ lay=${LAYER.plaster}.; sc=.3; amt=.8; bump=.5; } else if(surf==4){ if(an.y<.6){ lay=${LAYER.brick}.; sc=.42; amt=.75; bump=1.; } } else if(surf==5){ lay=${LAYER.leaves}.; sc=.5; amt=.7; bump=.9; } else if(surf==6){ lay=${LAYER.rock}.; sc=.2; amt=1.; bump=1.; }
+ #endif
+ float near=1.-smoothstep(40.,150.,eyeD),mid=1.-smoothstep(140.,320.,eyeD);
+ vec3 dt=mix(texture(scanA,vec3(q*sc*.21,lay)).rgb,texture(scanA,vec3(q*sc,lay)).rgb,.35+.5*near)*2.; baseColor.rgb*=mix(vec3(1.),dt,amt*mid);
+ if(near>.0){ vec3 rl=texture(scanB,vec3(q*sc,lay)).rgb; vec2 nm=(rl.xy-.5)*2.*bump*near; normalW=normalize(normalW+T*nm.x+B*nm.y); rough=mix(.85,rl.z,near); }
+}
+#endif
+#if defined(K_ROAD) || defined(K_GROUND) || defined(K_WORLD)
+if(eSunC.w>.02&&normalW.y>.6&&surf!=5){ float lush=smoothstep(.02,.07,baseColor.g-baseColor.r),pud=smoothstep(.5,.72,vnoise(vPositionW.xz*.17)+vnoise(vPositionW.xz*.61)*.25)*(1.-lush);
+ #ifdef K_GROUND
+ pud*=.25;
+ #endif
+ wet=eSunC.w; baseColor.rgb*=1.-wet*.32; gloss=max(gloss,wet*mix(.35,.95,pud)*(1.-lush*.88)); rough=mix(rough,mix(.45,.08,pud),wet); normalW=normalize(mix(normalW,vec3(0,1,0),pud*wet)); f0=max(f0,.05); }
+#endif`,
+      CUSTOM_FRAGMENT_BEFORE_FOG: `{ vec3 V=viewDirectionW,H=normalize(V+eSun.xyz); float sunV=clamp(aggShadow*2.-1.,0.,1.),ex=mix(160.,6.,rough*rough);
+#ifndef K_SKIN
+ color.rgb+=eSunC.rgb*pow(max(dot(normalW,H),0.),ex)*(1.-rough)*sunV*step(0.,dot(normalW,eSun.xyz))*mix(.35,1.1,gloss);
+ if(gloss>.01){ float fr=f0+(1.-f0)*pow(1.-max(dot(normalW,V),0.),5.); vec3 R=reflect(-V,normalW); vec3 sk=skyAt(R)*(.75+.25*aggShadow); if(surf==1) sk*=.8+.35*vnoise(R.xz*3.+vPositionW.xz*.05); color.rgb=mix(color.rgb,sk,clamp(fr*gloss,0.,1.)); }
+#else
+ float rim=pow(1.-max(dot(normalW,V),0.),3.); color.rgb+=eHor.rgb*rim*.18;
+#endif
+}`,
+      CUSTOM_FRAGMENT_BEFORE_FRAGCOLOR: `
+#ifdef FOG
+color.rgb+=sunHaze(-viewDirectionW)*(1.-CalcFogFactor());
+#endif
+color.rgb=grade(color.rgb);`,
+    };
+  }
+}
