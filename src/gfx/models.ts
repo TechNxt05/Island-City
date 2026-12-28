@@ -5,7 +5,7 @@ const extra: typeof index = {};
 const cache = new Map<string, Part>();
 
 /** Model files are stored compressed; plain ones still work. */
-async function unzip(c: ArrayBuffer): Promise<ArrayBuffer> { const m = new Uint8Array(c, 0, 2); return m[0] === 31 && m[1] === 139 ? new Response(new Blob([c]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : c; }
+export async function unzip(c: ArrayBuffer): Promise<ArrayBuffer> { const m = new Uint8Array(c, 0, 2); return m[0] === 31 && m[1] === 139 ? new Response(new Blob([c]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer() : c; }
 export async function loadModels(progress?: (f: number) => void) {
   const base = import.meta.env.BASE_URL + 'assets/';
   const [j, r] = await Promise.all([fetch(base + 'models.json').then((q) => q.json()), fetch(base + 'models.bin')]);

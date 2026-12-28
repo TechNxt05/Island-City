@@ -16,7 +16,7 @@ People, moves and animals (CC0 1.0, public domain)
   By Quaternius, quaternius.com. Modified for this game: merged, recoloured, retargeted.
   - Ultimate Modular Men, Ultimate Modular Women
   - Universal Animation Library
-  - Animated Dinosaur Pack
+  - Animated Dinosaur Pack (bones and moves; the skins are resculpted by tools/dinos)
 
 Surface textures (CC0 1.0, public domain)
   From Poly Haven, polyhaven.com. Resized and packed together.

@@ -1,9 +1,10 @@
+import { gunzipSync } from 'node:zlib';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { BUILT } from '../src/entities/craftModels';
 import { Pose, RigData, mixPose, palette, ride, sample, shoulder, tilt } from '../src/entities/rig';
 
-const raw = readFileSync('public/assets/people.bin'), d = new RigData(JSON.parse(readFileSync('public/assets/people.json', 'utf8')), raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength) as ArrayBuffer), out = new Float32Array(d.n * 16), j = new Float32Array(d.n * 3), at = (b: string) => { const i = d.bone(b) * 3; return [j[i], j[i + 1], j[i + 2]]; };
+const raw = gunzipSync(readFileSync('public/assets/people.bin')), d = new RigData(JSON.parse(readFileSync('public/assets/people.json', 'utf8')), raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength) as ArrayBuffer), out = new Float32Array(d.n * 16), j = new Float32Array(d.n * 3), at = (b: string) => { const i = d.bone(b) * 3; return [j[i], j[i + 1], j[i + 2]]; };
 const pose = (skel: string, clip: string, t: number) => { const p = new Pose(d.n); sample(d, skel, clip, t, true, p); palette(d, skel, p, out, j); return p; };
 describe('people', () => {
   for (const skel of ['men', 'women']) it(`${skel} stand upright and touch the ground in every standing clip`, () => { for (const c of ['idle', 'walk', 'jog', 'pistol', 'aim', 'talk']) { const low: number[] = []; for (let t = 0; t < d.length(c); t += 1 / 30) { pose(skel, c, t); expect(at('Head')[1], c).toBeGreaterThan(1.2); low.push(Math.min(at('Foot.L')[1], at('Foot.R')[1])); } if (process.env.SHOW) console.log(skel, c, low.map((v) => v.toFixed(2)).join(' ')); expect(Math.min(...low), c).toBeGreaterThan(-0.12); expect(Math.min(...low), c).toBeLessThan(0.2); /* a jog leaves the ground briefly, the rest never do */ expect(Math.max(...low), c).toBeLessThan(c === 'jog' ? 0.45 : 0.3); } });

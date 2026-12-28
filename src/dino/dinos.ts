@@ -13,16 +13,20 @@ import type { Target } from '../game/combat';
 export interface Dino { def: Def; a: Animated; x: number; y: number; z: number; yaw: number; v: number; mode: Mode; t: number; hp: number; home: { x: number; z: number; r: number }; goal: { x: number; z: number }; group: number; i: number; n: number; lost: number; loud: number; hurt: number; sense: number; seen: boolean; bend: number; bendT: number; hit: boolean; darts: number; gone: number; penned: boolean; body: RAPIER.RigidBody | null; pitch: number; scale: number }
 /** Where each group lives: kind, count, place and roaming distance, relative to the island's centre. */
 const GROUPS_AT: [Kind, number, number, number, number, boolean?][] = [['apato', 3, 40, 170, 80], ['trike', 4, 0, 70, 60], ['para', 5, -20, 265, 70], ['stego', 3, 340, -110, 60], ['raptor', 3, 230, -300, 90], ['raptor', 3, 380, -230, 80], ['raptor', 3, 90, -110, 24, true], ['rex', 1, -340, 40, 130]];
+/** Scales per metre of skin. */
+const CELLS: Record<Kind, number> = { rex: 30, raptor: 110, trike: 26, stego: 32, apato: 20, para: 40 };
 export class Dinos {
   list: Dino[] = []; rig: RigSet; ready = false; private roarT = 0; onSleep: ((d: Dino) => void) | null = null;
-  constructor(private g: Game) { const m = new StandardMaterial('dino', g.scene); m.specularColor = Color3.Black(); m.sideOrientation = 1; new Surface(m, 'skin'); this.rig = new RigSet(g.scene, m); g.bus.on('crime', ({ type, at: p }) => { if (type === 'shots') this.noise(p.x, p.z, 110); }); g.bus.on('explode', ({ at: p }) => this.noise(p.x, p.z, 180)); }
+  constructor(private g: Game) { this.rig = new RigSet(g.scene, this.skin(14)); this.rig.keepAlpha = true; g.bus.on('crime', ({ type, at: p }) => { if (type === 'shots') this.noise(p.x, p.z, 110); }); g.bus.on('explode', ({ at: p }) => this.noise(p.x, p.z, 180)); }
+  private skins = new Map<number, StandardMaterial>();
+  private skin(cells: number) { let m = this.skins.get(cells); if (!m) { m = new StandardMaterial('dino' + cells, this.g.scene); m.specularColor = Color3.Black(); m.sideOrientation = 1; new Surface(m, 'scaly', cells); this.skins.set(cells, m); } return m; }
   async load() { await this.rig.load('dinos'); }
   *populate(): Generator<null> {
     let k = 0; for (const [kind, n, lx, lz, r, pen] of GROUPS_AT) { const h = at(lx, lz), def = DINOS[kind]; for (let i = 0; i < n; i++) { const a = (i / n) * 6.28 + k, x = h.x + Math.cos(a) * Math.min(r * 0.6, 8 + def.long), z = h.z + Math.sin(a) * Math.min(r * 0.6, 8 + def.long), scale = 0.9 + ((i * 37 + k * 11) % 10) * 0.02; this.list.push(this.make(def, x, z, { ...h, r }, k, i, n, !!pen, scale)); yield null; } k++; }
     this.ready = true;
   }
   private make(def: Def, x: number, z: number, home: Dino['home'], group: number, i: number, n: number, penned: boolean, scale: number): Dino {
-    const a = new Animated(this.rig, this.rig.body(def.id, ''), def.id, scale, this.g.cast.shadow), L = def.long * 0.75; a.mesh.setBoundingInfo(new BoundingInfo(new Vector3(-L, -0.5, -L), new Vector3(L, def.tall * 1.5, L)));
+    const mat = this.skin(CELLS[def.id]), a = new Animated(this.rig, this.rig.body(def.id, '', undefined, mat), def.id, scale, this.g.cast.shadow), L = def.long * 0.75; a.mesh.setBoundingInfo(new BoundingInfo(new Vector3(-L, -0.5, -L), new Vector3(L, def.tall * 1.5, L))); a.addFar(this.rig.body(def.id + '/lo', '', undefined, mat));
     return { def, a, x, y: heightAt(x, z), z, yaw: Math.random() * 6.28, v: 0, mode: 'graze', t: 0, hp: def.hp, home, goal: { x, z }, group, i, n, lost: 99, loud: 0, hurt: 0, sense: Math.random(), seen: false, bend: 0, bendT: 0, hit: false, darts: 0, gone: 0, penned, body: null, pitch: 0, scale };
   }
   noise(x: number, z: number, r: number) { for (const d of this.list) if (dist2(d.x, d.z, x, z) < r) d.loud = 2.5; }
@@ -76,7 +80,7 @@ export class Dinos {
     const w = this.g.phys.world; if (!on) { if (d.body) { w.removeRigidBody(d.body); d.body = null; } return; } const y = d.y + d.def.tall * 0.5; if (!d.body) { d.body = w.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(d.x, y, d.z)); w.createCollider(RAPIER.ColliderDesc.cuboid(d.def.wide * 0.8, d.def.tall * 0.45, d.def.long * 0.28).setCollisionGroups(GROUPS.beast), d.body); } d.body.setNextKinematicTranslation({ x: d.x, y, z: d.z }); d.body.setNextKinematicRotation({ x: 0, y: Math.sin(d.yaw / 2), z: 0, w: Math.cos(d.yaw / 2) });
   }
   private show(d: Dino, dt: number, cam: number) {
-    const a = d.a, vis = cam < this.g.sky.viewDist * 0.7; a.setVisible(vis); if (!vis) return; const def = d.def; if (!a.acting && d.mode !== 'down' && d.mode !== 'sleep') { if (d.v > def.walk * 1.7) a.play('run', d.v / def.run); else if (d.v > 0.3) a.play('walk', d.v / def.walk); else a.play('idle'); }
+    const a = d.a, vis = cam < this.g.sky.viewDist * 0.7; a.setVisible(vis); if (!vis) return; const def = d.def; a.detail(cam < 14 + def.long * 2.2); if (!a.acting && d.mode !== 'down' && d.mode !== 'sleep') { if (d.v > def.walk * 1.7) a.play('run', d.v / def.run); else if (d.v > 0.3) a.play('walk', d.v / def.walk); else a.play('idle'); }
     a.lazy = cam < 45 ? 1 : !this.g.inView(d.x, d.z) ? 8 : cam < 110 ? 2 : 4; if (!((d.mode === 'down' || d.mode === 'sleep') && !a.acting)) a.update(dt); a.root.position.set(d.x, d.y, d.z); Quaternion.RotationYawPitchRollToRef(d.yaw, d.pitch, 0, a.root.rotationQuaternion!);
   }
   nearest(x: number, z: number, r: number, ok: (d: Dino) => boolean) { let best: Dino | null = null, bd = r; for (const d of this.list) { const q = dist2(d.x, d.z, x, z) - d.def.wide; if (q < bd && d.gone <= 0 && ok(d)) { bd = q; best = d; } } return best; }

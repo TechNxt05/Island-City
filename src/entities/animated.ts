@@ -1,3 +1,4 @@
+import { unzip } from '../gfx/models';
 import { Skeleton } from '@babylonjs/core/Bones/skeleton';
 import { Bone } from '@babylonjs/core/Bones/bone';
 import { BoundingInfo } from '@babylonjs/core/Culling/boundingInfo';
@@ -16,11 +17,12 @@ class PosedSkeleton extends Skeleton {
 export class RigSet {
   data!: RigData; private src = new Map<string, Mesh>();
   constructor(private scene: Scene, private mat: StandardMaterial) {}
-  async load(name: string) { const base = import.meta.env.BASE_URL + 'assets/' + name, [j, b] = await Promise.all([fetch(base + '.json').then((r) => { if (!r.ok) throw new Error(name); return r.json() as Promise<RigFile>; }), fetch(base + '.bin').then((r) => { if (!r.ok) throw new Error(name); return r.arrayBuffer(); })]); this.data = new RigData(j, b); }
+  /** The colour's fourth value says what the skin is made of (dinosaurs). */ keepAlpha = false;
+  async load(name: string) { const base = import.meta.env.BASE_URL + 'assets/' + name, [j, b] = await Promise.all([fetch(base + '.json').then((r) => { if (!r.ok) throw new Error(name); return r.json() as Promise<RigFile>; }), fetch(base + '.bin').then((r) => { if (!r.ok) throw new Error(name); return r.arrayBuffer().then(unzip); })]); this.data = new RigData(j, b); }
   /** Colours as stored: red, green, blue and a tag (0 clothes, 1 skin, 2 hair, 3 eyes). */
   body(id: string, key: string, recolor?: (c: Uint8Array) => void, material = this.mat): Mesh {
     const k = id + '|' + key; let m = this.src.get(k); if (!m) {
-      const o: Outfit = this.data.file.outfits[id], bin = this.data.bin, e = this.scene.getEngine(), P = new Float32Array(o.v * 3), raw = new Int16Array(bin, o.pos, o.v * 3); for (let i = 0; i < raw.length; i++) P[i] = raw[i] * (o.scale ?? 1 / 8192); const N = new Int8Array(o.v * 4), rn = new Int8Array(bin, o.nor, o.v * 3); for (let i = 0; i < o.v; i++) { N[i * 4] = rn[i * 3]; N[i * 4 + 1] = rn[i * 3 + 1]; N[i * 4 + 2] = rn[i * 3 + 2]; } const C = new Uint8Array(bin.slice(o.col, o.col + o.v * 4)); recolor?.(C); for (let i = 3; i < C.length; i += 4) C[i] = 255;
+      const o: Outfit = this.data.file.outfits[id], bin = this.data.bin, e = this.scene.getEngine(), P = new Float32Array(o.v * 3), raw = new Int16Array(bin, o.pos, o.v * 3); for (let i = 0; i < raw.length; i++) P[i] = raw[i] * (o.scale ?? 1 / 8192); const N = new Int8Array(o.v * 4), rn = new Int8Array(bin, o.nor, o.v * 3); for (let i = 0; i < o.v; i++) { N[i * 4] = rn[i * 3]; N[i * 4 + 1] = rn[i * 3 + 1]; N[i * 4 + 2] = rn[i * 3 + 2]; } const C = new Uint8Array(bin.slice(o.col, o.col + o.v * 4)); recolor?.(C); if (!this.keepAlpha) for (let i = 3; i < C.length; i += 4) C[i] = 255;
       m = new Mesh('body:' + k, this.scene); const vb = (d: Int8Array | Uint8Array, kind: string, size: number, type: number, norm: boolean) => m!.setVerticesBuffer(new VertexBuffer(e, d, kind, false, false, 4, false, 0, size, type, norm, true), false);
       m.setVerticesBuffer(new VertexBuffer(e, P, VertexBuffer.PositionKind, false), true, o.v); vb(N, VertexBuffer.NormalKind, 3, VertexBuffer.BYTE, true); vb(C, VertexBuffer.ColorKind, 4, VertexBuffer.UNSIGNED_BYTE, true); vb(new Uint8Array(bin, o.bone, o.v * 4), VertexBuffer.MatricesIndicesKind, 4, VertexBuffer.UNSIGNED_BYTE, false); vb(new Uint8Array(bin, o.weight, o.v * 4), VertexBuffer.MatricesWeightsKind, 4, VertexBuffer.UNSIGNED_BYTE, true); m.setIndices(new Uint16Array(bin, o.idx, o.t), o.v);
       m.material = material; m.hasVertexAlpha = false; m.numBoneInfluencers = 4; m.isPickable = false; m.setEnabled(false); this.src.set(k, m);
@@ -34,7 +36,11 @@ export class Animated {
     const scene = body.getScene(), n = rig.data.n; this.skel = skel; this.root = new TransformNode('char', scene); this.root.rotationQuaternion = new Quaternion(); this.root.scaling.setAll(scale); this.sk = new PosedSkeleton(scene, Math.max(n, BONES)); this.mesh = body.clone('person', this.root, true); this.mesh.setEnabled(true); this.mesh.skeleton = this.sk; this.mesh.isPickable = false; this.mesh.receiveShadows = false; this.mesh.setBoundingInfo(new BoundingInfo(new Vector3(-reach, -0.2, -reach), new Vector3(reach, reach * 1.7, reach))); this.mesh.doNotSyncBoundingInfo = false;
     const full = !!rig.data.get(skel).pos; this.pose = new Pose(n, full); this.from = new Pose(n, full); this.up = new Pose(n, full); this.joints = new Float32Array(n * 3); casters?.addShadowCaster(this.mesh); this.play('idle'); this.t = Math.random() * 3; this.apply();
   }
-  dispose() { this.casters?.removeShadowCaster(this.mesh); for (const h of this.held) h.node.dispose(); this.mesh.dispose(); this.sk.dispose(); this.root.dispose(); }
+  private far: Mesh | null = null; private near = true;
+  /** Adds a simpler body on the same bones for use at a distance. */
+  addFar(body: Mesh) { const m = (this.far = body.clone('person', this.root, true)); m.skeleton = this.sk; m.isPickable = false; m.setBoundingInfo(this.mesh.getBoundingInfo()); m.doNotSyncBoundingInfo = false; m.setEnabled(false); this.casters?.addShadowCaster(m); }
+  detail(near: boolean) { if (this.far && near !== this.near) { this.near = near; this.mesh.setEnabled(near); this.far.setEnabled(!near); } }
+  dispose() { if (this.far) { this.casters?.removeShadowCaster(this.far); this.far.dispose(); } this.casters?.removeShadowCaster(this.mesh); for (const h of this.held) h.node.dispose(); this.mesh.dispose(); this.sk.dispose(); this.root.dispose(); }
   get current() { return this.cur; } get acting() { return this.once > 0; } get rigData() { return this.rig.data; }
   private kickT = 0; /** Draw every nth update only; used for people far away. */ lazy = 1; private skipN = 0;
   /** Both hands on a long weapon, and how fully the pose applies. */ stance: Stance | null = null; stanceK = 0;

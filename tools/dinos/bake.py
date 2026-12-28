@@ -1,11 +1,14 @@
 """Bakes dinosaurs (Quaternius Animated Dinosaur Pack, CC0) into public/assets/dinos.bin and dinos.json.
 Feet are moved by separate bones, so every bone keeps its own position as well as its rotation from the rest pose.
-Usage: python tools/bake-dinos.py <folder with the .glb files>"""
-import json, os, struct, sys
+The skin itself is resculpted by sculpt.py, so this needs Blender's Python module.
+Usage: python tools/dinos/bake.py <folder with the .glb files>"""
+import gzip, json, os, struct, sys
 import numpy as np
-src = sys.argv[1]; OUT = os.path.join(os.path.dirname(__file__), '..', 'public', 'assets'); FPS = 15
-# game id: (file, body length in metres, back colour, belly colour, stripe strength)
-KINDS = {'rex': ('Trex', 12, (104, 78, 52), (186, 158, 116), .5), 'raptor': ('Velociraptor', 3.4, (88, 98, 74), (178, 160, 122), .8), 'trike': ('Triceratops', 8, (112, 106, 92), (172, 156, 128), .25), 'stego': ('Stegosaurus', 8.5, (92, 104, 66), (170, 158, 112), .4), 'apato': ('Apatosaurus', 21, (98, 104, 108), (160, 156, 146), .2), 'para': ('Parasaurolophus', 9, (128, 92, 58), (206, 184, 142), .7)}
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from sculpt import sculpt
+src = sys.argv[1]; OUT = os.path.join(os.path.dirname(__file__), '..', '..', 'public', 'assets'); FPS = 15
+# game id: (file, body length in metres)
+KINDS = {'rex': ('Trex', 12), 'raptor': ('Velociraptor', 3.4), 'trike': ('Triceratops', 8), 'stego': ('Stegosaurus', 8.5), 'apato': ('Apatosaurus', 21), 'para': ('Parasaurolophus', 9)}
 CLIPS = {'idle': 'Idle', 'walk': 'Walk', 'run': 'Run', 'attack': 'Attack', 'die': 'Death', 'jump': 'Jump'}
 
 def mat(q): x, y, z, w = q; return np.array([[1-2*(y*y+z*z), 2*(x*y-z*w), 2*(x*z+y*w)], [2*(x*y+z*w), 1-2*(x*x+z*z), 2*(y*z-x*w)], [2*(x*z-y*w), 2*(y*z+x*w), 1-2*(x*x+y*y)]])
@@ -29,9 +32,8 @@ blob = bytearray()
 def put(a):
     while len(blob) % 4: blob.append(0)
     o = len(blob); blob.extend(a.tobytes()); return o
-def noise(p): return np.sin(p[:, 0] * 2.1 + np.sin(p[:, 2] * 1.7) * 1.3) * np.sin(p[:, 2] * 2.6 + p[:, 1] * 1.9)
 info = {'bones': [], 'parent': [], 'fps': FPS, 'clips': {}, 'skeletons': {}, 'outfits': {}}
-for kid, (f, length, back, belly, stripe) in KINDS.items():
+for kid, (f, length) in KINDS.items():
     g = Glb(os.path.join(src, f'dinosaurs_pack__{f}.glb')); sk = g.g['skins'][0]; J = sk['joints']; names = [g.n[j]['name'] for j in J]
     if not info['bones']: info['bones'] = names; info['parent'] = [-1] * len(names)
     order = [names.index(b) for b in info['bones']]; back_i = {o: i for i, o in enumerate(order)}; ibm = g.acc(sk['inverseBindMatrices']).reshape(-1, 4, 4).transpose(0, 2, 1).astype(float); rest = [np.linalg.inv(ibm[k]) for k in range(len(J))]
@@ -67,12 +69,10 @@ for kid, (f, length, back, belly, stripe) in KINDS.items():
             if prev is not None: q *= np.where((q * prev).sum(-1, keepdims=True) < 0, -1, 1)
             prev = q; Q.append(q); X.append(G[:, :3, 3])
     Q, X = np.array(Q), np.array(X); ps = 32000 / np.abs(X).max()
-    # Countershading and stripes: dark back, pale belly, broken bands. Skin detail comes from here, not from textures.
-    up = np.clip(nn[:, 1] * .5 + .5, 0, 1); band = np.clip(noise(v * (6 / length) * 1.6) * 1.8, -1, 1); k = np.clip(up * 1.35 - .12, 0, 1)[:, None]; col = np.array(belly) * (1 - k) + np.array(back) * k; col = col * (1 - stripe * .42 * np.clip(band, 0, 1) * k[:, 0])[:, None]; ok = L > 0; col *= np.where(ok, np.clip(.72 + L / max(L[ok].max(), 1e-6) * .45, 0, 1.2), 1)[:, None]; col[L == -1] = (18, 16, 14); col[L == -2] = (150, 62, 52)
-    if (L == -2).sum() > len(L) * .3: col[L == -2] = (206, 92, 62)
-    key = np.concatenate([(v * 2000 / length).round().astype(int), (nn * 20).round().astype(int), col.round().astype(int)], 1); _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); I = inv.ravel()[I]; v, nn, col, bb, ww = v[first], nn[first], col[first], B[first], W[first]
-    wq = np.floor(ww * 255).astype(int); wq[:, 0] += 255 - wq.sum(1); vs = 32000 / np.abs(v).max()
-    info['skeletons'][kid] = {'rest': R[:, :3, 3].round(4).tolist(), 'clips': clips, 'quat': put((Q * 32767).round().astype('<i2')), 'pos': put((X * ps).round().astype('<i2')), 'posScale': 1 / ps, 'hips': 0}
-    info['outfits'][kid] = {'skel': kid, 'v': len(v), 't': len(I), 'scale': 1 / vs, 'pos': put((v * vs).round().astype('<i2')), 'nor': put((nn * 127).round().astype('i1')), 'col': put(np.concatenate([np.clip(col, 0, 255), np.zeros((len(v), 1))], 1).round().astype('u1')), 'bone': put(bb.astype('u1')), 'weight': put(wq.astype('u1')), 'idx': put(I.astype('<u2'))}
-    e = X[clips['idle'][0]]; print(kid, len(v), 'verts', len(I) // 3, 'tris', 'frames', len(Q), 'size', (size * s).round(1), 'turned' if fwd < 0 else '', 'head', e[info['bones'].index('Head')].round(1))
-open(os.path.join(OUT, 'dinos.bin'), 'wb').write(blob); json.dump(info, open(os.path.join(OUT, 'dinos.json'), 'w'), separators=(',', ':')); print(len(blob) // 1024, 'KB')
+    vs = None; info['skeletons'][kid] = {'rest': R[:, :3, 3].round(4).tolist(), 'clips': clips, 'quat': put((Q * 32767).round().astype('<i2')), 'pos': put((X * ps).round().astype('<i2')), 'posScale': 1 / ps, 'hips': 0}
+    # Skin: alpha 255 is scaly, 128 is an eye, 0 is horn, claw or tooth.
+    for tag, (v2, n2, col, al, bb, ww, I2) in zip(('', '/lo'), sculpt(kid, v, B, W, L, I, len(order), length)):
+        wq = np.floor(ww * 255).astype(int); wq[:, 0] += 255 - wq.sum(1); vs = 32000 / np.abs(v2).max()
+        info['outfits'][kid + tag] = {'skel': kid, 'v': len(v2), 't': len(I2), 'scale': 1 / vs, 'pos': put((v2 * vs).round().astype('<i2')), 'nor': put((n2 * 127).round().astype('i1')), 'col': put(np.concatenate([col, al[:, None]], 1).round().astype('u1')), 'bone': put(bb.astype('u1')), 'weight': put(wq.astype('u1')), 'idx': put(I2.astype('<u2'))}
+    e = X[clips['idle'][0]]; print(kid, [info['outfits'][kid + t]['t'] // 3 for t in ('', '/lo')], 'tris', 'frames', len(Q), 'size', (size * s).round(1), 'turned' if fwd < 0 else '', 'head', e[info['bones'].index('Head')].round(1))
+open(os.path.join(OUT, 'dinos.bin'), 'wb').write(gzip.compress(bytes(blob), 9, mtime=0)); json.dump(info, open(os.path.join(OUT, 'dinos.json'), 'w'), separators=(',', ':')); print(len(blob) // 1024, 'KB')

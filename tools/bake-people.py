@@ -2,6 +2,7 @@
 Output: public/assets/people.bin and people.json, read by src/entities/rig.ts.
 Every bone is stored as its rotation away from the rest pose, so the game can blend, mask and aim freely.
 Usage: python tools/bake-people.py <folder with the .glb files> <animation library .glb>"""
+import gzip
 import json, os, struct, sys
 import numpy as np
 
@@ -142,5 +143,5 @@ for sk, names in files.items():
         mats = [(m['name']) for m in g.g['materials']]
         info['outfits'][f'{sk}/{name}'] = {'skel': sk, 'v': len(P), 't': len(I), 'pos': put((P * 8192).round().astype('<i2')), 'nor': put((N * 127).round().astype('i1')), 'col': put(C.astype('u1')), 'bone': put(J.astype('u1')), 'weight': put(wq.astype('u1')), 'idx': put(I.astype('<u2'))}
         print(' ', name, len(P), 'verts', len(I) // 3, 'tris height', P[:, 1].max().round(2), 'width', np.ptp(P[:, 0]).round(2), mats)
-open(os.path.join(OUT, 'people.bin'), 'wb').write(blob); json.dump(info, open(os.path.join(OUT, 'people.json'), 'w'), separators=(',', ':'))
-import gzip; print('people.bin', len(blob) // 1024, 'KB, compressed', len(gzip.compress(bytes(blob))) // 1024, 'KB')
+open(os.path.join(OUT, 'people.bin'), 'wb').write(gzip.compress(bytes(blob), 9, mtime=0)); json.dump(info, open(os.path.join(OUT, 'people.json'), 'w'), separators=(',', ':'))
+print('people.bin', len(blob) // 1024, 'KB before compression')
