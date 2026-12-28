@@ -9,7 +9,7 @@ import { ENV_GLSL, env } from './env';
 import { FACADE_GLSL, signTexture } from './facade';
 
 /** What a vertex is made of. Stored in the second texture coordinate by Geo. */
-export const SURF = { plain: 0, glass: 1, paint: 2, wall: 3, brick: 4, leaf: 5, rock: 6, chrome: 7, rubber: 8, lamp: 9, tail: 10, cabin: 11, amber: 12, alloy: 13, cloth: 14, shade: 15, /** Roof tiles. */ tile: 16, bark: 17 } as const;
+export const SURF = { plain: 0, glass: 1, paint: 2, wall: 3, brick: 4, leaf: 5, rock: 6, chrome: 7, rubber: 8, lamp: 9, tail: 10, cabin: 11, amber: 12, alloy: 13, cloth: 14, shade: 15, /** Roof tiles. */ tile: 16, bark: 17, /** Pavement slabs, 1.5 m. */ paving: 19, kerb: 20 } as const;
 /** Slices of the scanned texture strips. Same order as tools/bake-textures.py. */
 const LAYER = { asphalt: 0, concrete: 1, plaster: 2, brick: 3, grass: 4, sand: 5, rock: 6, leaves: 7 } as const, SIZE = 512;
 let signs: ReturnType<typeof signTexture> | null = null;
@@ -72,6 +72,15 @@ surf=int(vSurf+.5);
 if(surf==17){ vec3 tn=normalize(cross(vec3(0,1,0),normalW)+vec3(1e-4,0,0)); float an2=atan(normalW.x,normalW.z); vec2 q=vec2(an2*3.2,vPositionW.y*1.1); float k=1.-smoothstep(14.,45.,eyeD),n1=vnoise(q*vec2(3.,2.2)),n2=vnoise(q*vec2(9.,5.)); float rg=abs(n1+.4*n2-.7); baseColor.rgb*=mix(.85,.5+1.1*smoothstep(0.,.35,rg)+.2*(n2-.5),k); normalW=normalize(normalW+tn*(n2-.5)*.9*k); surf=18; rough=.95; }
 if(surf==16){ vec3 up=vec3(0,1,0),tn=normalize(cross(up,normalW)+vec3(1e-5,0,0)); vec2 q=vec2(dot(vPositionW,tn),vPositionW.y/max(.2,length(normalW.xz)))*vec2(3.6,3.3); float w=length(fwidth(q)),k=1.-smoothstep(.25,.9,w); q.x+=.5*mod(floor(q.y),2.); vec2 f=fract(q); float h=hash2(floor(q)); float e=smoothstep(0.,.16,f.y)*(.75+.25*smoothstep(0.,.07,min(f.x,1.-f.x))); baseColor.rgb*=mix(.88,(.62+.38*e)*(.8+.36*h),k); normalW=normalize(normalW+tn*(f.x-.5)*.28*k+up*(.5-f.y)*.3*k); rough=.7; }
 #endif
+#ifdef K_WORLD
+if(surf==19||surf==20){ bool kerb=surf==20; vec2 p=vPositionW.xz; float g=kerb?.9:1.05; vec2 q=p/g; if(!kerb) q.x+=.5*mod(floor(q.y),2.); vec2 f=abs(fract(q)-.5),id=floor(q); float w=length(fwidth(q)),k=1.-smoothstep(.15,.6,w); float j=kerb?smoothstep(.5,.485,max(f.x,f.y)):smoothstep(.5,.488-w*.5,max(f.x,f.y)); float h=hash2(id); baseColor.rgb*=mix(.95,(.62+.38*j)*(.88+.18*h),k); if(!kerb){ float st=vnoise(p*.35)*.6+vnoise(p*1.7)*.4; baseColor.rgb*=.8+.3*st; if(eyeD<30.){ vec2 c=floor(p*2.2); float gm=hash2(c+7.); if(gm>.93) baseColor.rgb*=.72+.28*smoothstep(.05,.075,length(fract(p*2.2)-.5+(vec2(h,hash2(c))-.5)*.5)); } } surf=0; }
+#endif
+#ifdef K_ROAD
+{ vec2 p=vPositionW.xz; float lum=dot(baseColor.rgb,vec3(.33)),mark=smoothstep(.42,.6,max(baseColor.r,baseColor.g)),px=length(fwidth(p)),k=1.-smoothstep(.15,.9,px); vec3 tar=baseColor.rgb*vec3(1.03,1.,.95); float big=vnoise(p*.07)*.55+vnoise(p*.31)*.45; tar*=.78+.42*big;
+ vec2 c=floor(p/vec2(5.5,7.)),q=p-(c+.5)*vec2(5.5,7.); float h=hash2(c+3.); if(h>.8){ vec2 hs=vec2(.7+h*1.2,.8+hash2(c)*2.); vec2 e=hs-abs(q+(hash2(c+1.)-.5)*1.5); float m=min(e.x,e.y); if(m>0.) tar=mix(tar,tar*(h>.92?1.22:.62),k)*mix(1.,.55+.45*smoothstep(.0,.05,m),k); }
+ vec2 mc=floor(p/23.),mq=p-(mc+vec2(.3)+.4*vec2(hash2(mc),hash2(mc+5.)))*23.; float mr=length(mq); if(mr<.42&&hash2(mc+9.)>.45){ float rg=step(.36,mr); vec2 gr=abs(fract(mq*9.)-.5); tar=mix(tar,vec3(.16,.155,.15)*(.7+.6*step(.3,max(gr.x,gr.y))*(1.-rg)+.25*rg),k); mark=0.; gloss=.35*k; rough=.45; }
+ float oil=smoothstep(.72,.9,vnoise(p*.9+40.)*.7+vnoise(p*3.1)*.3); tar*=1.-.35*oil*k; float wear=smoothstep(.36,.62,vnoise(p*2.3)*.55+vnoise(p*8.)*.45)*.6+.25*vnoise(p*21.); vec3 paint=baseColor.rgb*(.72+.2*big); baseColor.rgb=mix(tar,mix(paint,tar*1.25,wear*.75*k+.12),mark); }
+#endif
 vec3 facE=vec3(0.); float facG=0.;
 #ifdef K_FACADE
 ${FACADE_GLSL}
@@ -106,7 +115,7 @@ if(surf!=1&&eyeD<320.){
  if(an.y<max(an.x,an.z)){ if(an.x>an.z){ q=vPositionW.zy; T=vec3(0,0,1); B=vec3(0,1,0); } else { q=vPositionW.xy; T=vec3(1,0,0); B=vec3(0,1,0); } }
  #endif
  #ifdef K_ROAD
- lay=${LAYER.asphalt}.; sc=.25; amt=1.; bump=.6;
+ lay=${LAYER.asphalt}.; sc=.42; amt=.62; bump=.75;
  #endif
  #ifdef K_GROUND
  float gr=baseColor.g-baseColor.r, sd=baseColor.r-baseColor.b; q=vPositionW.xz; T=vec3(1,0,0); B=vec3(0,0,1);

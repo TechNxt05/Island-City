@@ -1,6 +1,7 @@
 import { hex, type RGB } from '../gfx/geo';
 import { size } from '../gfx/models';
 import { FACE } from '../gfx/facade';
+import { SURF } from '../gfx/surface';
 import { pick, rng } from '../core/math';
 import { BLOCKS, CITY_X, CITY_Z, IND_X, IND_Z, SUB_X, SUB_Z, isDowntown } from './layout';
 import type { Statics } from './statics';
@@ -26,14 +27,29 @@ function slab(s: Statics, cx: number, cz: number, hx: number, hz: number, h: num
   const y = h + SLAB, step = 27; // small tiles so each lands in its own cell
   for (let x = cx - hx; x < cx + hx - 0.1; x += step) for (let z = cz - hz; z < cz + hz - 0.1; z += step) {
     const x1 = Math.min(cx + hx, x + step), z1 = Math.min(cz + hz, z + step), mx = (x + x1) / 2, mz = (z + z1) / 2;
-    s.both(mx, mz, (g) => g.quad({ x, y, z: z1 }, { x: x1, y, z: z1 }, { x: x1, y, z }, { x, y, z }, PAVE));
+    s.both(mx, mz, (g) => { g.surf = SURF.paving; g.quad({ x, y, z: z1 }, { x: x1, y, z: z1 }, { x: x1, y, z }, { x, y, z }, PAVE); g.surf = 0; });
   }
-  for (const [x, z, a, b] of [[cx, cz + hz, hx, 0.15], [cx, cz - hz, hx, 0.15], [cx + hx, cz, 0.15, hz], [cx - hx, cz, 0.15, hz]]) s.near(x, z).box(x, y - 0.1, z, a, 0.12, b, KERB);
+  for (const [x, z, a, b] of [[cx, cz + hz, hx, 0.15], [cx, cz - hz, hx, 0.15], [cx + hx, cz, 0.15, hz], [cx - hx, cz, 0.15, hz]]) { const g = s.near(x, z); g.surf = SURF.kerb; g.box(x, y - 0.1, z, a, 0.12, b, KERB); g.surf = 0; }
   if (inner !== PAVE) s.both(cx, cz, (g) => { const a = hx - walk, b = hz - walk, Y = y + 0.03; g.quad({ x: cx - a, y: Y, z: cz + b }, { x: cx + a, y: Y, z: cz + b }, { x: cx + a, y: Y, z: cz - b }, { x: cx - a, y: Y, z: cz - b }, inner); });
 }
 function lamp(s: Statics, x: number, z: number, y: number, nx: number, nz: number) {
   const g = s.near(x, z); g.cyl(x, y, z, 0.11, 0.07, 6.6, DARK, { seg: 6 }); g.box(x + nx * 1.1, y + 6.6, z + nz * 1.1, Math.abs(nx) * 1.2 + 0.09, 0.07, Math.abs(nz) * 1.2 + 0.09, DARK); g.box(x + nx * 2, y + 6.5, z + nz * 2, 0.3, 0.06, 0.3, [255, 244, 214]);
   s.phys.cylinder(x, y + 1.5, z, 1.5, 0.14); lamps.push({ x: x + nx * 2, z: z + nz * 2, y: y + 6.4 });
+}
+/** Bins, hydrants, post boxes, meters, planters, a bus shelter and drains along one side of a block. */
+function furniture(s: Statics, cx: number, cz: number, y: number, k: number, r: () => number, busy: boolean) {
+  const S = SIDE[k], put = (a: number, o: number) => ({ x: cx + S.nx * o + (k % 2 ? 0 : a), z: cz + S.nz * o + (k % 2 ? a : 0) }), solid = (x: number, z: number, h: number, q: number) => s.phys.cylinder(x, y + h / 2, z, h / 2, q);
+  for (const a of [-40, -17, 6, 29]) { if (r() < 0.25) continue; const p = put(a + r() * 3, 52.6), g = s.near(p.x, p.z), t = r();
+    if (t < 0.3) { g.cyl(p.x, y, p.z, 0.27, 0.31, 0.95, [44, 62, 54], { seg: 12 }); g.cyl(p.x, y + 0.95, p.z, 0.34, 0.2, 0.14, [34, 48, 42], { seg: 12 }); solid(p.x, p.z, 1, 0.3); }
+    else if (t < 0.48) { const c: RGB = [186, 42, 34]; g.cyl(p.x, y, p.z, 0.17, 0.17, 0.08, c, { seg: 10 }); g.cyl(p.x, y + 0.08, p.z, 0.12, 0.12, 0.55, c, { seg: 10 }); g.ball(p.x, y + 0.65, p.z, 0.14, 0.13, 0.14, c, { seg: 10 }); g.box(p.x, y + 0.45, p.z, 0.22, 0.06, 0.06, c); g.box(p.x, y + 0.45, p.z, 0.06, 0.06, 0.2, c); solid(p.x, p.z, 0.8, 0.18); }
+    else if (t < 0.62) { g.box(p.x, y + 0.75, p.z, 0.32, 0.55, 0.3, [32, 72, 128], { yaw: S.yaw }); g.ball(p.x, y + 1.28, p.z, 0.32, 0.18, 0.3, [32, 72, 128], { seg: 10 }); g.box(p.x + S.nx * -0.3, y + 1.12, p.z + S.nz * -0.3, 0.2, 0.04, 0.03, [18, 20, 24], { yaw: S.yaw }); for (const q of [-0.22, 0.22]) g.box(p.x + (k % 2 ? 0 : q), y + 0.1, p.z + (k % 2 ? q : 0), 0.04, 0.12, 0.04, DARK); solid(p.x, p.z, 1.3, 0.34); }
+    else if (t < 0.8) { for (const d of [0, 6]) { const m = put(a + d, 53.2); g.cyl(m.x, y, m.z, 0.04, 0.04, 1.15, DARK, { seg: 6 }); g.box(m.x, y + 1.28, m.z, 0.1, 0.17, 0.08, [120, 124, 130], { yaw: S.yaw }); g.ball(m.x, y + 1.45, m.z, 0.1, 0.09, 0.08, [120, 124, 130], { seg: 8 }); } }
+    else { g.box(p.x, y + 0.3, p.z, 0.95, 0.3, 0.42, [148, 142, 134], { yaw: S.yaw, taper: 1.06, top: [70, 54, 40] }); for (const q of [-0.55, 0, 0.55]) s.model(r() < 0.6 ? 'nature/flower_redA' : 'nature/flower_yellowA', { x: p.x + (k % 2 ? 0 : q), y: y + 0.55, z: p.z + (k % 2 ? q : 0), s: 2 }, { far: 'none' }); s.phys.box(p.x, y + 0.3, p.z, k % 2 ? 0.45 : 1, 0.3, k % 2 ? 1 : 0.45); }
+  }
+  for (const a of [-48, 48]) { const p = put(a, 54.35), g = s.near(p.x, p.z); g.box(p.x, y - 0.12, p.z, k % 2 ? 0.2 : 0.5, 0.012, k % 2 ? 0.5 : 0.2, [40, 40, 42]); }
+  if (busy) { // bus shelter
+    const p = put(-28, 51.9), g = s.near(p.x, p.z), at = (a: number, o: number) => put(-28 + a, 51.9 + o), C: RGB = [58, 62, 68]; for (const a of [-1.9, 1.9]) for (const o of [-0.65, 0.55]) { const q = at(a, o); g.box(q.x, y + 1.2, q.z, 0.05, 1.2, 0.05, C); } g.box(p.x, y + 2.45, p.z, k % 2 ? 0.85 : 2.2, 0.06, k % 2 ? 2.2 : 0.85, C); const b = at(0, -0.65); g.box(b.x, y + 1.25, b.z, k % 2 ? 0.02 : 1.85, 0.95, k % 2 ? 1.85 : 0.02, [150, 176, 186], { flag: 254 }); const n = at(0.2, -0.35); g.box(n.x, y + 0.48, n.z, k % 2 ? 0.2 : 1.3, 0.04, k % 2 ? 1.3 : 0.2, [140, 96, 60]); const e = at(-1.9, -0.05); g.box(e.x, y + 1.25, e.z, k % 2 ? 0.5 : 0.05, 0.8, k % 2 ? 0.05 : 0.5, [214, 96, 52]); s.phys.box(b.x, y + 1.2, b.z, k % 2 ? 0.08 : 2, 1.2, k % 2 ? 2 : 0.08);
+  }
 }
 function bench(s: Statics, x: number, z: number, y: number, yaw: number) { const g = s.near(x, z); g.box(x, y + 0.45, z, 0.9, 0.05, 0.25, [150, 104, 66], { yaw }); g.box(x - Math.sin(yaw) * 0.25, y + 0.8, z - Math.cos(yaw) * 0.25, 0.9, 0.22, 0.04, [150, 104, 66], { yaw }); g.box(x, y + 0.22, z, 0.75, 0.22, 0.18, DARK, { yaw }); }
 
@@ -61,6 +77,7 @@ export function buildCity(s: Statics) {
     slab(s, cx, cz, hx, hz, H, kind === 'park' ? LAWN : kind === 'parking' ? TAR : PAVE, W);
     // Street furniture along the kerb.
     for (let k = 0; k < 4; k++) { const S = SIDE[k]; for (const a of [-36, 0, 36]) { const x = cx + S.nx * 52.8 + (k % 2 ? 0 : a), z = cz + S.nz * 52.8 + (k % 2 ? a : 0); lamp(s, x, z, Y, S.nx, S.nz); }
+      furniture(s, cx, cz, Y, k, rng(i * 97 + j * 31 + k * 7 + 5), (i + j * 2 + k) % 5 === 0);
       for (const a of [-45, -24, -12, 12, 24, 45]) { const x = cx + S.nx * 52 + (k % 2 ? 0 : a), z = cz + S.nz * 52 + (k % 2 ? a : 0); if (r() < 0.62) s.model(pick(r, ['nature/tree_default', 'nature/tree_oak', 'nature/tree_detailed']), { x, y: Y, z, yaw: r() * 6, s: 3.4 + r() * 1.2 }, { far: 'none', collide: 'trunk' }); }
       for (const a of [-30, 18, 30]) if (r() < 0.55) parking.push({ x: cx + S.nx * 55.2 + (k % 2 ? 0 : a), z: cz + S.nz * 55.2 + (k % 2 ? a : 0), yaw: k % 2 ? (S.nx > 0 ? 0 : Math.PI) : S.nz > 0 ? -Math.PI / 2 : Math.PI / 2, zone: 'city' });
     }
