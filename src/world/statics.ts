@@ -3,7 +3,7 @@ import { part, size } from '../gfx/models';
 import type { Mesh, Scene } from '../gfx/babylon';
 import type { Mats } from '../gfx/materials';
 import { SURF } from '../gfx/surface';
-import { FacadeGeo } from '../gfx/facade';
+import { FACE, FacadeGeo } from '../gfx/facade';
 import { building } from './buildings';
 import { LeafGeo } from '../gfx/leaves';
 import { plant } from './flora';
@@ -56,6 +56,8 @@ export class Statics {
   faces(x: number, z: number, hx: number, hz: number, y0: number, y1: number, col: RGB, styles: [number, number, number, number], bay: number, floor: number, seed: number) {
     const w = this.walls(x, z), c = [{ x: x - hx, z: z + hz }, { x: x + hx, z: z + hz }, { x: x + hx, z: z - hz }, { x: x - hx, z: z - hz }]; for (let i = 0; i < 4; i++) { const a = c[i], b = c[(i + 1) % 4], L = Math.hypot(b.x - a.x, b.z - a.z); w.wall(a, b, y0, y1, col, { style: styles[i], bays: Math.max(1, Math.round(L / bay)), floors: Math.max(1, Math.round((y1 - y0) / floor)), seed: seed + i }); }
   }
+  /** Signboard centred at a point, facing `yaw`, written on both sides if asked. Row is one of BOARD. */
+  board(x: number, y: number, z: number, yaw: number, w: number, h: number, row: number, back = false) { const c = (Math.cos(yaw) * w) / 2, s = (Math.sin(yaw) * w) / 2, n = 0.13; for (const k of back ? [1, -1] : [1]) { const ox = Math.sin(yaw) * n * k, oz = Math.cos(yaw) * n * k; this.walls(x, z).wall({ x: x - c * k + ox, z: z + s * k + oz }, { x: x + c * k + ox, z: z - s * k + oz }, y - h / 2, y + h / 2, [255, 255, 255], { style: FACE.board, bays: 1, floors: 1, seed: row }); } this.both(x, z, (g) => g.box(x, y, z, w / 2 + 0.12, h / 2 + 0.12, 0.1, [60, 52, 46], { yaw })); }
   /** Stunt ramp: a wedge that rises along yaw, with a matching collider. */
   ramp(x: number, y: number, z: number, yaw: number) {
     const W = 3.2, L = 7, T = 2.7, c = Math.cos(yaw), d = Math.sin(yaw), P = (a: number, b: number, e: number) => ({ x: x + a * c + e * d, y: y + b, z: z + e * c - a * d }), v = [P(-W, -1, -L), P(W, -1, -L), P(W, 0, -L), P(-W, 0, -L), P(-W, -1, L), P(W, -1, L), P(W, T, L), P(-W, T, L)], O: RGB = [255, 122, 69], K: RGB = [250, 246, 236];

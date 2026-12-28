@@ -5,6 +5,8 @@ import { CELL } from '../world/layout';
 import { fields, heightAt, rapierHeights, slopeAt, type Field } from '../world/terrain';
 import { groundCells } from '../world/ground';
 import { Statics } from '../world/statics';
+import { BOARD } from '../gfx/facade';
+import { size as span } from '../gfx/models';
 import { GROUPS, RAPIER } from '../physics/physics';
 import { clamp, dist2, fbm, noise, pick, rng, smooth } from '../core/math';
 import { BREAKERS, CAVE, DDECKS, DINO, DPADS, EGGS, PEN, RIVER, TRACKS, VOLCANO, at, isleGround, lineDist } from './layout';
@@ -36,6 +38,14 @@ function buildings(s: Statics) {
   // Visitor centre: a long timber hall with a glass front, thatched roof and two stone columns.
   box(250, c + 3, 38, 24, 3, 9, [214, 200, 172]); box(250, c + 3.1, 47.2, 15, 2.5, 0.15, [120, 160, 176], { flag: 254, collide: false }); for (const k of [-15, -7.5, 0, 7.5, 15]) box(250 + k, c + 3, 47.5, 0.35, 3, 0.35, WOOD, { collide: false }); for (let k = 0; k < 5; k++) box(250, c + 6.5 + k * 1.1, 40, 27 - k * 3.2, 0.6, 13 - k * 2.5, k % 2 ? ROOF : [112, 80, 54], { collide: k === 0 });
   for (const k of [-20, 20]) { box(250 + k, c + 4.5, 52, 1.1, 4.5, 1.1, [150, 142, 128]); box(250 + k, c + 9.6, 52, 0.5, 0.6, 0.5, AMBER, { collide: false }); } box(250, c + 0.12, 60, 5, 0.12, 9, [196, 186, 166], { collide: false }); model('nature/statue_head', 232, 66, 3.2, 0.4); model('nature/statue_head', 268, 66, 3.2, -0.4); box(214, c + 0.05, 40, 8, 0.05, 8, DARK, { collide: false }); for (const k of [-1, 1]) box(214 + k * 2, c + 0.12, 40, 0.5, 0.03, 3, AMBER, { collide: false }); box(214, c + 0.12, 40, 1.8, 0.03, 0.5, AMBER, { collide: false });
+  s.board(W(250, 48).x, c + 5.2, W(250, 48).z, 0, 12, 1.1, BOARD.centre);
+  // Great timber gate on the road from the dock.
+  { const p = W(392, 81), gy = heightAt(p.x, p.z), yaw = Math.PI / 2 + 0.1, ux = Math.cos(yaw), uz = -Math.sin(yaw); for (const k of [-1, 1]) { const x = p.x + ux * k * 8.2, z = p.z + uz * k * 8.2; s.solid(x, gy + 5.5, z, 1.3, 6.5, 1.3, [112, 96, 78], { yaw }); s.solid(x, gy + 12.4, z, 1.7, 0.45, 1.7, [84, 66, 50], { yaw, collide: false }); for (const q of [0.5, 4, 7.5]) s.near(x, z).box(x, gy + q, z, 1.42, 0.2, 1.42, [70, 54, 42], { yaw }); s.both(x, z, (g) => { g.cyl(x, gy + 12.8, z, 0.5, 0.85, 0.7, [48, 46, 46], { seg: 8 }); g.cyl(x, gy + 13.4, z, 0.6, 0.02, 1.5, [255, 170, 60], { seg: 7 }); }); } s.solid(p.x, gy + 10.6, p.z, 8.6, 0.5, 0.7, [96, 74, 54], { yaw, collide: false }); s.board(p.x, gy + 8.7, p.z, yaw, 13, 2.1, BOARD.dino, true); }
+  { const q = W(90, -70); s.board(q.x + 9, heightAt(q.x + 9, q.z) + 3, q.z, 0, 8, 0.9, BOARD.raptor, true); }
+  // Fern house: a glass dome over tropical plants.
+  { const p = W(330, 5), R = 19, gy = heightAt(p.x, p.z) - 0.5, r = rng(5), N = 16, M = 5, P3 = (i: number, j: number) => { const a = (i / N) * 6.2832, e = (j / M) * 1.5708; return { x: p.x + Math.cos(a) * Math.cos(e) * R, y: gy + 1.4 + Math.sin(e) * R * 0.72, z: p.z + Math.sin(a) * Math.cos(e) * R }; };
+    for (let i = 0; i < N; i++) for (let j = 0; j < M; j++) { const a = P3(i, j), b = P3(i + 1, j), d = P3(i, j + 1), e = P3(i + 1, j + 1); for (const [u, v] of j < M - 1 ? [[a, b], [a, d], [(i + j) % 2 ? a : b, (i + j) % 2 ? e : d]] : [[a, b], [a, d]]) { const L = Math.hypot(v.x - u.x, v.y - u.y, v.z - u.z), t = { x: (v.x - u.x) / L, y: (v.y - u.y) / L, z: (v.z - u.z) / L }, h = Math.hypot(t.x, t.z), k = h > 1e-4 ? Math.sin(Math.acos(t.y) / 2) / h : 0; s.both(p.x, p.z, (g) => g.cyl(u.x, u.y, u.z, 0.13, 0.13, L, [226, 230, 228], { seg: 5, caps: false, q: { x: t.z * k, y: 0, z: -t.x * k, w: Math.cos(Math.acos(t.y) / 2) } })); } }
+    s.both(p.x, p.z, (g) => g.cyl(p.x, gy, p.z, R + 0.5, R + 0.3, 1.4, [150, 146, 138], { seg: N })); s.phys.cylinder(p.x, gy + 5, p.z, 6, R); for (let i = 0; i < 9; i++) { const a = i * 2.4, d = 3 + i * 1.5; s.model(i % 3 ? 'nature/tree_palmTall' : 'nature/tree_fat', { x: p.x + Math.cos(a) * d, y: gy + 1.4, z: p.z + Math.sin(a) * d, s: (i % 3 ? 7 : 6.5) / span('nature/tree_palmTall')[1] * (1 - d / 40) }); } for (let i = 0; i < 40; i++) { const a = r() * 6.28, d = Math.sqrt(r()) * 17; s.model('nature/plant_bushLarge', { x: p.x + Math.cos(a) * d, y: gy + 1.35, z: p.z + Math.sin(a) * d, s: 4 + r() * 2 }); } const b = p.z + R + 1.1; s.board(p.x, gy + 3.2, b, 0, 6, 0.8, BOARD.fern); for (const k of [-1, 1]) s.near(p.x, b).box(p.x + k * 2.9, gy + 1.5, b, 0.1, 1.6, 0.1, WOOD); }
   // Gate over the road to the pen.
   for (const k of [-1, 1]) box(196 + k * 6.6, c + 4.6, -12 - k * 4.6, 1, 5.4, 1, WOOD); box(196, c + 9.4, -12, 8.6, 0.9, 0.8, ROOF, { yaw: 0.61, collide: false }); 
   for (const d of DDECKS) { box(d.x, d.y - 0.3, d.z, d.hx, 0.3, d.hz, WOOD); const p = W(d.x, d.z); for (let k = -1; k <= 1; k += 0.5) s.both(p.x, p.z, (q) => q.cyl(p.x + (d.hx > d.hz ? k * d.hx * 0.95 : 0), -14, p.z + (d.hz >= d.hx ? k * d.hz * 0.95 : 0), 0.35, 0.35, 15, ROOF, { seg: 6 })); }
@@ -62,6 +72,6 @@ function* plants(s: Statics, density: number): Generator<null> {
   for (let i = 0; i < 3000 * density; i++) {
     if (i % 60 === 59) yield null; const a = r() * 6.283, q = Math.sqrt(r()) * 555, x = Math.cos(a) * q, z = Math.sin(a) * q, p = at(x, z), h = heightAt(p.x, p.z); if (h < 2.4 || !clear(x, z, 1)) continue; const k = r(), v = Math.hypot(x - VOLCANO.x, z - VOLCANO.z);
     if (v < 230 ? k < 0.5 : k < 0.07) { const sc = 3 + r() * 6; s.model(pick(r, ['nature/rock_largeA', 'nature/rock_largeC', 'nature/rock_tallA', 'nature/rock_tallB']), { x: p.x, y: h - 0.4, z: p.z, yaw: r() * 6, s: sc }, { far: 'none', collide: true, shrink: 0.7, tint: v < 230 ? [140, 134, 134] : undefined }); }
-    else if (v > 190) s.model(k < 0.6 ? pick(r, ['nature/plant_bushLarge', 'nature/plant_bushDetailed']) : pick(r, ['nature/grass_large', 'nature/grass', 'nature/flower_redA', 'nature/flower_yellowA']), { x: p.x, y: h, z: p.z, yaw: r() * 6, s: 5 + r() * 4 }, { far: 'none', tint: [190, 220, 170] });
+    else if (v > 190) for (let c = 0; c < 2; c++) s.model(k < 0.6 ? pick(r, ['nature/plant_bushLarge', 'nature/plant_bushDetailed']) : pick(r, ['nature/grass_large', 'nature/grass', 'nature/flower_redA', 'nature/flower_yellowA']), { x: p.x + c * 2.2, y: heightAt(p.x + c * 2.2, p.z), z: p.z, yaw: r() * 6, s: 5 + r() * 4 }, { far: 'none', tint: [190, 220, 170] });
   }
 }

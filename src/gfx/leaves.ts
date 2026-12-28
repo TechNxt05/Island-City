@@ -31,18 +31,19 @@ export function leafTexture(scene: Scene) {
 }
 /** Flat leaf cards merged into one mesh. The colour's fourth value is how far a corner moves in the wind. */
 export class LeafGeo {
-  pos: Float32Array; nor: Int8Array; col: Uint8Array; uv: Uint8Array; n = 0;
+  pos: Float32Array; nor: Int8Array; col: Uint8Array; uv: Uint8Array; n = 0; /** Where the plant stands, so all its cards appear and vanish together. */ root = { x: 0, z: 0 }; private roots: number[] = [];
   constructor(cards = 256) { this.pos = new Float32Array(cards * 12); this.nor = new Int8Array(cards * 16); this.col = new Uint8Array(cards * 16); this.uv = new Uint8Array(cards * 8); }
   private grow() { const g = <T extends Float32Array | Int8Array | Uint8Array>(a: T): T => { const b = new (a.constructor as new (n: number) => T)(a.length * 2); b.set(a); return b; }; this.pos = g(this.pos); this.nor = g(this.nor); this.col = g(this.col); this.uv = g(this.uv); }
   /** Corners in order: lower left, lower right, upper right, upper left. `u` picks part of the cell from left to right. */
   card(p: [V3, V3, V3, V3], nor: V3 | [V3, V3, V3, V3], cell: number, tint: RGB, sway: [number, number, number, number], dark = 1, u0 = 0, u1 = 1) {
-    if ((this.n + 1) * 12 > this.pos.length) this.grow(); const i = this.n++ * 4, cx = (cell % 4) * 64, cy = (cell >> 2) * 64, ins = 0.6;
+    if ((this.n + 1) * 12 > this.pos.length) this.grow(); if (this.roots.length === this.n * 2) this.roots.push(this.root.x, this.root.z); const i = this.n++ * 4, cx = (cell % 4) * 64, cy = (cell >> 2) * 64, ins = 0.6;
     for (let k = 0; k < 4; k++) { const v = p[k], q = Array.isArray(nor) ? nor[k] : nor, L = Math.hypot(q.x, q.y, q.z) || 1, j = i + k, d = k < 2 ? dark : 1; this.pos[j * 3] = v.x; this.pos[j * 3 + 1] = v.y; this.pos[j * 3 + 2] = v.z; this.nor[j * 4] = (q.x / L) * 127; this.nor[j * 4 + 1] = (q.y / L) * 127; this.nor[j * 4 + 2] = (q.z / L) * 127; this.col[j * 4] = tint[0] * d; this.col[j * 4 + 1] = tint[1] * d; this.col[j * 4 + 2] = tint[2] * d; this.col[j * 4 + 3] = sway[k] * 255; const u = k === 1 || k === 2 ? u1 : u0; this.uv[j * 2] = Math.min(255, cx + ins + u * (64 - 2 * ins)); this.uv[j * 2 + 1] = Math.min(255, cy + (k < 2 ? 64 - ins : ins)); }
   }
   mesh(name: string, scene: Scene, mat: StandardMaterial, dynamic = false) {
     const m = new Mesh(name, scene), e = scene.getEngine(), n = this.n * 4, vb = (d: Float32Array | Int8Array | Uint8Array, kind: string, stride: number, size: number, type: number) => m.setVerticesBuffer(new VertexBuffer(e, d, kind, dynamic, false, stride, false, 0, size, type, type !== VertexBuffer.FLOAT, true), false);
     m.setVerticesBuffer(new VertexBuffer(e, dynamic ? this.pos : this.pos.slice(0, n * 3), VertexBuffer.PositionKind, dynamic), true, n); vb(dynamic ? this.nor : this.nor.slice(0, n * 4), VertexBuffer.NormalKind, 4, 3, VertexBuffer.BYTE); vb(dynamic ? this.col : this.col.slice(0, n * 4), VertexBuffer.ColorKind, 4, 4, VertexBuffer.UNSIGNED_BYTE);
     const uv = new Float32Array(n * 2); for (let i = 0; i < uv.length; i++) uv[i] = this.uv[i] / 256; m.setVerticesBuffer(new VertexBuffer(e, uv, VertexBuffer.UVKind, false), false);
+    if (!dynamic) { const a = new Float32Array(n * 2); for (let i = 0; i < n; i++) { a[i * 2] = this.roots[(i >> 2) * 2]; a[i * 2 + 1] = this.roots[(i >> 2) * 2 + 1]; } m.setVerticesBuffer(new VertexBuffer(e, a, 'root', false, false, 2), false); }
     const I = n > 65535 ? new Uint32Array(this.n * 6) : new Uint16Array(this.n * 6); for (let i = 0; i < this.n; i++) { const a = i * 4; I[i * 6] = a; I[i * 6 + 1] = a + 1; I[i * 6 + 2] = a + 2; I[i * 6 + 3] = a; I[i * 6 + 4] = a + 2; I[i * 6 + 5] = a + 3; } m.setIndices(I, n); m.material = mat; m.hasVertexAlpha = false; m.isPickable = false; m.refreshBoundingInfo(); return m;
   }
 }

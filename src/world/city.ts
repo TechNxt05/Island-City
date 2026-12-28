@@ -1,6 +1,6 @@
 import { hex, type RGB } from '../gfx/geo';
 import { size } from '../gfx/models';
-import { FACE } from '../gfx/facade';
+import { BOARD, FACE } from '../gfx/facade';
 import { SURF } from '../gfx/surface';
 import { pick, rng } from '../core/math';
 import { BLOCKS, CITY_X, CITY_Z, IND_X, IND_Z, SUB_X, SUB_Z, isDowntown } from './layout';
@@ -155,7 +155,7 @@ function civic(s: Statics, cx: number, cz: number, y: number, kind: 'police' | '
   s.solid(cx, y + 6.5, z, 26, 6.5, 11, main, { top: [96, 98, 110] }); s.solid(cx, y + 13.6, z, 26.4, 0.6, 11.4, trim, { collide: false });
   const g = s.near(cx, z); s.faces(cx, z, 26.04, 11.04, y, y + 4, main, [FACE.lobby, FACE.masonry, FACE.lobby, FACE.masonry], 4.4, 4, pol ? 41 : 44); s.faces(cx, z, 26.04, 11.04, y + 4, y + 13, main, pol ? [FACE.masonry, FACE.masonry, FACE.masonry, FACE.masonry] : [FACE.ribbon, FACE.ribbon, FACE.ribbon, FACE.ribbon], 3, 4.5, pol ? 61 : 65);
   g.box(cx, y + 1.7, z - 11.1, 3, 1.7, 0.15, [90, 140, 200], { flag: 254 }); s.solid(cx, y + 3.8, z - 13, 5, 0.25, 2.4, trim, { collide: false });
-  if (pol) { g.cyl(cx + 20, y + 14, z, 0.1, 0.05, 9, DARK); for (const a of [-20, -14, 14, 20]) parking.push({ x: cx + a, z: cz - 50.5, yaw: Math.PI / 2, zone: 'city' }); }
+  s.board(cx, y + 4.9, z - 15.3, Math.PI, 11, 0.95, pol ? BOARD.police : BOARD.hospital); if (pol) { g.cyl(cx + 20, y + 14, z, 0.1, 0.05, 9, DARK); for (const a of [-20, -14, 14, 20]) parking.push({ x: cx + a, z: cz - 50.5, yaw: Math.PI / 2, zone: 'city' }); }
   else { s.both(cx, z, (q) => { q.box(cx, y + 17, z - 9, 1, 3, 0.4, trim); q.box(cx, y + 17, z - 9, 3, 1, 0.4, trim); }); s.near(cx, z).cyl(cx + 16, y + 14.2, z, 7, 7, 0.12, [90, 92, 104], { seg: 18 }); }
 }
 function workshop(s: Statics, cx: number, cz: number, y: number, kind: 'garage' | 'dealer') {
@@ -163,6 +163,6 @@ function workshop(s: Statics, cx: number, cz: number, y: number, kind: 'garage' 
   s.solid(cx, y + 3.4, z + 8.6, w, 3.4, 0.4, [226, 226, 230]); for (const a of [-1, 1]) s.solid(cx + a * w, y + 3.4, z, 0.4, 3.4, 9, [226, 226, 230]);
   s.solid(cx, y + 7.1, z, w + 0.6, 0.4, 9.6, [84, 86, 98], { top: [84, 86, 98] }); s.solid(cx, y + 6.2, z - 9.2, w + 0.6, 1, 0.4, col, { collide: false });
   s.near(cx, z).box(cx, y + 0.06, z, w, 0.03, 8.8, kind === 'garage' ? [104, 106, 114] : [214, 214, 220]);
-  if (kind === 'dealer') for (const a of [-14, 0, 14]) s.near(cx, z).cyl(cx + a, y + 0.06, z + 1, 3.4, 3.4, 0.16, [160, 162, 172], { seg: 18 });
+  s.board(cx, y + 6.2, z - 9.7, Math.PI, 14, 1.15, kind === 'garage' ? BOARD.works : BOARD.motors); if (kind === 'dealer') for (const a of [-14, 0, 14]) s.near(cx, z).cyl(cx + a, y + 0.06, z + 1, 3.4, 3.4, 0.16, [160, 162, 172], { seg: 18 });
   else { s.model('car/box', { x: cx + 10, y, z: z + 6, s: 1.6 }, { far: 'none' }); s.model('car/box', { x: cx + 8, y, z: z + 7, s: 1.6, yaw: 0.5 }, { far: 'none' }); }
 }

@@ -3,7 +3,7 @@ import type { RGB } from './geo';
 import type { V3 } from '../core/math';
 
 /** What a stretch of wall looks like. The shader draws the windows, frames and the rooms behind them. */
-export const FACE = { masonry: 0, curtain: 1, ribbon: 2, shop: 3, blank: 4, works: 5, home: 6, shutter: 7, lobby: 8 } as const;
+export const FACE = { masonry: 0, curtain: 1, ribbon: 2, shop: 3, blank: 4, works: 5, home: 6, shutter: 7, lobby: 8, board: 9 } as const;
 export interface Face { style: number; /** Windows across and floors up. */ bays: number; floors: number; seed: number; brick?: boolean }
 /** Walls only: four corners each, so a whole block costs a few hundred triangles at any distance. */
 export class FacadeGeo {
@@ -20,9 +20,12 @@ export class FacadeGeo {
 }
 /** Shop names. All invented. */
 const NAMES: [string, string, string][] = [['MOONBEAN COFFEE', '#2e4a3b', '#f3e6cf'], ['Nico’s Pizza', '#a32a24', '#fff3dc'], ['HARBOUR BOOKS', '#20344f', '#e9d9a8'], ['TIDE & THREAD', '#efe9dd', '#2b2b2b'], ['Lucky 9 Market', '#f2b632', '#7a1f1a'], ['PIXEL REPAIR', '#17181c', '#5fe0d0'], ['Sol Bakery', '#d9793a', '#fff7e8'], ['THE CORNER GYM', '#26282e', '#f0c23c'], ['Fern & Fig Florist', '#e8efe2', '#3c6a3f'], ['ISLAND BANK', '#1d3e63', '#ffffff'], ['Noodle Alley', '#1b1b1d', '#f25a3c'], ['BLUE DOOR HOTEL', '#23588a', '#f7f2e4'], ['Old Pier Records', '#5a2d52', '#f4d9a0'], ['CITY PHARMACY', '#f4f6f6', '#1c8a5b'], ['Kite & Co. Toys', '#3aa0c9', '#fff6c9'], ['GOLDEN SPOON', '#4a1f1b', '#efc76a']];
+/** Public signs, drawn above the shop names in the same texture. */
+const BOARDS: [string, string, string][] = [['DINO ISLAND', '#5b2314', '#ffd46b'], ['RAPTOR PEN  ·  KEEP OUT', '#f2c230', '#1c1c1c'], ['VISITOR CENTRE', '#3b2a1c', '#f3e2b8'], ['ISLAND CITY HOSPITAL', '#f5f7f7', '#c0322c'], ['ISLAND CITY POLICE', '#1c3466', '#ffffff'], ['MOTOR WORKS', '#c8641e', '#fff4e2'], ['ISLAND MOTORS', '#1d4e86', '#ffffff'], ['FERN HOUSE', '#24452c', '#e4f0cf']];
+export const BOARD = { dino: 0, raptor: 1, centre: 2, hospital: 3, police: 4, works: 5, motors: 6, fern: 7 } as const;
 export function signTexture(scene: Scene) {
-  const t = new DynamicTexture('signs', { width: 1024, height: 1024 }, scene, true), c = t.getContext() as unknown as CanvasRenderingContext2D; c.textAlign = 'center'; c.textBaseline = 'middle';
-  NAMES.forEach(([n, bg, fg], i) => { c.fillStyle = bg; c.fillRect(0, i * 64, 1024, 64); c.fillStyle = fg; c.font = `${/[a-z]/.test(n) ? 'italic 700' : '700'} 44px ${i % 3 ? 'Arial, sans-serif' : 'Georgia, serif'}`; c.fillText(n, 512, i * 64 + 34, 900); }); t.update(false); t.wrapU = t.wrapV = Texture.CLAMP_ADDRESSMODE; t.anisotropicFilteringLevel = 8; return t;
+  const t = new DynamicTexture('signs', { width: 1024, height: 2048 }, scene, true), c = t.getContext() as unknown as CanvasRenderingContext2D; c.textAlign = 'center'; c.textBaseline = 'middle';
+  [...BOARDS, ...Array(16 - BOARDS.length).fill(BOARDS[0]) as typeof BOARDS, ...[...NAMES].reverse()].forEach(([n, bg, fg], i) => { c.fillStyle = bg; c.fillRect(0, i * 64, 1024, 64); c.fillStyle = fg; c.font = `${/[a-z]/.test(n) ? 'italic 700' : '700'} 44px ${i % 3 ? 'Arial, sans-serif' : 'Georgia, serif'}`; if (i < 16) { c.save(); c.translate(512, i * 64 + 35); c.scale(1.9, 1.12); c.fillText(n, 0, 0, 500); c.restore(); } else c.fillText(n, 512, i * 64 + 34, 900); }); t.update(false); t.wrapU = t.wrapV = Texture.CLAMP_ADDRESSMODE; t.anisotropicFilteringLevel = 8; return t;
 }
 /** Runs before lighting. Sets the colour, the surface kind and `facE`, the light from inside. */
 export const FACADE_GLSL = `
@@ -40,7 +43,8 @@ if(st==5&&!brick){ baseColor.rgb*=.86+.14*sin(al*21.)*(1.-smoothstep(.02,.12,px)
 if(st==2){ float j=min(abs(fract(al/3.2)-.5),1.); baseColor.rgb*=.8+.2*smoothstep(.0,.012,.5-j); }
 if(st==7){ float b=fract(up*2.2); baseColor.rgb=mix(vec3(.72,.73,.74),wall,.25)*(.72+.28*smoothstep(0.,.18,b)); surf=0; }
 baseColor.rgb*=mix(.68,1.,smoothstep(0.,1.3,up+cell.y*3.+vnoise(vec2(al*1.3,2.))*.5));
-if(st==3){ float top=sz.y-1.1,sy=(up-top-.06)/.86; if(up>top-.05){ surf=0; int id=int(mod(seed,16.)); float mid=vFb.z*sz.x*.5,su=(al-mid)/11.+.5; baseColor.rgb=texture(signs,vec2(clamp(su,.004,.996),1.-(float(id)+clamp(sy,.03,.97))/16.)).rgb; vec3 bg=baseColor.rgb; facE+=bg*night*.75; if(sy<0.||sy>1.) baseColor.rgb*=.4; } }
+if(st==3){ float top=sz.y-1.1,sy=(up-top-.06)/.86; if(up>top-.05){ surf=0; int id=int(mod(seed,16.)); float mid=vFb.z*sz.x*.5,su=(al-mid)/11.+.5; baseColor.rgb=texture(signs,vec2(clamp(su,.004,.996),1.-(float(id)+clamp(sy,.03,.97))/32.)).rgb; vec3 bg=baseColor.rgb; facE+=bg*night*.75; if(sy<0.||sy>1.) baseColor.rgb*=.4; } }
+if(st==9){ vec2 b=P/vFb.zw; baseColor.rgb=texture(signs,vec2(clamp(b.x,.004,.996),1.-(31.-seed+clamp(b.y,.03,.97))/32.)).rgb; facE+=baseColor.rgb*night*.7; surf=0; }
 if(hw.x>0.&&all(lessThan(abs(w0),hw))){
  vec2 w1=w0+dt.xy/dt.z*rec; if(st==2) w1.x=w0.x;
  vec2 e=hw-abs(w1); if(min(e.x,e.y)<0.){ baseColor.rgb=trim*(w1.y>hw.y?.34:w1.y<-hw.y?.95:.6); surf=0; }
@@ -54,5 +58,5 @@ if(hw.x>0.&&all(lessThan(abs(w0),hw))){
    float bl=(st==0||st==6||st==2)&&h3>.4?hw.y*2.*(h3-.4)*1.25:0.; if(hw.y-w1.y<bl){ float s=fract(w1.y*14.); inn=vec3(.86,.83,.76)*mix(.78+.22*s,.9,smoothstep(.02,.06,px)); facE+=inn*warm*lit*.5; baseColor.rgb=inn*sh*.8; } else { facE+=inn*warm*lit*(shop?1.05:.85); baseColor.rgb=inn*sh*(shop?.95:.55); }
    surf=1; facG=st==1?-.36:st==2?-.26:shop?-.07:-.14; }
  } }
-float fade=st==4||st==7||st==3||st==8?0.:smoothstep(.22,1.1,px); if(fade>0.){ vec3 av=mix(wall*.92,mix(vec3(.2,.25,.31),frame,.12),area); baseColor.rgb=mix(baseColor.rgb,av,fade); float ls=step(.45,hash2(cell+seed*.37))*night; facE=mix(facE,vec3(1.,.8,.52)*area*.45*mix(ls,.5*night,smoothstep(.8,3.,px)),fade); if(fade>.5) surf=0; facG=area*fade; }
+float fade=st==4||st==9||st==7||st==3||st==8?0.:smoothstep(.22,1.1,px); if(fade>0.){ vec3 av=mix(wall*.92,mix(vec3(.2,.25,.31),frame,.12),area); baseColor.rgb=mix(baseColor.rgb,av,fade); float ls=step(.45,hash2(cell+seed*.37))*night; facE=mix(facE,vec3(1.,.8,.52)*area*.45*mix(ls,.5*night,smoothstep(.8,3.,px)),fade); if(fade>.5) surf=0; facG=area*fade; }
 }`;
