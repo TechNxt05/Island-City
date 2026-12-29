@@ -107,6 +107,7 @@ export const PLACES: Place[] = [
   { id: 'bank', name: 'Island Bank', x: 49, z: 100, yaw: -HP, icon: 'bank' }, { id: 'jewel', name: 'Tidewater Jewels', x: 0, z: 149, yaw: Math.PI, icon: 'gem' },
   { id: 'store1', name: 'Corner Store', x: 169, z: -20, yaw: -HP, icon: 'cart' }, { id: 'store2', name: 'Corner Store', x: -191, z: 220, yaw: -HP, icon: 'cart' }, { id: 'store3', name: 'Corner Store', x: 191, z: 220, yaw: HP, icon: 'cart' },
   { id: 'club', name: 'Club Neon', x: 71, z: 220, yaw: HP, icon: 'music' }, { id: 'casino', name: 'Palm Casino', x: 169, z: 220, yaw: -HP, icon: 'dice' }, { id: 'bar', name: 'The Anchor', x: -71, z: 220, yaw: -HP, icon: 'glass' }, { id: 'hotel', name: 'Bayview Hotel', x: -169, z: 220, yaw: HP, icon: 'bed' },
+  { id: 'office', name: 'Meridian Tower', x: -49, z: 100, yaw: HP, icon: 'key' }, { id: 'mall', name: 'Palmview Galleria', x: 191, z: 100, yaw: HP, icon: 'clothes' },
   { id: 'gym', name: 'Ironside Gym', x: -71, z: 340, yaw: -HP, icon: 'gym' }, { id: 'estate', name: 'Island Estates', x: 49, z: -20, yaw: -HP, icon: 'key' }, { id: 'chop', name: 'Chop shop', x: 629, z: 400, yaw: -HP, icon: 'wrench' },
   { id: 'skyline', name: 'Skyline rooftop pool', x: 0, z: 291, yaw: Math.PI, icon: 'glass' }, { id: 'rail1', name: 'Foundry Street station', x: 565, z: 190.2, yaw: Math.PI, icon: 'train' }, { id: 'rail2', name: 'Harbour Road station', x: 715, z: 469.8, yaw: 0, icon: 'train' },
 ];

@@ -1,3 +1,4 @@
+import { STEP } from '../world/floors';
 import type { Game } from './game';
 import type { Character } from '../entities/character';
 import type { Vehicle } from '../entities/vehicle';
@@ -51,8 +52,8 @@ export class Life {
   private waitOpen(place: string) { const g = this.g; if (g.story.run?.time != null || this.job) return g.toast(opens(place), 'info'); const to = HOURS[place][0]; void g.hud.fade('', 'Waiting', opens(place), () => { this.pass((to - g.sky.hour + 24) % 24); g.sky.hour = to + 0.02; }, 700); }
   door(place: string, room: string) { const g = this.g; if (g.police.wanted.stars) return g.toast('Lose the police first', 'bad'); if (!isOpen(place, g.sky.hour)) return this.waitOpen(place); this.place = place; g.enterRoom(room); }
   private setRoom(id: string) {
-    const g = this.g; for (const p of this.people) p.c.dispose(); this.people = []; for (const f of this.floor) g.bank.release(f); this.floor = []; if (this.timing) this.finish(false); this.hold = null; this.dancing = false; this.room = id; const r = g.inside?.room; if (!r) return;
-    for (const e of r.people ?? []) { const c = g.cast.make(e.skin, false, e.v ?? 0); c.place(r.x + e.x, r.y, r.z + e.z, e.yaw); c.lazy = 2; this.people.push({ c, clip: e.clip ?? 'idle', every: e.every, t: rnd() * 6 }); }
+    const g = this.g; for (const p of this.people) p.c.dispose(); this.people = []; for (const f of this.floor) g.bank.release(f); this.floor = []; if (this.timing) this.finish(false); this.hold = null; this.dancing = false; this.room = id; const r = g.inside?.room; if (!r) return; const up = r.floors ? g.level * STEP : 0;
+    for (const e of r.people ?? []) { if ((e.f ?? 0) !== g.level) continue; const c = g.cast.make(e.skin, false, e.v ?? 0); c.place(r.x + e.x, r.y + up, r.z + e.z, e.yaw); c.lazy = 2; this.people.push({ c, clip: e.clip ?? 'idle', every: e.every, t: rnd() * 6 }); }
     if (id === 'club') for (const k of [0, 1]) this.floor.push(g.bank.instance('floor' + k, (b) => { const C: [number, number, number][] = [[255, 80, 190], [90, 160, 255], [255, 200, 80], [120, 240, 170]]; for (let i = -4; i < 4; i++) for (let j = -3; j < 3; j++) b.box(i + 0.5, 0.03, j + 0.5, 0.47, 0.02, 0.47, (i + j + k) & 1 ? C[(i * 3 + j * 5 + k * 2 + 60) % 4] : [44, 40, 62], { flag: (i + j + k) & 1 ? 254 : undefined }); }));
     for (const f of this.floor) f.position.set(r.x, r.y, r.z);
   }
@@ -74,6 +75,9 @@ export class Life {
       case 'rest': { const free = own('suite'); return free ? { text: 'Go up to your penthouse', run: () => g.enterRoom('suite') } : { text, run: pay(120, () => g.sleep()) }; }
       case 'lounge': return { text, run: pay(40, () => { g.player.health = 100; g.player.stamina = 1; g.toast('You feel looked after', 'good'); }) };
       case 'lift': return this.gym('strength', 'Weights', text); case 'bag': return this.gym('strength', 'Heavy bag', text); case 'run': return this.gym('stamina', 'Treadmill', text);
+      case 'arcade': return { text, run: pay(5, () => this.play(new Timing('Star Hopper', 5, 0.8, 0.17, 3), (ok) => { if (ok) { st.earn(25); g.audio.win(); g.toast('New high score. You win $25 in vouchers', 'good'); } else g.toast('Game over', 'info'); })) };
+      case 'files': return !ready(l, 'files') ? { text: 'You already have these files', run: () => {} } : { text, run: () => this.play(new Timing('Firewall', 5, 0.7, 0.17, 3), (ok) => { waitFor(l, 'files', 24); if (ok) { st.earn(900); g.audio.cash(); g.toast('A rival firm pays $900 for the files', 'good'); } else { this.hot(1); g.toast('Security noticed you', 'bad'); } }) };
+      case 'safe': return !ready(l, 'safe') ? { text: 'The safe is empty', run: () => {} } : { text, run: () => this.play(new Timing('Safe', 6, 0.62, 0.15, 3), (ok) => { waitFor(l, 'safe', 48); if (ok) { st.earn(3200); this.respect(8); g.audio.cash(); g.toast('You took $3,200 from the safe', 'good'); this.hot(2); } else { this.hot(2); g.audio.beep(880, 0.6); g.toast('The alarm is ringing', 'bad'); } }) };
       case 'cell': return this.unlocked ? null : { text, run: () => this.play(new Timing('Cell lock', 4, 0.6, 0.16, 3), (ok) => { if (ok) { this.unlocked = true; g.player.teleport({ x: at.x, y: g.inside!.room.y + 0.05, z: at.z + 2 }, 0); g.toast('The cell is open. Get to the door.', 'good'); } else { g.toast('A guard heard you', 'bad'); this.sentence(3); g.leaveRoom(); } }) };
     } return null;
   }
@@ -153,7 +157,7 @@ export class Life {
   power(s: Skill) { return boost[s](this.l.skills[s]); }
 
   update(dt: number) {
-    const g = this.g, pl = g.player, v = pl.vehicle, id = g.inside?.room.id ?? ''; this.l.hours += dt / 60; if (id !== this.room) this.setRoom(id); this.timing?.update(dt); if (this.timing && (g.input.hit('jump') || pl.dead)) { if (pl.dead) this.finish(false); else this.press(); }
+    const g = this.g, pl = g.player, v = pl.vehicle, id = g.inside ? g.inside.room.id + (g.level ? '#' + g.level : '') : ''; this.l.hours += dt / 60; if (id !== this.room) this.setRoom(id); this.timing?.update(dt); if (this.timing && (g.input.hit('jump') || pl.dead)) { if (pl.dead) this.finish(false); else this.press(); }
     if (this.hold) { this.rob(dt); if (g.combat.def.gun) pl.char.upper('aim'); }
     for (const p of [...this.people, ...this.guests]) { p.t -= dt; if (p.every && p.t <= 0 && !p.c.acting) { p.t = 3 + rnd() * 5; p.c.act(p.every, 1); } if (!p.c.acting) p.c.play(p.clip); p.c.update(dt); } if (this.floor.length) { const k = Math.floor(g.time * 2) & 1; this.floor.forEach((f, i) => f.setEnabled(i === k)); }
     if (this.dancing && (pl.speed > 0.5 || v || pl.dead || (g.sky.hour > 5 && !g.inside && !this.guests.length))) this.dancing = false; pl.dance = this.dancing; pl.fit = this.power('stamina');

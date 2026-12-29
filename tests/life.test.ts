@@ -4,6 +4,7 @@ import { Blackjack, REELS, REDS, roulettePay, slotPay, total } from '../src/game
 import { State } from '../src/game/state';
 import { ALL_PLACES, placeById } from '../src/world/layout';
 import { ROOMS } from '../src/world/interiors';
+import { STEP, floorAt } from '../src/world/floors';
 import { rng } from '../src/core/math';
 
 describe('city life', () => {
@@ -16,6 +17,7 @@ describe('city life', () => {
   it('skills grow, slow down and stay in range', () => { const l = freshLife(); train(l, 'strength', 5); const a = l.skills.strength; l.skills.strength = 90; train(l, 'strength', 5); expect(l.skills.strength - 90).toBeLessThan(a); for (let i = 0; i < 1000; i++) train(l, 'strength', 5); expect(l.skills.strength).toBe(100); expect(boost.stamina(100)).toBeGreaterThan(0.3); expect(boost.strength(100)).toBeLessThan(1.7); expect(rank(0)).toBe('Newcomer'); expect(rank(5000)).toBe('Legend'); });
   it('timing game can be won and lost', () => { const t = new Timing('lock', 3, 0.7, 0.16, 3, rng(4)); for (let i = 0; i < 5000 && t.done == null; i++) { t.update(1 / 60); if (Math.abs(t.pos - t.zone) < 0.03) t.press(); } expect(t.done).toBe(true); const b = new Timing('lock', 3, 0.7, 0.16, 2, rng(4)); b.pos = b.zone > 0.5 ? 0 : 1; b.press(); b.press(); expect(b.done).toBe(false); });
   it('rooms have an exit and reachable spots', () => { for (const r of Object.values(ROOMS)) { const hx = r.hx ?? 7, hz = r.hz ?? 6; for (const s of [r.exit, ...r.spots]) { expect(Math.abs(s.x - r.x), r.id).toBeLessThan(hx); expect(Math.abs(s.z - r.z), r.id).toBeLessThan(hz); } } const l = Object.values(ROOMS); for (const a of l) for (const b of l) if (a !== b) expect(Math.abs(a.x - b.x)).toBeGreaterThan((a.hx ?? 7) + (b.hx ?? 7) + 20); });
+  it('tall buildings have a lift on every storey, and everything on a storey that exists', () => { for (const r of Object.values(ROOMS)) if (r.floors) { r.floors.forEach((_, f) => { expect(r.spots.some((s) => s.id === 'floors' && s.f === f), r.id + f).toBe(true); expect(floorAt(r, r.y + f * STEP + 0.03)).toBe(f); }); for (const s of [...r.spots, ...r.people!]) expect(s.f! < r.floors.length, r.id).toBe(true); for (const a of r.spots) for (const b of r.spots) if (a !== b && a.f === b.f) expect(Math.hypot(a.x - b.x, a.z - b.z), a.id + b.id).toBeGreaterThan(3); expect(placeById(r.id), r.id).toBeTruthy(); } });
   it('gathers people away from markers, and places do not overlap', () => { for (const a of ALL_PLACES) for (const b of ALL_PLACES) if (a !== b) expect(Math.hypot(a.x - b.x, a.z - b.z), a.id + b.id).toBeGreaterThan(14); for (const g of Object.values(GANGS)) for (const p of ALL_PLACES) expect(Math.hypot(p.x - g.x, p.z - g.z), g.name + p.id).toBeGreaterThan(20); });
 });
 describe('casino', () => {

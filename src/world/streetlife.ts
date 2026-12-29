@@ -6,7 +6,7 @@ import { SLAB } from './city';
 import { GANGS } from '../game/underworld';
 
 const INK: RGB = [34, 38, 48];
-const NEON: Record<string, RGB> = { bank: [120, 200, 255], jewel: [150, 230, 255], store1: [110, 220, 140], store2: [110, 220, 140], store3: [110, 220, 140], club: [255, 80, 190], casino: [255, 200, 80], bar: [255, 140, 70], hotel: [140, 210, 230], gym: [255, 160, 60], estate: [230, 230, 240], chop: [255, 90, 70] };
+const NEON: Record<string, RGB> = { bank: [120, 200, 255], jewel: [150, 230, 255], store1: [110, 220, 140], store2: [110, 220, 140], store3: [110, 220, 140], club: [255, 80, 190], casino: [255, 200, 80], bar: [255, 140, 70], hotel: [140, 210, 230], office: [150, 190, 255], mall: [255, 150, 120], gym: [255, 160, 60], estate: [230, 230, 240], chop: [255, 90, 70] };
 /** Cash machines, lit kerbside signs, gang corners and the beach party stage. */
 export function buildStreetLife(s: Statics) {
   for (const a of ATMS) { const y = heightAt(a.x, a.z) + SLAB, c = Math.cos(a.yaw), n = Math.sin(a.yaw), g = s.near(a.x, a.z); s.solid(a.x, y + 0.95, a.z, 0.38, 0.95, 0.38, [46, 92, 150]); g.box(a.x + n * 0.39, y + 1.35, a.z + c * 0.39, Math.abs(c) * 0.24 + 0.02, 0.17, Math.abs(n) * 0.24 + 0.02, [150, 225, 255], { flag: 254 }); g.box(a.x, y + 2.05, a.z, 0.42, 0.14, 0.42, [90, 190, 255], { flag: 254 }); }

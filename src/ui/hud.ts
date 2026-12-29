@@ -26,6 +26,8 @@ export class Hud {
   show(on: boolean) { this.root.classList.toggle('off', !on); }
   private set(k: string, html: string | null) { if (this.last.get(k) === (html ?? '\0')) return; this.last.set(k, html ?? '\0'); const e = this.el[k]; e.hidden = html == null; if (html != null) e.innerHTML = html; }
   private scale(k: string, v: number) { (this.el[k].querySelector('i') as HTMLElement).style.transform = `scaleX(${Math.max(0, Math.min(1, v)).toFixed(3)})`; }
+  /** Names the storey just reached. */
+  floor(name: string, n: number) { this.big(name, 1.6, n ? `Floor ${n}` : 'Ground floor'); }
   big(t: string, dur = 2, sub = '') { this.el.big.innerHTML = esc(t) + (sub ? `<small>${esc(sub)}</small>` : ''); this.el.big.classList.add('on'); this.bigT = dur; } warn(t: string) { this.set('warn', esc(t)); this.warnT = 0.25; } flash() { this.hurtT = 0.5; }
   /** White blink when a photo is taken. */
   shutter() { const e = this.el.snap; e.classList.remove('on'); void e.offsetWidth; e.classList.add('on'); }

@@ -32,6 +32,7 @@ import { sharpness, PRESET, loadSettings, type Settings } from '../core/settings
 import { damp, dist2, wrapAngle, type V3 } from '../core/math';
 import type { Vehicle } from '../entities/vehicle';
 import { buildInteriors, MOOD, ROOMS, type Room } from '../world/interiors';
+import { STEP, floorAt } from '../world/floors';
 import { Signals, buildSignals } from '../world/signals';
 import { lamps } from '../world/city';
 import { ALL_PLACES, TREASURE, placeById, poolAt } from '../world/layout';
@@ -149,8 +150,13 @@ export class Game {
   goals(): { p: Spot; r: number; ring?: boolean }[] { if (this.races.active) { const a = this.races.ahead(9); return [{ p: a, r: 4 }]; } if (this.story.run) return this.story.run.goals(); return this.isle.park.event ? this.isle.park.goals : this.jobs.goal ? [{ p: this.jobs.goal, r: 5 }] : this.life.goals; }
 
   /** Lamp colour, brightness and size of the room for the shaders. */
-  private roomLight(r: Room | null) { const m = r ? MOOD[r.id] ?? [1, 0.93, 0.82, 1] : [1, 1, 1, 1]; env.vec('eRoom', r?.x ?? 0, r?.z ?? 0, r ? r.hx ?? 7 : 0, r ? r.hz ?? 6 : 0); env.vec('eMood', m[0], m[1], m[2], (r?.h ?? 1.9) * 2); this.sky.lamps = m[3]; this.sky.club = r?.id === 'club'; }
-  enterRoom(id: string) { const r = ROOMS[id], pl = this.player, was = this.inside, back = was?.back ?? { ...pl.pos }, yaw = was?.yaw ?? pl.yaw; void this.hud.fade('', '', '', () => { this.inside = { room: r, back, yaw }; pl.teleport({ x: r.x, y: r.y + 0.05, z: r.hz ? r.exit.z - (id === 'jail' ? 3.8 : 2) : r.z + 1.4 }, Math.PI); this.camera.yaw = Math.PI; this.sky.indoor = true; this.roomLight(r); this.camera.cut(); }, 0); }
+  /** Storey of the building the player is on. */
+  level = 0;
+  private storeys() { const r = this.inside?.room; if (!r?.floors) { this.level = 0; this.sky.storey = 0; return; } const f = floorAt(r, this.player.pos.y); if (f === this.level && this.sky.storey === f * STEP) return; this.level = f; this.sky.storey = f * STEP; this.roomLight(r); this.hud.floor(r.floors[f].name, f); }
+  /** Rides the lift to another storey. */
+  liftTo(f: number) { const r = this.inside?.room; if (!r) return; this.audio.click(); void this.hud.fade('', r.floors![f].name, r.floors![f].about, () => { this.player.teleport({ x: r.x - 8.6, y: r.y + f * STEP + 0.05, z: r.z - 7.6 }, 0); this.camera.yaw = 0; this.storeys(); this.camera.cut(); }, 350); }
+  private roomLight(r: Room | null) { const m = r ? r.floors?.[this.level].mood ?? MOOD[r.id] ?? [1, 0.93, 0.82, 1] : [1, 1, 1, 1]; env.vec('eRoom', r?.x ?? 0, r?.z ?? 0, r ? r.hx ?? 7 : 0, r ? r.hz ?? 6 : 0); env.vec('eMood', m[0], m[1], m[2], (r?.h ?? 1.9) * 2); this.sky.lamps = m[3]; this.sky.club = r?.id === 'club'; }
+  enterRoom(id: string) { const r = ROOMS[id], pl = this.player, was = this.inside, back = was?.back ?? { ...pl.pos }, yaw = was?.yaw ?? pl.yaw; void this.hud.fade('', '', '', () => { this.inside = { room: r, back, yaw }; this.level = 0; this.sky.storey = 0; pl.teleport({ x: r.x, y: r.y + 0.05, z: r.hz ? r.exit.z - (id === 'jail' ? 3.8 : 2) : r.z + 1.4 }, Math.PI); this.camera.yaw = Math.PI; this.sky.indoor = true; this.roomLight(r); this.camera.cut(); }, 0); }
   leaveRoom() { const i = this.inside; if (!i) return; void this.hud.fade('', '', '', () => { this.inside = null; this.sky.indoor = false; this.roomLight(null); this.player.teleport(i.back, i.yaw + Math.PI); this.camera.cut(); if (i.room.id === 'jail' && this.life.unlocked) this.life.hot(2); }, 0); }
   sleep() { void this.hud.fade('', 'Good night', 'Your progress has been saved.', () => { this.life.pass((32 - this.sky.hour) % 24); this.sky.hour = 8; this.player.health = 100; this.rollWeather(); void this.save(); }, 900); }
   private rollWeather() { const r = Math.random(); this.sky.weather = r < 0.62 ? 'clear' : r < 0.85 ? 'cloudy' : 'rain'; this.weatherT = 150 + Math.random() * 200; }
@@ -198,7 +204,7 @@ export class Game {
       if (!this.races.active && !this.story.run) for (const q of this.story.open) { const p = this.story.marker(q); if (dist2(p.x, p.z, f.x, f.z) < 220) m.beam({ x: p.x, y: this.groundAt(p.x, p.z), z: p.z }, 1.5, '#ffc94d', 7); }
       if (!this.races.active) for (const p of ALL_PLACES) if (dist2(p.x, p.z, f.x, f.z) < 110) m.beam({ x: p.x, y: this.groundAt(p.x, p.z), z: p.z }, 1.2, '#3fc1b0', 2.4);
       for (const q of this.goals()) { const y = q.p.y ?? Math.max(0, this.groundAt(q.p.x, q.p.z)), at = { x: q.p.x, y, z: q.p.z }; if (q.ring) m.ring(at, q.r * 0.6, '#ff7a45', f); else if (dist2(at.x, at.z, f.x, f.z) < 600) m.beam(at, Math.min(q.r, 6) * 0.7, '#ff7a45', q.p.y != null ? 40 : 14); }
-    } else { m.beam({ x: this.inside.room.exit.x, y: this.inside.room.y, z: this.inside.room.exit.z }, 0.8, '#ffe2b8', 1.2); for (const s of this.inside.room.spots) m.beam({ x: s.x, y: this.inside.room.y, z: s.z }, 0.7, '#3fc1b0', 1.2); } m.end();
+    } else { const r = this.inside.room, y = r.y + this.level * STEP * (r.floors ? 1 : 0); if (!this.level) m.beam({ x: r.exit.x, y, z: r.exit.z }, 0.8, '#ffe2b8', 1.2); for (const s of r.spots) if ((s.f ?? 0) === this.level) m.beam({ x: s.x, y, z: s.z }, 0.7, s.id === 'floors' ? '#7fb4ff' : '#3fc1b0', 1.2); } m.end();
     this.gems.forEach((g, i) => { const t = TREASURE[i], on = !got.includes(i) && dist2(t.x, t.z, f.x, f.z) < 130; g.m.setEnabled(on); if (on) { g.m.rotationQuaternion = null; g.m.rotation.y = this.time * 2; g.m.position.y = g.y - 0.35 + Math.sin(this.time * 2.4) * 0.12; } });
   }
 
@@ -206,11 +212,11 @@ export class Game {
     const raw = this.engine.getDeltaTime() / 1000, dt = Math.min(0.1, raw), i = this.input; this.frameMs += (raw * 1000 - this.frameMs) * 0.05; this.fps = 1000 / this.frameMs; i.poll(dt); this.menus.nav(dt);
     if (this.started) { const esc = i.hitAny('pause'), map = i.hitAny('map'); if (esc || map) { if (this.menus.isOpen) { if (performance.now() - this.menuAt > 250) this.menus.close(); } else if (!this.busy) this.pauseMenu(map ? 'map' : undefined); } }
     if (!this.paused) {
-      this.time += dt; if (this.started) this.play(dt); if (!this.inside) { this.traffic.update(dt); this.peds.update(dt); if (this.started) { this.police.update(dt); this.life.gangs.update(dt); this.drops.update(dt); } this.isle.update(dt); }
+      this.time += dt; if (this.started) this.play(dt); this.storeys(); if (!this.inside) { this.traffic.update(dt); this.peds.update(dt); if (this.started) { this.police.update(dt); this.life.gangs.update(dt); this.drops.update(dt); } this.isle.update(dt); }
       this.update?.(dt); this.phys.update(dt); this.fleet.view(this.phys.alpha, dt); this.ride(); this.player.view(this.phys.alpha, dt); const pl = this.player;
       this.chute!.setEnabled(pl.chute); if (pl.chute) { const p = pl.at(this.phys.alpha); this.chute!.position.set(p.x, p.y, p.z); this.chute!.rotationQuaternion = null; this.chute!.rotation.y = pl.yaw; }
       const v = pl.vehicle, t = v ? v.root.position : pl.at(this.phys.alpha);
-      this.camera.aim = this.combat.aiming; this.camera.low = pl.crouch; if (this.started) this.camera.update(dt, t, { x: i.lookX, y: i.lookY, zoom: i.zoom }, v, v ? v.yaw : pl.yaw, this.inside ? this.inside.room.y : poolAt(t.x, t.y, t.z) ?? heightAt(this.camera.eye.x, this.camera.eye.z)); else this.titleShot(dt);
+      this.camera.aim = this.combat.aiming; this.camera.low = pl.crouch; if (this.started) this.camera.update(dt, t, { x: i.lookX, y: i.lookY, zoom: i.zoom }, v, v ? v.yaw : pl.yaw, this.inside ? this.inside.room.y + (this.inside.room.floors ? Math.max(0, pl.pos.y - this.inside.room.y - 0.2) : 0) : poolAt(t.x, t.y, t.z) ?? heightAt(this.camera.eye.x, this.camera.eye.z)); else this.titleShot(dt);
       if (this.started && !v) pl.char.setVisible(this.camera.gap > 0.95);
       const eye = this.camera.eye; this.sky.underwater = eye.y < this.water.heightAt(eye.x, eye.z) - 0.05; this.cull(dt, eye); if (!this.started) this.sky.rate = 0; else this.sky.rate = 1 / 60; this.sky.update(dt, eye); this.water.update(dt, eye, this.sky); this.wakes.update(dt, eye); this.sealife?.update(this.paused ? 0 : dt, eye); env.vec('eMisc', this.time % 3600, eye.x, eye.z, TREE_LOD(this.preset.near)); this.grass?.update(eye); this.fx.update(dt, eye, this.inside ? 0 : this.sky.wet); const lit = Math.round(this.sky.night * 48) / 50; if (lit !== this.mats.lights.level) { this.mats.lights.level = lit; this.mats.world.markDirty(true); } this.signals.update(this.time); this.wheel.update(this.time, Math.hypot(eye.x - 180, eye.z - 992) > this.sky.viewDist); this.glow.update(dt, eye, this.camera.yaw, this.sky.night, this.fleet.list, this.time); this.shadows(dt, this.started ? t : this.titleAt); if (this.started) this.hud.update(dt); this.audio.update(dt);
     }

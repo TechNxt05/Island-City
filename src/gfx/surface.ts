@@ -200,7 +200,7 @@ if(eSunC.w>.02&&normalW.y>.6&&surf!=5){ float lush=smoothstep(.02,.07,baseColor.
       CUSTOM_FRAGMENT_BEFORE_FOG: `
 #ifdef K_WORLD
 #ifndef TONED
-if(eRoom.z>0.){ vec2 rel=vPositionW.xz-eRoom.xy,d=max(eRoom.zw-abs(rel),0.),c=(fract(rel/3.2)-.5)*3.2; float hy=vPositionW.y-60.,H=eMood.w,ao,li; bool club=eGain.w>.5;
+if(eRoom.z>0.){ vec2 rel=vPositionW.xz-eRoom.xy,d=max(eRoom.zw-abs(rel),0.),c=(fract(rel/3.2)-.5)*3.2; float hy=vPositionW.y-60.-eLift.w,H=eMood.w,ao,li; bool club=eGain.w>.5;
  if(abs(normalW.y)>.6){ ao=.6+.4*smoothstep(0.,1.7,min(d.x,d.y)); li=normalW.y>0.?exp(-dot(c,c)*.75)*.75:0.; if(normalW.y<0.&&hy>H-.6){ float q=length(c); color.rgb*=mix(vec3(1.,.96,.9),eMood.rgb,.6); if(!club) roomE+=eMood.rgb*(smoothstep(.17,.14,q)*1.5+exp(-q*3.)*.16); } }
  else { float al=abs(normalW.x)>.6?rel.y:rel.x,cc=(fract(al/3.2)-.5)*3.2; ao=(.72+.28*smoothstep(0.,1.5,max(d.x,d.y)))*(.7+.3*smoothstep(0.,1.1,hy)); li=min(d.x,d.y)<.6?exp(-cc*cc*mix(3.5,.9,clamp((H-hy)/H,0.,1.)))*smoothstep(0.,H*.9,hy)*.6:.12; }
  if(club){ li*=.15; if(normalW.y>.6) for(int i=0;i<5;i++){ float fi=float(i); vec2 s=vec2(sin(eMisc.x*.7+fi*1.9)*7.,cos(eMisc.x*.53+fi*2.3)*6.)-rel; vec3 hue=.5+.5*cos(fi*2.1+eMisc.x*.4+vec3(0.,2.1,4.2)); color.rgb+=(baseColor.rgb+.06)*hue*exp(-dot(s,s)*.55)*1.6; } }

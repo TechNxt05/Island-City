@@ -7,7 +7,7 @@ import type { V3 } from '../core/math';
 export const ENV_GLSL = `layout(std140) uniform Env { vec4 eTop; vec4 eHor; vec4 eSun; vec4 eSunC; vec4 eGrade; vec4 eLift; vec4 eGain; vec4 eMisc; vec4 eRoom; vec4 eMood; vec4 eCloud; vec4 eSea; };
 /* eCloud: how far the clouds have drifted, how dark their shadow is, and their size. eSea: daylight that reaches into the water, and 1 while the camera is under it. */
 /* Rooms: eRoom is the middle and half size, eMood the lamp colour and ceiling height. Shiny things indoors see the ceiling lamps. */
-vec3 roomSky(vec3 r,vec3 p){ vec3 m=eMood.rgb; if(r.y<.02) return m*mix(.34,.16,smoothstep(0.,-.4,r.y)); vec2 h=p.xz+r.xz*((eMood.w-(p.y-60.))/r.y),o=abs(h-eRoom.xy)-eRoom.zw; if(max(o.x,o.y)>0.) return m*.34; vec2 c=(fract((h-eRoom.xy)/3.2)-.5)*3.2; return m*(.26+3.2*smoothstep(.5,.12,length(c))); }
+vec3 roomSky(vec3 r,vec3 p){ vec3 m=eMood.rgb; if(r.y<.02) return m*mix(.34,.16,smoothstep(0.,-.4,r.y)); vec2 h=p.xz+r.xz*((eMood.w-(p.y-60.-eLift.w))/r.y),o=abs(h-eRoom.xy)-eRoom.zw; if(max(o.x,o.y)>0.) return m*.34; vec2 c=(fract((h-eRoom.xy)/3.2)-.5)*3.2; return m*(.26+3.2*smoothstep(.5,.12,length(c))); }
 vec3 skyAt(vec3 r){ vec3 c=mix(eHor.rgb,eTop.rgb,1.-pow(1.-max(r.y,0.),3.2)); return mix(c,eHor.rgb*vec3(.42,.42,.44),smoothstep(.02,-.25,r.y)); }
 vec3 sunHaze(vec3 r){ float s=max(dot(r,eSun.xyz),0.),q=s*s*s*s; return eSunC.rgb*(q*q*q*q*q*q*.28+q*s*.12)*(1.-eSun.w); }
 vec3 grade(vec3 c){ c*=eGrade.x; float l=dot(c,vec3(.3,.59,.11)); c=max(mix(vec3(l),c,eGrade.y),0.); vec3 k=c/(1.+max(c-.82,0.)*.9); k=mix(k,k*k*(3.-2.*min(k,1.)),eGrade.z); return k*eGain.rgb+eLift.rgb*(1.-clamp(l,0.,1.)); }
