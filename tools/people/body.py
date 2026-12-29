@@ -44,6 +44,11 @@ class Human:
                 for w, kw in ax(weight, 'weight'):
                     if km * kw > 0: V += ka * km * kw * s.target(f'universal-{sex}-{a}-{m}-{w}')
         return V
+    def features(s, V, face):
+        """Moves the face by named MakeHuman shapes, such as {'nose/nose-hump-incr': .4}. A star stands for left and right."""
+        for n, k in face.items():
+            for m in ([n.replace('*', 'l'), n.replace('*', 'r')] if '*' in n else [n]): V = V + k * s.target('../' + m)
+        return V
     def curl(s, P, at, angles=(38, 50, 30), thumb=18):
         """Relaxes the fingers. at(name) gives a joint in the same space as P."""
         out = P.copy(); D = np.zeros_like(P); raw = s.raw

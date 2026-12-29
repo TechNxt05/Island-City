@@ -20,7 +20,9 @@ export class Player {
   /** Short tumble that avoids hits. */
   dodge(camYaw: number, m: { x: number; y: number }) { if (this.roll > 0 || !this.grounded || this.stamina < 0.2 || this.swimming || this.stun > 0) return; this.stamina -= 0.2; this.roll = 0.62; this.rollYaw = Math.hypot(m.x, m.y) > 0.1 ? Math.atan2(-m.x, m.y) + camYaw : this.yaw; this.char.upper(''); this.char.act('roll', this.char.rigData.length('roll') / 0.66); }
   get rolling() { return this.roll > 0; }
-  setSkin(s: string) { if (s === this.skin) return; this.skin = s; this.char.dispose(); this.char = this.cast.make(s); if (this.vehicle) this.attach(this.vehicle); }
+  /** Changes at once when the look is here, otherwise as soon as it has arrived. */
+  setSkin(s: string) { this.skin = s; if (this.cast.ready(s)) this.change(s); else void this.cast.want(s).then((ok) => { if (ok && this.skin === s) this.change(s); }); }
+  private worn = ''; private change(s: string) { if (s === this.worn) return; this.worn = s; const on = this.char.root.isEnabled(); this.char.dispose(); this.char = this.cast.make(s); this.char.setVisible(on); if (this.vehicle) this.attach(this.vehicle); }
   get speed() { return Math.hypot(this.vel.x, this.vel.z); }
   teleport(p: V3, yaw = this.yaw) { this.carried = false; this.pos = { ...p }; this.prev = { ...p }; this.vel = { x: 0, y: 0, z: 0 }; this.yaw = yaw; this.fallFrom = p.y; this.body.setTranslation({ x: p.x, y: p.y + TALL / 2, z: p.z }, true); }
 

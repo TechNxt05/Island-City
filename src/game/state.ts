@@ -1,3 +1,4 @@
+import { FREE, START, repairLooks } from './looks';
 import { DEFS } from '../entities/vehicleDefs';
 import { repairWeapons, type Weapons } from './weapons';
 import { freshLife, repairLife, type LifeSave } from './underworld';
@@ -7,10 +8,10 @@ export interface SaveData {
   v: 1; money: number; earned: number; skin: string; skins: string[]; garage: OwnedVehicle[]; missionsDone: string[]; best: Record<string, number>; treasure: number[]; jumps: number[]; stats: Partial<Record<Stat, number>>; hour: number; x: number; z: number; yaw: number; seenHelp: string[]; weapons: Weapons; armour: number; dino: DinoSave; life: LifeSave;
 }
 export interface DinoSave { photos: string[]; eggs: number[]; caught: Record<string, number> }
-export const freshSave = (): SaveData => ({ v: 1, money: 250, earned: 0, skin: 'male-a', skins: ['male-a'], garage: [], missionsDone: [], best: {}, treasure: [], jumps: [], stats: {}, hour: 9.5, x: -240, z: -211, yaw: 0, seenHelp: [], weapons: {}, armour: 0, dino: { photos: [], eggs: [], caught: {} }, life: freshLife() });
+export const freshSave = (): SaveData => ({ v: 1, money: 250, earned: 0, skin: START, skins: [...FREE], garage: [], missionsDone: [], best: {}, treasure: [], jumps: [], stats: {}, hour: 9.5, x: -240, z: -211, yaw: 0, seenHelp: [], weapons: {}, armour: 0, dino: { photos: [], eggs: [], caught: {} }, life: freshLife() });
 export const MOD_COST = { engine: [800, 2200, 5000], armour: [600, 1500, 3500], grip: [500, 1400, 3200] } as const;
 export type Mod = keyof typeof MOD_COST;
-export const SKIN_COST = 400, REPAIR = (missing: number) => Math.ceil(missing * 3), RESPRAY = 120, MEAL = 25, GARAGE_SLOTS = 12;
+export const REPAIR = (missing: number) => Math.ceil(missing * 3), RESPRAY = 120, MEAL = 25, GARAGE_SLOTS = 12;
 
 /** Player progress and money rules, with no rendering attached. */
 export class State {
@@ -19,7 +20,7 @@ export class State {
   /** Accepts old or damaged saves without crashing the game. */
   static repair(d?: Partial<SaveData> | null): SaveData {
     const f = freshSave(); if (!d || typeof d !== 'object') return f; const num = (v: unknown, q: number) => (typeof v === 'number' && Number.isFinite(v) ? v : q), arr = <T>(v: unknown, ok: (x: T) => boolean): T[] => (Array.isArray(v) ? (v as T[]).filter(ok) : []);
-    const skins = arr<string>(d.skins, (s) => typeof s === 'string'); if (!skins.includes(f.skin)) skins.push(f.skin); const skin = typeof d.skin === 'string' && skins.includes(d.skin) ? d.skin : f.skin;
+    const { skin, skins } = repairLooks(d.skin, d.skins);
     return { v: 1, money: Math.max(0, Math.floor(num(d.money, f.money))), earned: Math.max(0, num(d.earned, 0)), skin, skins, garage: arr<OwnedVehicle>(d.garage, (o) => !!o && !!DEFS[o.id]).slice(0, GARAGE_SLOTS), missionsDone: arr<string>(d.missionsDone, (s) => typeof s === 'string'), best: typeof d.best === 'object' && d.best ? Object.fromEntries(Object.entries(d.best).filter(([, v]) => Number.isFinite(v))) : {}, treasure: arr<number>(d.treasure, Number.isInteger), jumps: arr<number>(d.jumps, Number.isInteger), stats: typeof d.stats === 'object' && d.stats ? d.stats : {}, hour: num(d.hour, f.hour) % 24, x: num(d.x, f.x), z: num(d.z, f.z), yaw: num(d.yaw, 0), seenHelp: arr<string>(d.seenHelp, (s) => typeof s === 'string'), weapons: repairWeapons(d.weapons), armour: Math.max(0, Math.min(100, num(d.armour, 0))), dino: { photos: arr<string>(d.dino?.photos, (s) => typeof s === 'string'), eggs: arr<number>(d.dino?.eggs, Number.isInteger), caught: d.dino?.caught && typeof d.dino.caught === 'object' ? Object.fromEntries(Object.entries(d.dino.caught).filter(([, v]) => Number.isFinite(v))) : {} }, life: repairLife(d.life) };
   }
   get money() { return this.d.money; }

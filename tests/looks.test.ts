@@ -1,0 +1,10 @@
+import { describe, expect, it } from 'vitest';
+import { existsSync } from 'node:fs';
+import { DYES, FREE, PEOPLE, START, WEARS, canDye, readLook, repairLooks, writeLook } from '../src/game/looks';
+import { State } from '../src/game/state';
+
+describe('characters and outfits', () => {
+  it('offers as many women as men, and a file for every look', () => { expect(PEOPLE.filter((p) => p.sex === 'men').length).toBe(PEOPLE.filter((p) => p.sex === 'women').length); for (const p of PEOPLE) for (const w of WEARS) { expect(existsSync(`public/assets/cast/${p.id}-${w.id}.bin`), p.id + w.id).toBe(true); for (let d = 0; d <= DYES.length; d++) { const l = readLook(writeLook({ who: p, wear: w, dye: d }))!; expect(l.who).toBe(p); expect(l.wear).toBe(w); expect(l.dye).toBe(canDye(w, p) ? d : 0); } } });
+  it('keeps the clothes of old saves', () => { const a = repairLooks('female-b', ['male-a', 'female-b', 'male-c']); expect(a.skin).toBe('elena/gala'); expect(new Set(a.skins)).toEqual(new Set([...FREE, 'gala', 'suit'])); expect(repairLooks('male-e', ['male-a', 'male-e']).skin).toBe('leo/beach'); });
+  it('survives nonsense, and never wears what is not owned', () => { for (const bad of [null, 3, 'x', 'leo', 'leo/none', 'nobody/casual', {}]) expect(repairLooks(bad, bad).skin).toBe(START); expect(repairLooks('zara/gala/3', []).skin).toBe('zara/casual'); expect(repairLooks('zara/gala/3', ['gala']).skin).toBe('zara/gala/3'); expect(repairLooks('zara/gala/99', ['gala']).skin).toBe('zara/gala'); const s = State.repair(JSON.parse(JSON.stringify(State.repair({ skin: 'mei/sport/2', skins: ['sport'] } as never)))); expect(s.skin).toBe('mei/sport/2'); });
+});

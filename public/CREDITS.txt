@@ -14,6 +14,7 @@ ISLAND CITY - CREDITS AND LICENCES
 
 People, moves and animals (CC0 1.0, public domain)
   Bodies and faces: MakeHuman base mesh and shapes, makehumancommunity.org (CC0 assets). Refitted for this game.
+  The eight characters the player can choose, their faces, hair and outfits, were made for this game from the same shapes.
   Clothes, hair and hats (tools/people), made in code on those bodies.
   Moves and animals by Quaternius, quaternius.com. Modified for this game: merged, recoloured, retargeted.
   - Universal Animation Library

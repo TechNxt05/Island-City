@@ -12,7 +12,10 @@ srgb = lambda c: np.where(c <= 0.0031308, c * 12.92, 1.055 * np.power(np.maximum
 
 def one(a):
     folder, work, name = a; import body, wear, shape
-    h = body.Human(folder); sex = name.split('/')[0]; s, parts = wear.dressed(h, name, {sex: wear.skeleton(h, sex)}); lv = {}
+    h = body.Human(folder); sex = name.split('/')[0]; s, parts = wear.dressed(h, name, {sex: wear.skeleton(h, sex)}); return levels(parts, work, name)
+def levels(parts, work, name):
+    """Simplifies one dressed person into a near and a far body, shades them and keeps them in the work folder."""
+    import shape; lv = {}
     near = [p.simplify(p.keep) for p in parts]; P, N, C, W, col, tag, F = shape.join(near); ao = shape.shade(P, N, F); ao = np.where((tag % 16) == shape.HAIR, .55 + .45 * ao, .38 + .62 * ao); lv[''] = (P, N, C, W, col * ao[:, None], tag, F)
     far = [p.simplify(min(1, p.far / p.keep)) for p in near_far(parts, near) if p.far > 0]; Q = shape.join(far); i, _ = shape.near(Q[0], P); lv['#far'] = (*Q[:4], Q[4] * ao[i][:, None], *Q[5:])
     f = os.path.join(work, name.replace('/', '_') + '.npz'); np.savez(f, **{f'{k}|{j}': v for k, t in lv.items() for j, v in enumerate(t)}); return f'{name}: {len(F)} triangles near, {len(Q[6])} far, {len(P)} points'
@@ -23,6 +26,21 @@ def near_far(parts, near):
 def pack(a):
     """Differences along the list, low bytes then high bytes: squeezes far better. Undone by unpack() in src/entities/rig.ts."""
     d = np.diff(np.vstack([np.zeros((1, a.shape[1])), a]), axis=0).astype(int).T.ravel().astype('<i4').astype('<u2'); return np.concatenate([(d & 255).astype('u1'), (d >> 8).astype('u1')])
+PARENT = [-1, 0, 1, 2, 3, 4, 3, 6, 7, 8, 3, 10, 11, 12, 0, 14, 15, 0, 17, 18]
+def fitted(h, sex, rest):
+    """How the shared skeleton turns from the shape's rest pose to the library's: joints before and after, and the turns."""
+    import body, wear, moves; B, M = body.BONES, moves.MAP; J, _ = wear.skeleton(h, sex); at = dict(zip(B, J)); al = {}
+    for b in B: al[b] = moves.between(at[moves.AIM[b]] - at[b], rest[M[moves.AIM[b]]][:3, 3] - rest[M[b]][:3, 3]) if b in moves.AIM else al['LowerArm' + b[4:]] if b.startswith('Hand') else np.array([0, 0, 0, 1.0])
+    # Straighten arms and legs to the library's rest pose, so hands point the way the game expects.
+    off = [J[i] - J[PARENT[i]] if PARENT[i] >= 0 else J[0] for i in range(20)]; turned = J.copy(); turn = np.array([al[b] for b in B])
+    for i in range(1, 20): turned[i] = turned[PARENT[i]] + moves.qrot(turn[PARENT[i]], off[i])
+    return (J, turned, turn), turned
+def encode(d, lv, fit, sex, put):
+    """Turns one body into the library's rest pose and writes its points compactly."""
+    import moves
+    P, N, C, W, col, tag, F = [d[f'{lv}|{j}'] for j in range(7)]; J0, J1, tq = fit; P = sum(W[:, i:i + 1] * (moves.qrot(tq[i], P - J0[i]) + J1[i]) for i in range(20)); N = sum(W[:, i:i + 1] * moves.qrot(tq[i], N) for i in range(20)); N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9); o = np.argsort(-W, 1)[:, :4]; w = np.take_along_axis(W, o, 1); w /= np.maximum(w.sum(1, keepdims=True), 1e-9); wq = (np.floor(w * 255) // 6 * 6).astype(int); wq[:, 0] += 255 - wq.sum(1); rgba = np.column_stack([(srgb(np.clip(col, 0, 1)) * 255).round(), tag])
+    key = np.column_stack([(P * 8192).round(), (N * 60).round(), rgba, o, wq]).astype(int); _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); F = inv.ravel()[F]; F = F[(F[:, 0] != F[:, 1]) & (F[:, 1] != F[:, 2]) & (F[:, 0] != F[:, 2])]; seen, order = np.unique(F.ravel(), return_index=True); rank = np.empty(len(first), int); perm = seen[np.argsort(order)]; rank[perm] = np.arange(len(perm)); F = rank[F]; P, N, C, o, wq, rgba = (x[first][perm] for x in (P, N, C, o, wq, rgba))
+    return {'skel': sex, 'v': len(P), 't': F.size, 'packed': 1, 'pos': put(pack((P * 8192).round())), 'nor': put((N * 127).round().astype('i1')), 'col': put(rgba.astype('u1')), 'bone': put(o.astype('u1')), 'weight': put(wq.astype('u1')), 'canon': put(pack((np.clip(C / 8.9, -1, 1) * 1023).round() * 32)), 'idx': put(pack(F.reshape(-1, 1)))}
 def main():
     if sys.argv[1] == '--one': print(one(sys.argv[2:5]), flush=True); return
     folder, lib, work, *only = sys.argv[1:]; os.makedirs(work, exist_ok=True); import body, wear, moves
@@ -34,14 +52,9 @@ def main():
     def put(a):
         while len(blob) % 4: blob.append(0)
         o = len(blob); blob.extend(a.tobytes()); return o
-    PARENT = [-1, 0, 1, 2, 3, 4, 3, 6, 7, 8, 3, 10, 11, 12, 0, 14, 15, 0, 17, 18]; fit = {}; info = {'bones': B, 'parent': PARENT, 'skeletons': {}, 'outfits': {}, 'fps': moves.FPS}; M = moves.MAP
+    fit = {}; info = {'bones': B, 'parent': PARENT, 'skeletons': {}, 'outfits': {}, 'fps': moves.FPS}; M = moves.MAP
     for sex in ('men', 'women'):
-        J, _ = wear.skeleton(h, sex); at = dict(zip(B, J)); al = {}
-        for b in B: al[b] = moves.between(at[moves.AIM[b]] - at[b], rest[M[moves.AIM[b]]][:3, 3] - rest[M[b]][:3, 3]) if b in moves.AIM else al['LowerArm' + b[4:]] if b.startswith('Hand') else np.array([0, 0, 0, 1.0])
-        # Straighten arms and legs to the library's rest pose, so hands point the way the game expects.
-        off = [J[i] - J[PARENT[i]] if PARENT[i] >= 0 else J[0] for i in range(20)]; turned = J.copy(); turn = np.array([al[b] for b in B])
-        for i in range(1, 20): turned[i] = turned[PARENT[i]] + moves.qrot(turn[PARENT[i]], off[i])
-        fit[sex] = (J, turned, turn); J = turned; at = dict(zip(B, J)); al = {b: np.array([0, 0, 0, 1.0]) for b in B}
+        fit[sex], turned = fitted(h, sex, rest); J = turned; at = dict(zip(B, J)); al = {b: np.array([0, 0, 0, 1.0]) for b in B}
         # Legs decide how far the hips travel, so that feet neither slide nor float.
         seg = lambda p, n: sum(np.linalg.norm(p(a) - p(c)) for a, c in zip(n, n[1:])); leg = ['UpperLeg.L', 'LowerLeg.L', 'Foot.L']; k = seg(lambda b: at[b], leg) / seg(lambda b: rest[M[b]][:3, 3], leg); Q, H, meta = [], [], {}
         inv = {b: np.linalg.inv(rest[M[b]][:3, :3]) for b in B}
@@ -66,8 +79,6 @@ def main():
     for name in wear.OUTFITS:
         d = np.load(os.path.join(work, name.replace('/', '_') + '.npz'))
         for lv in ('', '#far'):
-            P, N, C, W, col, tag, F = [d[f'{lv}|{j}'] for j in range(7)]; J0, J1, tq = fit[name.split('/')[0]]; P = sum(W[:, i:i + 1] * (moves.qrot(tq[i], P - J0[i]) + J1[i]) for i in range(20)); N = sum(W[:, i:i + 1] * moves.qrot(tq[i], N) for i in range(20)); N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9); o = np.argsort(-W, 1)[:, :4]; w = np.take_along_axis(W, o, 1); w /= np.maximum(w.sum(1, keepdims=True), 1e-9); wq = (np.floor(w * 255) // 6 * 6).astype(int); wq[:, 0] += 255 - wq.sum(1); rgba = np.column_stack([(srgb(np.clip(col, 0, 1)) * 255).round(), tag])
-            key = np.column_stack([(P * 8192).round(), (N * 60).round(), rgba, o, wq]).astype(int); _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); F = inv.ravel()[F]; F = F[(F[:, 0] != F[:, 1]) & (F[:, 1] != F[:, 2]) & (F[:, 0] != F[:, 2])]; seen, order = np.unique(F.ravel(), return_index=True); rank = np.empty(len(first), int); perm = seen[np.argsort(order)]; rank[perm] = np.arange(len(perm)); F = rank[F]; P, N, C, o, wq, rgba = (x[first][perm] for x in (P, N, C, o, wq, rgba))
-            info['outfits'][name + lv] = {'skel': name.split('/')[0], 'v': len(P), 't': F.size, 'packed': 1, 'pos': put(pack((P * 8192).round())), 'nor': put((N * 127).round().astype('i1')), 'col': put(rgba.astype('u1')), 'bone': put(o.astype('u1')), 'weight': put(wq.astype('u1')), 'canon': put(pack((np.clip(C / 8.9, -1, 1) * 1023).round() * 32)), 'idx': put(pack(F.reshape(-1, 1)))}
+            info['outfits'][name + lv] = encode(d, lv, fit[name.split('/')[0]], name.split('/')[0], put)
     open(os.path.join(OUT, 'people.bin'), 'wb').write(gzip.compress(bytes(blob), 9, mtime=0)); json.dump(info, open(os.path.join(OUT, 'people.json'), 'w'), separators=(',', ':')); print('people.bin', os.path.getsize(os.path.join(OUT, 'people.bin')) // 1024, 'KB')
 if __name__ == '__main__': main()
