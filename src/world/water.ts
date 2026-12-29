@@ -1,55 +1,66 @@
 import { Color3, Constants } from '../gfx/babylonExtra';
 import { Effect, Mesh, RawTexture, ShaderMaterial, Texture, Vector3, VertexData, type Scene } from '../gfx/babylon';
-import { clamp, type V3 } from '../core/math';
+import { type V3 } from '../core/math';
 import { MAIN, fields, heightAt, type Field } from './terrain';
 import type { RenderTargetTexture } from '@babylonjs/core/Materials/Textures/renderTargetTexture';
 import type { Sky } from './sky';
 import { ENV_GLSL, env } from '../gfx/env';
-import { waveHeight } from './waves';
+import { DEPTH_GLSL, WAVE_GLSL, packDepth, swellAt, waveHeight } from './waves';
+import { ripples, weave } from '../gfx/noise';
 
-Effect.ShadersStore.seaVertexShader = `precision highp float; attribute vec3 position; uniform mat4 viewProjection; uniform vec3 eye; uniform float time; varying vec3 w; varying float cres;
-void main(){ vec3 p=position; p.x+=floor(eye.x/8.)*8.; p.z+=floor(eye.z/8.)*8.; float f=clamp(1.-length(position.xz)/700.,0.,1.);
- float a=sin(p.x*.045+time*.9)*.28+sin(p.z*.06+p.x*.02+time*1.15)*.22+sin((p.x-p.z)*.11+time*1.7)*.08; p.y=a*f; cres=a; w=p; gl_Position=viewProjection*vec4(p,1.); }`;
-Effect.ShadersStore.seaFragmentShader = `precision highp float; varying vec3 w; varying float cres; uniform vec3 eye,sun,sunC,sky,fogC; uniform vec2 fogR; uniform float time,light; uniform vec3 area; uniform sampler2D depthT,mirT; uniform mat4 mirM; uniform float mirK;
-${ENV_GLSL}
-float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
-float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
-void main(){ vec3 V=eye-w; float D=length(V); V/=D; vec2 uv=(w.xz-area.xy)/(area.z*2.)+.5; float ground=texture2D(depthT,uv).r*64.-48.;
- float inside=step(0.,uv.x)*step(uv.x,1.)*step(0.,uv.y)*step(uv.y,1.); float depth=mix(46.,-ground,inside);
- float far=clamp(1.-D/420.,0.,1.); vec2 q=w.xz*.35; float e=.35; float a=n(q+time*.7)+.5*n(q*2.3-time*.9),b=n(q+vec2(e,0.)+time*.7)+.5*n((q+vec2(e,0.))*2.3-time*.9),c=n(q+vec2(0.,e)+time*.7)+.5*n((q+vec2(0.,e))*2.3-time*.9);
- vec3 N=normalize(vec3((a-b)*.55*far,1.,(a-c)*.55*far));
- float fr=pow(1.-max(dot(N,V),0.),4.)*.75+.05; vec3 deep=vec3(.02,.17,.30),shal=vec3(.10,.55,.58);
- vec3 col=mix(shal,deep,smoothstep(0.,16.,depth))*light; vec3 R=reflect(-V,N); R.y=abs(R.y); col=mix(col,eye.y<0.?sky:mix(sky,skyAt(R)+sunHaze(R)*.6,.8),fr);
- if(mirK>.0){ vec4 mp=mirM*vec4(w.x,0.,w.z,1.); vec2 mu=mp.xy/mp.w*.5+.5+N.xz*.06; vec3 mc=texture2D(mirT,clamp(mu,.002,.998)).rgb; col=mix(col,mc,clamp(fr*1.25,0.,.85)*mirK); } float sp=pow(max(dot(N,normalize(V+sun)),0.),180.); col+=sunC*sp*.9;
- float foam=smoothstep(1.5,.0,depth+sin(time*1.1+w.x*.12+w.z*.09)*.5)*step(.42,n(w.xz*.9+time*.35)); col=mix(col,vec3(.95)*light,foam*.8);
- float al=mix(.45,.93,smoothstep(0.,6.,depth)); al=max(al,max(fr,foam*.8)); if(eye.y<0.)al=.55;
+Effect.ShadersStore.seaVertexShader = `precision highp float; attribute vec3 position; uniform mat4 viewProjection; uniform vec3 eye; uniform float time,rough; varying vec3 w; varying vec4 sw; ${WAVE_GLSL} ${DEPTH_GLSL}
+void main(){ vec3 p=position; p.x+=floor(eye.x/8.)*8.; p.z+=floor(eye.z/8.)*8.; float f=clamp(1.-length(position.xz)/700.,0.,1.); vec3 a=swell(p.xz,time); float k=swellAt(seaDepth(p.xz),rough)*f; p.y=a.x*k; sw=vec4(a.yz*k,a.x/.79,k); w=p; gl_Position=viewProjection*vec4(p,1.); }`;
+Effect.ShadersStore.seaFragmentShader = `precision highp float; varying vec3 w; varying vec4 sw; uniform vec3 eye,sun,sunC,sky,fogC; uniform vec2 fogR; uniform float time,light,rough; uniform sampler2D mirT,ripT,weaveT; uniform mat4 mirM; uniform float mirK;
+${ENV_GLSL} ${DEPTH_GLSL}
+vec2 rip(vec2 p){ return texture2D(ripT,p).xy*2.-1.; }
+void main(){ vec3 V=eye-w; float D=length(V); V/=D; vec2 P=w.xz; float depth=seaDepth(P);
+ /* three sizes of wind waves drifting across each other, on top of the swell */
+ float near=clamp(1.-D/90.,0.,1.); vec2 a=rip(P*.021+time*vec2(.006,.004)),b=rip(vec2(P.x*.8-P.y*.6,P.x*.6+P.y*.8)*.067-time*vec2(.011,.017)),c=rip(vec2(P.x*.6+P.y*.8,P.y*.6-P.x*.8)*.23+time*vec2(.05,.03));
+ vec2 s=sw.xy+(a*.16+b*.17)*rough+c*.13*near; vec3 N=normalize(vec3(-s.x,1.,-s.y));
+ float fr=.02+.9*pow(1.-max(dot(N,V),0.),5.); vec3 deep=vec3(.012,.135,.255),mid=vec3(.02,.33,.42),shal=vec3(.12,.60,.60);
+ vec3 col=mix(mix(shal,mid,smoothstep(0.,5.,depth)),deep,smoothstep(3.,22.,depth));
+ float up=max(sw.z,0.)*sw.w+max(a.x+b.y,0.)*.25; col+=vec3(.015,.12,.11)*up*(.45+.9*pow(max(dot(-V.xz,normalize(sun.xz+.001)),0.),2.)); /* light glows through the crests */
+ vec2 cp=(P+sun.xz/max(sun.y,.2)*160.)*eCloud.w+eCloud.xy; float shade=1.-eCloud.z*1.1*smoothstep(.5,.68,texture2D(weaveT,cp).r); col*=light*(.35+.65*shade);
+ vec3 R=reflect(-V,N); R.y=abs(R.y); vec3 rc=skyAt(R)+sunHaze(R)*.6; vec2 q=R.xz/(R.y+.10)*.085+eCloud.xy*.5; float cl=smoothstep(.5,.72,texture2D(weaveT,q,1.).r)*smoothstep(.03,.25,R.y); rc=mix(rc,eHor.rgb*.8+eSunC.rgb*.25,cl*.45);
+ col=mix(col,eye.y<0.?sky:rc,fr);
+ if(mirK>.0){ vec4 mp=mirM*vec4(w.x,0.,w.z,1.); vec2 mu=mp.xy/mp.w*.5+.5+N.xz*.06; vec3 mc=texture2D(mirT,clamp(mu,.002,.998)).rgb; col=mix(col,mc,clamp(fr*1.25,0.,.85)*mirK); }
+ /* sun glitter: a broad path of light, and hard sparkles close by */
+ vec3 H=normalize(V+sun); float nh=max(dot(N,H),0.),far=clamp(D/260.,0.,1.); col+=sunC*(pow(nh,mix(260.,70.,far))*mix(.9,.55,far)+pow(max(dot(normalize(N+vec3(c.x,0.,c.y)*.22),H),0.),1400.)*3.*near)*shade;
+ /* foam: a wash along the beach, lines rolling in, and white caps when it blows */
+ float l1=texture2D(weaveT,P*.055+time*vec2(.004,.003)+a*.02).b,l2=texture2D(weaveT,P*.16-time*vec2(.006,.002)).b,fz=texture2D(weaveT,P*.012).a,lace=l1*.6+l2*.4,d=depth+sw.z*sw.w*.6;
+ float wash=smoothstep(1.1,.05,d+.28*sin(time*.8+fz*18.)),roll=smoothstep(.6,1.,sin(d*2.9+time*1.05+fz*9.))*smoothstep(3.4,.5,d),cap=smoothstep(.72,1.,sw.z*.75+a.x*.3)*smoothstep(.95,1.7,rough+sw.w*.25)*.7;
+ float want=clamp(wash*1.05+roll*.62+cap,0.,1.),foam=smoothstep(1.-want,1.38-want,lace)*step(.01,want)*clamp(1.4-D/500.,0.,1.); col=mix(col,vec3(.96,.98,.98)*light*(.6+.4*shade),foam*.9);
+ float al=mix(.36,.94,1.-exp(-max(depth,0.)*.34)); al=max(al,max(fr,foam*.9)); if(eye.y<0.)al=.55;
  float fg=clamp((D-fogR.x)/(fogR.y-fogR.x),0.,1.); col=mix(col,fogC,fg)+sunHaze(-V)*fg; gl_FragColor=vec4(grade(col),mix(al,1.,fg)); }`;
 
 export class Water {
   /** Set by the optional sea reflections. */
   mirrorOn = false; private mirror: RenderTargetTexture | null = null; private blank: Texture;
-  time = 0; mat: ShaderMaterial; mesh: Mesh;
+  time = 0; /** Height of the swell: 1 on a fair day, more in rain. */ rough = 1; mat: ShaderMaterial; mesh: Mesh;
   constructor(private scene: Scene) {
     const tex = this.depth(MAIN);
     // Fine rings close by, coarse ones out to the horizon.
-    const R = [0, 8, 16, 26, 38, 52, 68, 88, 112, 142, 180, 230, 300, 400, 560, 800, 1200, 2400], S = 48, pos: number[] = [], idx: number[] = [];
+    const R = [0, 8, 16, 26, 38, 52, 68, 88, 112, 142, 180, 230, 300, 400, 560, 800, 1200, 2400], S = 72, pos: number[] = [], idx: number[] = [];
     for (const r of R) for (let i = 0; i <= S; i++) { const a = (i / S) * Math.PI * 2; pos.push(Math.cos(a) * r, 0, Math.sin(a) * r); }
     for (let j = 0; j < R.length - 1; j++) for (let i = 0; i < S; i++) { const a = j * (S + 1) + i, b = a + S + 1; idx.push(a, a + 1, b, b, a + 1, b + 1); }
     const m = (this.mesh = new Mesh('sea', scene)), v = new VertexData(); v.positions = pos; v.indices = idx; v.applyToMesh(m);
-    this.mat = new ShaderMaterial('sea', scene, 'sea', { attributes: ['position'], uniforms: ['viewProjection', 'eye', 'time', 'sun', 'sunC', 'sky', 'fogC', 'fogR', 'light', 'mirM', 'mirK', 'area'], samplers: ['depthT', 'mirT'], uniformBuffers: ['Env'], needAlphaBlending: true }); this.mat.onBindObservable.add(() => env.bind(this.mat.getEffect()));
-    this.mat.backFaceCulling = false; this.mat.setTexture('depthT', tex); this.mat.setTexture('mirT', tex); this.blank = tex; this.mat.setFloat('mirK', 0); m.material = this.mat; m.alwaysSelectAsActiveMesh = true; m.isPickable = false;
+    this.mat = new ShaderMaterial('sea', scene, 'sea', { attributes: ['position'], uniforms: ['viewProjection', 'eye', 'time', 'sun', 'sunC', 'sky', 'fogC', 'fogR', 'light', 'mirM', 'mirK', 'area', 'rough'], samplers: ['depthT', 'mirT', 'ripT', 'weaveT'], uniformBuffers: ['Env'], needAlphaBlending: true }); this.mat.onBindObservable.add(() => env.bind(this.mat.getEffect()));
+    this.mat.backFaceCulling = false; this.mat.setTexture('depthT', tex); this.mat.setTexture('mirT', tex); this.mat.setTexture('ripT', ripples(scene)); this.mat.setTexture('weaveT', weave(scene)); this.blank = tex; this.mat.setFloat('mirK', 0); m.material = this.mat; m.alwaysSelectAsActiveMesh = true; m.isPickable = false;
   }
   update(dt: number, eye: V3, sky: Sky) {
-    this.time += dt; this.survey(eye); const m = this.mat, s = this.scene;
+    this.time += dt; this.survey(eye); const m = this.mat, s = this.scene; this.rough += (1 + sky.wet * 0.6 - this.rough) * Math.min(1, dt * 0.15); m.setFloat('rough', this.rough);
     m.setFloat('time', this.time); m.setVector3('eye', new Vector3(eye.x, eye.y, eye.z)); m.setVector3('sun', sky.dir); m.setColor3('sunC', sky.sun.diffuse.scale(sky.sun.intensity)); m.setColor3('sky', Color3.Lerp(sky.fog, new Color3(0.4, 0.62, 0.85), 0.35 * (1 - sky.night)));
-    if (this.mirror) m.setMatrix('mirM', this.mirror.getReflectionTextureMatrix()); m.setFloat('mirK', this.mirror && this.mirrorOn ? 1 : 0); m.setColor3('fogC', s.fogColor); m.setArray2('fogR', [s.fogStart, s.fogEnd]); m.setFloat('light', 0.18 + 0.82 * (1 - sky.night) * (1 - sky.wet * 0.35));
+    if (this.mirror) m.setMatrix('mirM', this.mirror.getReflectionTextureMatrix()); m.setFloat('mirK', this.mirror && this.mirrorOn ? 1 : 0); m.setColor3('fogC', s.fogColor); m.setArray2('fogR', [s.fogStart, s.fogEnd]); this.light = 0.18 + 0.82 * (1 - sky.night) * (1 - sky.wet * 0.35); m.setFloat('light', this.light); /* seen through deep water where the sea floor is no longer drawn */ s.clearColor.set(0.4 * this.light, 0.42 * this.light, 0.36 * this.light, 1);
   }
+  /** Gives another shader the same waves, sea floor and light. */
+  share(m: ShaderMaterial) { const a = this.area ?? MAIN; m.setFloat('time', this.time); m.setFloat('rough', this.rough); m.setFloat('light', this.light); m.setTexture('depthT', this.depth(a)); m.setVector3('area', new Vector3(a.cx, a.cz, a.half)); }
+  private light = 1;
   private tex = new Map<Field, Texture>(); private area: Field | null = null;
-  private depth(f: Field) { let t = this.tex.get(f); if (t) return t; const d = new Uint8Array(f.grid * f.grid); for (let i = 0; i < d.length; i++) d[i] = clamp(((f.heights[i] + 48) / 64) * 255, 0, 255); t = new RawTexture(d, f.grid, f.grid, Constants.TEXTUREFORMAT_R, this.scene, false, false, Texture.BILINEAR_SAMPLINGMODE); t.wrapU = t.wrapV = Texture.CLAMP_ADDRESSMODE; this.tex.set(f, t); return t; }
+  private depth(f: Field) { let t = this.tex.get(f); if (t) return t; const d = new Uint8Array(f.grid * f.grid); for (let i = 0; i < d.length; i++) d[i] = packDepth(f.heights[i]); t = new RawTexture(d, f.grid, f.grid, Constants.TEXTUREFORMAT_R, this.scene, false, false, Texture.BILINEAR_SAMPLINGMODE); t.wrapU = t.wrapV = Texture.CLAMP_ADDRESSMODE; this.tex.set(f, t); return t; }
   /** Uses the sea floor of the nearest island. */
   private survey(e: V3) { let best = MAIN, bd = Infinity; for (const f of fields) { const d = Math.hypot(e.x - f.cx, e.z - f.cz) - f.half; if (d < bd) { bd = d; best = f; } } if (best === this.area) return; this.area = best; this.mat.setTexture('depthT', this.depth(best)); this.mat.setVector3('area', new Vector3(best.cx, best.cz, best.half)); }
   setMirror(m: RenderTargetTexture | null) { this.mirror = m; this.mirrorOn = false; this.mat.setTexture('mirT', m ?? this.blank); }
   /** Whether open water is close enough for a mirror image to matter. */
   near(e: V3) { for (const r of [0, 60, 140, 240]) for (let a = 0; a < 8; a++) if (heightAt(e.x + Math.cos(a * 0.785) * r, e.z + Math.sin(a * 0.785) * r) < -0.5) return true; return false; }
-  heightAt(x: number, z: number) { return waveHeight(x, z, this.time); }
+  heightAt(x: number, z: number) { return waveHeight(x, z, this.time, swellAt(-heightAt(x, z), this.rough)); }
 }

@@ -1,20 +1,25 @@
 import { Color3, Color4, DirectionalLight, Effect, HemisphericLight, Mesh, Scene, ShaderMaterial, Vector3, VertexData } from '../gfx/babylon';
 import { clamp, damp, lerp, smooth, type V3 } from '../core/math';
 import { ENV_GLSL, env } from '../gfx/env';
+import { weave } from '../gfx/noise';
 
 Effect.ShadersStore.skyVertexShader = `precision highp float; attribute vec3 position; uniform mat4 viewProjection; uniform vec3 eye; varying vec3 d;
 void main(){ d=position; vec4 p=viewProjection*vec4(position*900.+eye,1.); gl_Position=p.xyww; }`;
-Effect.ShadersStore.skyFragmentShader = `precision highp float; varying vec3 d; uniform vec3 top,hor,sunC,sun; uniform float night,cloud,time,detail;
+Effect.ShadersStore.skyFragmentShader = `precision highp float; varying vec3 d; uniform vec3 top,hor,sunC,sun; uniform float night,cloud,time,detail,storm; uniform sampler2D weaveT;
 ${ENV_GLSL}
 float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
-float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+float bank(vec2 q){ return texture2D(weaveT,q).r*.74+texture2D(weaveT,q*3.3+.37).g*.19+texture2D(weaveT,q*9.1-.21).g*.07; }
 void main(){ vec3 r=normalize(d); float y=max(r.y,0.);
  vec3 c=mix(hor,top,1.-pow(1.-y,3.2)); float s=max(dot(r,sun),0.);
- c+=sunC*(pow(s,900.)*3.+pow(s,24.)*.28*(1.-night)+pow(s,5.)*.1);
- float m=max(dot(r,-sun),0.); c+=vec3(.85,.9,1.)*smoothstep(.9994,.9997,m)*night;
- if(night>.05&&r.y>0.){ vec2 q=r.xz/(r.y+.25)*90.; float k=h(floor(q)); vec2 f=fract(q)-.5; c+=step(.985,k)*smoothstep(.22,.0,length(f))*night*(.5+.5*h(floor(q)+7.)); }
- if(detail>.5&&r.y>.02){ vec2 q=r.xz/(r.y+.12)*1.5+time*.006; float f=n(q)*.55+n(q*2.1+3.)*.28+n(q*4.3)*.17; float a=smoothstep(.62-cloud*.42,.92-cloud*.3,f)*smoothstep(.02,.2,r.y);
-  vec3 cc=mix(hor*1.05+sunC*.25*(1.-night),vec3(1.)*(.2+.8*(1.-night)),.45*(1.-cloud*.6)); c=mix(c,cc*(1.-cloud*.35),a*.85); }
+ c+=sunC*(pow(s,1400.)*5.+pow(s,160.)*.35+pow(s,24.)*.28*(1.-night)+pow(s,5.)*.1);
+ if(night>.05&&r.y>0.){ vec2 q=r.xz/(r.y+.25)*90.; float k=h(floor(q)); vec2 f=fract(q)-.5; float tw=.75+.25*sin(time*3.+k*900.); c+=mix(vec3(.75,.85,1.),vec3(1.,.9,.75),h(floor(q)+3.))*step(.985,k)*smoothstep(.22,.0,length(f))*night*tw*(.4+.8*h(floor(q)+7.));
+  float mw=1.-abs(dot(r,normalize(vec3(.55,.35,-.75)))); c+=vec3(.07,.08,.13)*pow(max(mw,0.),5.)*texture2D(weaveT,r.xz*.9).g*night; }
+ /* the moon: a lit ball with dark seas and a soft halo */
+ { vec3 M=-sun,X=normalize(cross(M,vec3(0.,1.,.01))),Y=cross(X,M); float mz=dot(r,M); vec2 u=vec2(dot(r,X),dot(r,Y))/.030; float l=length(u); if(mz>0.&&l<1.){ float z=sqrt(1.-l*l),lit=smoothstep(-.05,.35,dot(vec3(u,z),normalize(vec3(.62,.25,.62)))),sea=smoothstep(.45,.75,texture2D(weaveT,u*.11+.63).r),pit=texture2D(weaveT,u*.42+.2).g; c=mix(c,vec3(.98,.96,.90)*(.10+1.05*lit*(1.-sea*.38)*(.82+.3*pit)),smoothstep(1.,.93,l)*night); } c+=vec3(.55,.65,.9)*(pow(max(mz,0.),420.)*.32+pow(max(mz,0.),30.)*.10)*night; }
+ if(detail>.5&&r.y>.015){ vec2 q=r.xz/(r.y+.10)*.085+eCloud.xy*.5; float th=mix(.595,.24,cloud),b=bank(q),a=smoothstep(th,th+.16,b)*smoothstep(.015,.14,r.y),day=1.-night;
+  /* thin high cloud behind */ float ci=texture2D(weaveT,vec2(q.x*.21+q.y*.09,q.y*.75)+.5).r*texture2D(weaveT,vec2(q.x*.5,q.y*1.9)).a; c=mix(c,hor*.55+sunC*.45*day+.08*day,smoothstep(.22,.55,ci)*.42*smoothstep(.05,.35,r.y)*(1.-storm));
+  vec2 to=normalize(sun.xz/(max(sun.y,0.)+.25)-r.xz/(r.y+.25)+.0001)*.015; float b2=bank(q+to),thick=clamp((b-th)*3.2,0.,1.),lit=clamp(.64+(b-b2)*6.5,0.,1.)*mix(1.,.55,thick);
+  vec3 L=(sunC*.62+hor*.35+.14)*day+vec3(.10,.12,.18)*night,S=mix(hor,top,.35)*mix(.72,.46,storm)*(day*.9+.1)+vec3(.02,.025,.045)*night; vec3 cc=mix(S,L,lit*(1.-storm*.55)); cc+=sunC*pow(s,9.)*(1.-thick)*.7*(1.-storm); cc=mix(cc,hor,smoothstep(.22,.02,r.y)*.6); c=mix(c,cc,a*.95); }
  gl_FragColor=vec4(grade(c),1.); }`;
 
 const C = (h: string) => Color3.FromHexString(h);
@@ -40,17 +45,18 @@ export class Sky {
     for (let j = 0; j <= 14; j++) for (let i = 0; i <= 24; i++) { const p = -0.35 + (j / 14) * (Math.PI / 2 + 0.35), a = (i / 24) * Math.PI * 2; pos.push(Math.cos(p) * Math.cos(a), Math.sin(p), Math.cos(p) * Math.sin(a)); }
     for (let j = 0; j < 14; j++) for (let i = 0; i < 24; i++) { const a = j * 25 + i, b = a + 25; idx.push(a, b, a + 1, b, b + 1, a + 1); }
     const v = new VertexData(); v.positions = pos; v.indices = idx; v.applyToMesh(m);
-    this.mat = new ShaderMaterial('sky', scene, 'sky', { attributes: ['position'], uniforms: ['viewProjection', 'eye', 'top', 'hor', 'sunC', 'sun', 'night', 'cloud', 'time', 'detail'], uniformBuffers: ['Env'] }); this.mat.onBindObservable.add(() => env.bind(this.mat.getEffect()));
+    this.mat = new ShaderMaterial('sky', scene, 'sky', { attributes: ['position'], uniforms: ['viewProjection', 'eye', 'top', 'hor', 'sunC', 'sun', 'night', 'cloud', 'time', 'detail', 'storm'], samplers: ['weaveT'], uniformBuffers: ['Env'] }); this.mat.setTexture('weaveT', weave(scene)); this.mat.onBindObservable.add(() => env.bind(this.mat.getEffect()));
     this.mat.backFaceCulling = false; this.mat.disableDepthWrite = true; m.material = this.mat; m.alwaysSelectAsActiveMesh = true; m.isPickable = false; m.applyFog = false;
     scene.fogMode = Scene.FOGMODE_LINEAR; scene.clearColor = new Color4(0, 0, 0, 1); this.setDetail(true);
   }
-  setDetail(on: boolean) { this.mat.setFloat('detail', on ? 1 : 0); }
+  private detail = true;
+  setDetail(on: boolean) { this.detail = on; this.mat.setFloat('detail', on ? 1 : 0); }
   /** Colour grading for the hour and weather, plus the light every shader reads. */
   private mood(top: Color3, hor: Color3, sun: Color3) {
     const h = this.hour, gold = Math.max(1 - Math.abs(h - 6.6) / 1.5, 1 - Math.abs(h - 18.3) / 1.7, 0) * (1 - this.rainT), n = this.night, r = this.rainT, wet = this.indoor || this.underwater ? 0 : this.wet;
     env.color('eTop', top); env.color('eHor', hor); env.sun(this.dir, n); env.color('eSunC', this.underwater || this.indoor ? Color3.Black() : sun, wet);
     env.vec('eGrade', this.indoor ? 1 : 1.04 + gold * 0.04 + n * 0.12, (1.12 + gold * 0.1) * (1 - r * 0.26) * (1 - n * 0.1), this.indoor ? 0.2 : 0.48 - n * 0.22);
-    env.vec('eLift', gold * 0.012 + r * 0.008, 0.004 + r * 0.012 + n * 0.006, 0.018 + n * 0.03 + r * 0.018 - gold * 0.006); env.vec('eGain', 1.012 + gold * 0.05 - n * 0.06 - r * 0.03, 1 - gold * 0.005 - n * 0.02, 1 - gold * 0.07 + n * 0.06 + r * 0.03, this.club ? 1 : 0); env.push();
+    env.vec('eLift', gold * 0.012 + r * 0.008, 0.004 + r * 0.012 + n * 0.006, 0.018 + n * 0.03 + r * 0.018 - gold * 0.006); env.vec('eGain', 1.012 + gold * 0.05 - n * 0.06 - r * 0.03, 1 - gold * 0.005 - n * 0.02, 1 - gold * 0.07 + n * 0.06 + r * 0.03, this.club ? 1 : 0); env.vec('eCloud', this.t * 0.0016, this.t * 0.0011, this.detail && !this.indoor && !this.underwater ? 0.34 * (1 - r) * (1 - n * 0.6) : 0, 0.0011); env.push();
   }
   update(dt: number, eye: V3) {
     this.t += dt; this.hour = (this.hour + dt * this.rate) % 24;
@@ -72,7 +78,7 @@ export class Sky {
     else { this.fog.copyFrom(H); this.scene.fogStart = this.viewDist * lerp(0.35, 0.1, this.rainT); this.scene.fogEnd = this.viewDist * lerp(1, 0.62, this.rainT); }
     this.scene.fogColor.copyFrom(this.fog);
     const m = this.mat; m.setVector3('eye', new Vector3(eye.x, eye.y, eye.z)); m.setColor3('top', this.underwater ? this.fog : T); m.setColor3('hor', this.underwater ? this.fog : H);
-    m.setColor3('sunC', this.underwater ? Color3.Black() : sc.scale(1 - this.rainT)); m.setVector3('sun', s); m.setFloat('night', this.underwater ? 0 : this.night * (1 - this.rainT)); m.setFloat('cloud', this.underwater ? 0 : this.cloud); m.setFloat('time', this.t);
+    m.setColor3('sunC', this.underwater ? Color3.Black() : sc.scale(1 - this.rainT)); m.setVector3('sun', s); m.setFloat('night', this.underwater ? 0 : this.night * (1 - this.rainT)); m.setFloat('cloud', this.underwater ? 0 : this.cloud); m.setFloat('time', this.t); m.setFloat('storm', this.underwater ? 0 : this.rainT);
     this.mood(this.underwater ? this.fog : T, this.underwater ? this.fog : H, sc.scale(this.sun.intensity));
   }
 }

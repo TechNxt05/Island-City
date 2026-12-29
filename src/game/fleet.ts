@@ -2,6 +2,7 @@ import type { Game } from './game';
 import { Vehicle } from '../entities/vehicle';
 import { DEFS } from '../entities/vehicleDefs';
 import { CarBody } from '../physics/car';
+import type { CraftBody } from '../physics/craft';
 import { dist2, lerp, rotate, type V3 } from '../core/math';
 import { PADS, RUNWAY, TAXI } from '../world/layout';
 import { heightAt, surfaceAt } from '../world/terrain';
@@ -48,7 +49,8 @@ export class Fleet {
       const p = v.pos, d = Math.hypot(p.x - e.x, p.z - e.z), vis = d < far || v === g.player.vehicle; /* the camera follows the drawn car, so the player's own must never be skipped */ v.setVisible(vis); if (!vis) continue; v.detail(d); v.view(alpha, dt); if (d > 130) continue;
       if (v.health < v.maxHealth * 0.3 || v.dead) { const o = rotate(v.phys.body.rotation(), { x: 0, y: 0.9, z: v.length * 0.36 }), q = { x: p.x + o.x, y: p.y + o.y, z: p.z + o.z }; if (v.dead ? Math.random() < dt * 5 : Math.random() < dt * 14) g.fx.smoke(q, v.health <= 0 ? 1 : 0.5, 1); if (v.burning > 0 && !v.dead) g.fx.fire(q, 2); }
       const c = v.phys; if (c instanceof CarBody) { const slide = Math.abs(c.slip) > 4 || (c.controls.handbrake && Math.abs(c.speed) > 5); for (let i = 2; i < 4; i++) { const id = v.id + ':' + i; if (slide && c.vc.wheelIsInContact(i)) { const q = c.vc.wheelContactPoint(i); if (q) { g.fx.mark(id, q.x, q.y + 0.09, q.z); if (Math.random() < dt * 16) g.fx.smoke({ x: q.x, y: q.y + 0.2, z: q.z }, 0.1, 1); } } else g.fx.lift(id); } }
-      else if ((v.kind === 'boat') && Math.abs(v.speed) > 6 && v.phys.grounded > 0 && Math.random() < dt * 30) { const o = rotate(v.phys.body.rotation(), { x: 0, y: 0.2, z: -v.length * 0.5 }); g.fx.splash({ x: p.x + o.x, y: g.water.heightAt(p.x, p.z), z: p.z + o.z }, 3); }
+      else if (v.kind === 'boat' && v.phys.grounded > 0) { const h = v.def.craft!.half, q = v.phys.body.rotation(), s = Math.abs(v.speed), put = (x: number, z: number) => { const o = rotate(q, { x, y: 0, z }); return { x: p.x + o.x, y: g.water.heightAt(p.x + o.x, p.z + o.z), z: p.z + o.z }; }; g.wakes.trail(v.id, put(0, -h.z * 0.9), v.yaw, h.x, v.speed); if (s > 6 && Math.random() < dt * 30) g.fx.splash(put(0, -h.z), 3); /* the bow throws spray to both sides */ if (s > 9) for (const e of [-1, 1]) if (Math.random() < dt * s * 1.4) g.fx.spray(put(e * h.x * 0.75, h.z * 0.35), v.yaw + e * 1.15, s); }
+      else if (v.kind === 'heli' && (c as CraftBody).running && p.y < g.water.heightAt(p.x, p.z) + 14 && heightAt(p.x, p.z) < -1 && Math.random() < dt * 40) { const a = Math.random() * 6.28, r = 4 + Math.random() * 3; g.fx.spray({ x: p.x + Math.sin(a) * r, y: g.water.heightAt(p.x, p.z), z: p.z + Math.cos(a) * r }, a, 9); }
     }
   }
 }

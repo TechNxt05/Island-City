@@ -6,7 +6,7 @@ import type { RGB } from '../gfx/geo';
 import { BUILT, HELM, SPIN, bikeWheel } from './craftModels';
 import { DEFS, type VehicleDef } from './vehicleDefs';
 import { CarBody, type CarSpec, type Drivable } from '../physics/car';
-import { CraftBody, type Env } from '../physics/craft';
+import { CraftBody, attitude, type Env } from '../physics/craft';
 import type { Physics } from '../physics/physics';
 import { hex } from '../gfx/geo';
 import { clamp, rotate, yawOf, type Q4, type V3 } from '../core/math';
@@ -25,7 +25,7 @@ export class Vehicle {
   onCrash: ((dv: number, x: number, z: number) => void) | null = null;
   radius: number; length: number; seatY: number;
   private meshes: InstancedMesh[] = []; private wheels: { m: InstancedMesh; i: number; pos: Vector3; /** Height the suspension left it at. */ y?: number }[] = []; private low: InstancedMesh[] = []; private levels: InstancedMesh[][] = []; private person: InstancedMesh | null = null; private under: InstancedMesh | null = null; /** Roads are drawn a little above the ground the wheels stand on; this lifts the picture to match. */ raise = 0; private up = 0; private lod = -1; private rotors: { m: InstancedMesh; axis: Vector3; rate: number; a: number; blur?: boolean }[] = [];
-  private p0: V3; private p1: V3; private q0: Q4; private q1: Q4; private lastV: V3 = { x: 0, y: 0, z: 0 }; private spinA = 0; private body!: InstancedMesh; private lean = 0; private bodyNode: TransformNode;
+  private p0: V3; private p1: V3; private q0: Q4; private q1: Q4; private lastV: V3 = { x: 0, y: 0, z: 0 }; private spinA = 0; private body!: InstancedMesh; private lean = 0; private trim = 0; private bodyNode: TransformNode;
   wheelR = 0.4; private still = false;
 
   constructor(private scene: Scene, private bank: Bank, physics: Physics, env: Env, defId: string, pos: V3, yaw: number, public paint: string | null = null) {
@@ -138,6 +138,7 @@ export class Vehicle {
       if (c.spec.bike) { const want = clamp(c.steerAngle * Math.abs(c.speed) * 0.16, -0.75, 0.75); this.lean += (want - this.lean) * Math.min(1, dt * 8); this.bodyNode.rotationQuaternion = Quaternion.RotationAxis(Vector3.Forward(true), -this.lean).normalize(); }
       for (const w of this.wheels) { const len = c.vc.wheelSuspensionLength(w.i) ?? c.vc.wheelSuspensionRestLength(w.i)!, rest = c.vc.wheelSuspensionRestLength(w.i)!, y = c.vc.wheelChassisConnectionPointCs(w.i)!.y - Math.min(len, rest * 1.15); if (!c.body.isSleeping()) w.y = Math.max(w.pos.y - 0.12, y + w.pos.y - this.wheelR /* bigger back wheels sit higher */); w.m.position.set(w.pos.x, w.y ?? w.pos.y, w.pos.z); Quaternion.RotationYawPitchRollToRef(w.i < 2 ? c.steerAngle : 0, this.spinA * (w.i < 2 ? 1 : this.wheelR / w.pos.y), 0, w.m.rotationQuaternion!); }
     }
+    if (this.def.craft?.kind === 'boat') { const c = this.phys, on = c.grounded > 0 ? 1 : 0, sp = Math.max(0, c.speed) / this.def.craft.top, up = (sp * (1 - sp * 0.55) * 0.13 + Math.max(0, c.controls.throttle) * (1 - sp) * 0.05) * on, k = Math.min(1, dt * 2.5); /* the bow lifts under power and the hull leans into turns */ this.trim += (up - this.trim) * k; this.lean += (c.controls.steer * sp * 0.3 * on - this.lean) * k; this.bodyNode.rotationQuaternion = new Quaternion(...(({ x, y, z, w }) => [x, y, z, w] as const)(attitude(0, this.trim, this.lean))); this.bodyNode.position.y = this.trim * 0.9; }
     const spin = this.phys instanceof CraftBody ? this.phys.spin : 0;
     for (const r of this.rotors) if (r.blur) { const on = spin > 0.45; if (r.m.isEnabled() !== on) r.m.setEnabled(on); } if (spin > 0.01) for (const r of this.rotors) { r.a += r.rate * spin * dt; Quaternion.RotationAxisToRef(r.axis, r.a, r.m.rotationQuaternion!); }
   }
