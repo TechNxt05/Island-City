@@ -22,6 +22,6 @@ export class Isle {
   async ensure() { for (let i = 0; i < 1500 && this.state !== 'ready'; i++) { if (this.state === 'far') await this.start(); if (this.work) this.step(24); await new Promise((r) => setTimeout(r)); if (this.failed > 0 && this.state === 'far') return false; } return this.state === 'ready'; }
   update(dt: number) {
     const f = this.g.focus, r = Math.hypot(f.x - DINO.x, f.z - DINO.z); this.failed -= dt; if (this.state === 'far' && this.failed <= 0 && r < 2050 && this.g.started && !this.g.inside) void this.start(); if (this.work) this.step(r < 1000 ? 7 : 2.5);
-    if (this.near) { this.dinos!.update(dt); this.park.update(dt); (this.flyers ??= new Flyers(this.g)).update(dt); } else { this.park.away(); this.flyers?.hide(); }
+    if (this.near) { this.dinos!.update(dt); this.g.player.hold = this.dinos!.held(); this.park.update(dt); (this.flyers ??= new Flyers(this.g)).update(dt); } else { this.g.player.hold = null; this.park.away(); this.flyers?.hide(); }
   }
 }

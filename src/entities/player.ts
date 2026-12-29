@@ -26,6 +26,7 @@ export class Player {
   get speed() { return Math.hypot(this.vel.x, this.vel.z); }
   teleport(p: V3, yaw = this.yaw) { this.carried = false; this.pos = { ...p }; this.prev = { ...p }; this.vel = { x: 0, y: 0, z: 0 }; this.yaw = yaw; this.fallFrom = p.y; this.body.setTranslation({ x: p.x, y: p.y + TALL / 2, z: p.z }, true); }
 
+  /** Where something holds the player off the ground, such as a pair of jaws. */ hold: V3 | null = null;
   /** True while a train carries the player. */
   carried = false;
   ride(p: V3, yaw: number) { this.carried = true; this.pos = { ...p }; this.prev = { ...p }; this.vel = { x: 0, y: 0, z: 0 }; this.yaw = yaw; this.fallFrom = p.y; this.grounded = true; this.swimming = false; this.crouch = false; }
@@ -34,7 +35,7 @@ export class Player {
   leave(p: V3, yaw: number) { this.vehicle = null; this.char.riding = null; this.char.root.parent = null; this.char.setVisible(true); this.col.setEnabled(true); this.teleport(p, yaw); }
 
   step(dt: number, m: Move, water: number) {
-    if (this.carried) { this.body.setNextKinematicTranslation({ x: this.pos.x, y: this.pos.y + TALL / 2, z: this.pos.z }); return; } this.prev = { ...this.pos }; if (this.vehicle) return; const v = this.vel; this.stun = Math.max(0, this.stun - dt); this.roll = Math.max(0, this.roll - dt); if (this.swimming) this.crouch = false;
+    if (this.carried) { this.body.setNextKinematicTranslation({ x: this.pos.x, y: this.pos.y + TALL / 2, z: this.pos.z }); return; } this.prev = { ...this.pos }; if (this.vehicle) return; if (this.hold) { const k = damp(14, dt), h = this.hold; this.pos = { x: lerp(this.pos.x, h.x, k), y: lerp(this.pos.y, h.y, k), z: lerp(this.pos.z, h.z, k) }; this.vel = { x: 0, y: 0, z: 0 }; this.fallFrom = this.pos.y; this.body.setNextKinematicTranslation({ x: this.pos.x, y: this.pos.y + TALL / 2, z: this.pos.z }); return; } const v = this.vel; this.stun = Math.max(0, this.stun - dt); this.roll = Math.max(0, this.roll - dt); if (this.swimming) this.crouch = false;
     const mag = this.dead || this.stun > 0 ? 0 : Math.min(1, Math.hypot(m.x, m.y)), deep = water - this.pos.y, was = this.swimming; this.swimming = deep > (was ? 1.15 : 1.35); if (this.swimming && !was && v.y < -4) this.onSplash?.();
     const run = m.sprint && this.aim == null && this.stamina > 0.02 && mag > 0.1; this.stamina = clamp(this.stamina + dt * (run ? -0.07 * this.fit : 0.16), 0, 1);
     const top = this.swimming ? (run ? 4.2 : 2.6) : run ? 7.6 : this.crouch ? 1.7 : this.aim != null ? 2.5 : 3.4, dir = Math.atan2(-m.x, m.y) + m.camYaw, tx = mag > 0.05 ? Math.sin(dir) * top * mag : 0, tz = mag > 0.05 ? Math.cos(dir) * top * mag : 0, a = damp(this.swimming ? 4 : this.grounded ? 14 : 3, dt);
