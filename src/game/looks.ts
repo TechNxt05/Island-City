@@ -1,15 +1,14 @@
 /** Who the player can be and what they can wear. A look is written "person/outfit" or "person/outfit/colour". */
+import { isMade, readRecipe, writeRecipe } from './recipe';
 export type RGB = [number, number, number];
 export interface Person { id: string; name: string; sex: 'men' | 'women'; note: string; /** The outfit they arrive in and always own. */ own?: string }
 export const PEOPLE: Person[] = [
-  { id: 'leo', name: 'Leo', sex: 'men', note: 'Tousled hair, new in town' }, { id: 'elena', name: 'Elena', sex: 'women', note: 'Long fair hair, never late' },
-  { id: 'marcus', name: 'Marcus', sex: 'men', note: 'Broad shoulders, close crop' }, { id: 'zara', name: 'Zara', sex: 'women', note: 'Big curls, quick feet' },
-  { id: 'kenji', name: 'Kenji', sex: 'men', note: 'Swept hair, calm driver' }, { id: 'mei', name: 'Mei', sex: 'women', note: 'Short bob, sharp eye' },
-  { id: 'diego', name: 'Diego', sex: 'men', note: 'Messy hair and a full beard' }, { id: 'priya', name: 'Priya', sex: 'women', note: 'Ponytail, knows a shortcut' },
-  { id: 'nadia', name: 'Nadia', sex: 'women', note: 'Long braid, maps old ruins', own: 'raider' }, { id: 'rafe', name: 'Rafe', sex: 'men', note: 'Stubble and a steady hand', own: 'outlaw' },
-  { id: 'freya', name: 'Freya', sex: 'women', note: 'Silver-blonde, never beaten', own: 'champion' }, { id: 'bram', name: 'Bram', sex: 'men', note: 'Great beard, quiet voice', own: 'warrior' },
-  { id: 'juno', name: 'Juno', sex: 'women', note: 'Copper spikes, loves a dare', own: 'rival' }, { id: 'rowan', name: 'Rowan', sex: 'men', note: 'Green hair, always travelling', own: 'wanderer' },
+  { id: 'leo', name: 'Leo', sex: 'men', note: 'Tousled hair, new in town' }, { id: 'elena', name: 'Elena', sex: 'women', note: 'Long fair hair, never late' }, { id: 'mei', name: 'Mei', sex: 'women', note: 'Short bob, sharp eye' },
+  { id: 'diego', name: 'Diego', sex: 'men', note: 'Messy hair and a full beard' }, { id: 'nadia', name: 'Nadia', sex: 'women', note: 'Long braid, maps old ruins', own: 'raider' }, { id: 'rafe', name: 'Rafe', sex: 'men', note: 'Stubble and a steady hand', own: 'outlaw' },
+  { id: 'freya', name: 'Freya', sex: 'women', note: 'Silver-blonde, never beaten', own: 'champion' }, { id: 'bram', name: 'Bram', sex: 'men', note: 'Great beard, quiet voice', own: 'warrior' }, { id: 'juno', name: 'Juno', sex: 'women', note: 'Copper spikes, loves a dare', own: 'rival' },
 ];
+/** Who takes over in saves from when there were fourteen people. */
+const GONE: Record<string, string> = { marcus: 'diego', kenji: 'leo', rowan: 'leo', zara: 'nadia', priya: 'mei' };
 export interface Wear { id: string; name: string; /** Name on the women, where the clothes differ. */ her?: string; price: number; /** Whose version can be dyed. */ dye: 'all' | 'women' | 'none' }
 export const WEARS: Wear[] = [
   { id: 'casual', name: 'Hoodie and jeans', her: 'Polo and jeans', price: 0, dye: 'all' }, { id: 'layers', name: 'Field jacket', her: 'Cardigan', price: 0, dye: 'all' }, { id: 'sport', name: 'Tracksuit', price: 0, dye: 'all' }, { id: 'beach', name: 'Beach day', price: 250, dye: 'all' },
@@ -34,5 +33,6 @@ const OLD: Record<string, string> = { 'male-a': 'casual', 'male-b': 'layers', 'm
 /** Turns whatever a save holds into a look and the outfits owned. */
 export function repairLooks(skin: unknown, skins: unknown): { skin: string; skins: string[] } {
   const own = new Set(FREE); for (const s of Array.isArray(skins) ? skins : []) { const id = typeof s === 'string' ? OLD[s] ?? s : ''; if (WEARS.some((w) => w.id === id)) own.add(id); }
+  if (isMade(skin)) { const r = readRecipe(skin); if (r) return { skin: writeRecipe(r), skins: [...own] }; } if (typeof skin === 'string') { const [a, ...rest] = skin.split('/'); if (Object.hasOwn(GONE, a)) { if (a === 'rowan') own.add('wanderer'); skin = [GONE[a], ...rest].join('/'); } }
   const old = typeof skin === 'string' && OLD[skin] ? `${skin.startsWith('female') ? 'elena' : 'leo'}/${OLD[skin]}` : skin; let l = readLook(old) ?? readLook(START)!; if (!owns(l.who, l.wear, [...own])) l = { ...l, wear: WEARS[0], dye: 0 }; return { skin: writeLook(l), skins: [...own] };
 }

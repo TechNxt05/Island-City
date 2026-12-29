@@ -22,7 +22,7 @@ export class Player {
   get rolling() { return this.roll > 0; }
   /** Changes at once when the look is here, otherwise as soon as it has arrived. */
   setSkin(s: string) { this.skin = s; if (this.cast.ready(s)) this.change(s); else void this.cast.want(s).then((ok) => { if (ok && this.skin === s) this.change(s); }); }
-  private worn = ''; private change(s: string) { if (s === this.worn) return; this.worn = s; const on = this.char.root.isEnabled(); this.char.dispose(); this.char = this.cast.make(s); this.char.setVisible(on); if (this.vehicle) this.attach(this.vehicle); }
+  private worn = ''; private change(s: string) { if (s === this.worn) return; this.worn = s; if (this.cast.redress(this.char, s)) return; const on = this.char.root.isEnabled(); this.char.dispose(); this.char = this.cast.make(s); this.char.setVisible(on); if (this.vehicle) this.attach(this.vehicle); }
   get speed() { return Math.hypot(this.vel.x, this.vel.z); }
   teleport(p: V3, yaw = this.yaw) { this.carried = false; this.pos = { ...p }; this.prev = { ...p }; this.vel = { x: 0, y: 0, z: 0 }; this.yaw = yaw; this.fallFrom = p.y; this.body.setTranslation({ x: p.x, y: p.y + TALL / 2, z: p.z }, true); }
 

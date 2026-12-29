@@ -5,6 +5,8 @@ import type { Casters } from '../gfx/casters';
 import { Animated, RigSet } from './animated';
 import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture';
 import { DYES, readLook } from '../game/looks';
+import { isMade, readRecipe, writeRecipe } from '../game/recipe';
+import { Tailor } from './tailor';
 
 /** Outfit names are kept from the first version of the game so old saves still work. */
 const LOOKS: Record<string, string> = { 'male-a': 'men/Casual', 'male-b': 'men/Casual2', 'male-c': 'men/Suit', 'male-d': 'men/Punk', 'male-e': 'men/Beach', 'male-f': 'men/Adventurer', 'female-a': 'women/Casual', 'female-b': 'women/Formal', 'female-c': 'women/Suit', 'female-d': 'women/Punk', 'female-e': 'women/Worker', 'female-f': 'women/Soldier', worker: 'men/Worker', swat: 'men/Swat', police: 'men/Police' };
@@ -37,14 +39,21 @@ function dyed(w: RGB): Paint {
 }
 /** Loads people and makes animated copies. */
 export class Cast {
+  /** Makes people for the character creator. */ tailor: Tailor;
   private rig: RigSet; shadow: Casters | null = null; private mask: Uint8Array | null = null;
-  constructor(public scene: Scene) { const m = new StandardMaterial('people', scene); m.specularColor = Color3.Black(); m.sideOrientation = 1; new Surface(m, 'skin'); this.rig = new RigSet(scene, m, { fetch: async (tex) => { await Promise.all(tex.map((t) => picture(scene, t))); }, drop: (tex) => tex.forEach(dropPicture), make: (tex) => { const pics = tex.map(pictureNow); if (pics.includes(null)) return null; const q = new StandardMaterial('person', scene); q.specularColor = Color3.Black(); q.sideOrientation = 1; q.backFaceCulling = false; new Surface(q, 'person').pics = pics as BaseTexture[]; return q; } }); this.rig.keepAlpha = true; }
+  constructor(public scene: Scene) { this.tailor = new Tailor(scene); const m = new StandardMaterial('people', scene); m.specularColor = Color3.Black(); m.sideOrientation = 1; new Surface(m, 'skin'); this.rig = new RigSet(scene, m, { fetch: async (tex) => { await Promise.all(tex.map((t) => picture(scene, t))); }, drop: (tex) => tex.forEach(dropPicture), make: (tex) => { const pics = tex.map(pictureNow); if (pics.includes(null)) return null; const q = new StandardMaterial('person', scene); q.specularColor = Color3.Black(); q.sideOrientation = 1; q.backFaceCulling = false; new Surface(q, 'person').pics = pics as BaseTexture[]; return q; } }); this.rig.keepAlpha = true; }
   async load() { await this.rig.load('people'); const lower = ['Hips', 'Abdomen', 'UpperLeg', 'LowerLeg', 'Foot']; this.mask = Uint8Array.from(this.rig.data.file.bones, (b) => (lower.some((l) => b.startsWith(l)) ? 0 : 1)); }
   private coming = new Map<string, Promise<boolean>>();
   /** True once a look the player can wear has arrived. */
-  ready(look: string) { const l = readLook(look); return !!l && this.rig.has(`${l.who.id}/${l.wear.id}`); }
+  ready(look: string) { if (isMade(look)) return this.rig.has(look); const l = readLook(look); return !!l && this.rig.has(`${l.who.id}/${l.wear.id}`); }
   /** Fetches a look the player can wear. False when it could not be had; asking again tries again. */
-  want(look: string): Promise<boolean> { const l = readLook(look); if (!l) return Promise.resolve(false); const id = `${l.who.id}/${l.wear.id}`; let p = this.coming.get(id); if (!p) { p = this.rig.add(`cast/${l.who.id}-${l.wear.id}.bin`, id).then(() => true, (e) => { console.warn('Clothes did not load', id, e); this.coming.delete(id); return false; }); this.coming.set(id, p); } return p; }
+  want(look: string): Promise<boolean> { if (isMade(look)) return this.tailored(look); const l = readLook(look); if (!l) return Promise.resolve(false); const id = `${l.who.id}/${l.wear.id}`; let p = this.coming.get(id); if (!p) { p = this.rig.add(`cast/${l.who.id}-${l.wear.id}.bin`, id).then(() => true, (e) => { console.warn('Clothes did not load', id, e); this.coming.delete(id); return false; }); this.coming.set(id, p); } return p; }
+  /** Makes somebody from the creator, once their parts are here. */
+  private async tailored(look: string) { if (this.rig.has(look)) return true; const r = readRecipe(look); if (!r) return false; try { await this.tailor.gather(r); if (!this.rig.has(look)) { const { list, bin } = this.tailor.compose(r); this.tailor.paint(r); this.rig.put(look, list, bin); } return true; } catch (e) { console.warn('A made person did not load', e); return false; } }
+  /** The text a made person is kept under, after dropping anything that does not exist. */
+  async settle(look: string) { const r = readRecipe(look); if (!r) return look; await this.tailor.open(); return writeRecipe(this.tailor.settle(r)); }
+  /** Changes a person into another look of the same build while they keep moving. False when that is not possible. */
+  redress(c: Character, look: string) { const r = readRecipe(look), sex = r?.sex ?? readLook(look)?.who.sex; if (!sex || c.sex !== sex || !this.ready(look)) return false; const l = readLook(look), id = l ? `${l.who.id}/${l.wear.id}` : look, key = l ? 'd' + l.dye : 'me', paint = l?.dye ? dyed(DYES[l.dye - 1].rgb) : undefined; c.redress(this.rig.body(id, key, paint), this.rig.body(id + '#far', key, paint), () => { c.heels = this.rig.heels(id); c.face = this.rig.face(id); c.root.scaling.setAll(tallness(r?.shape.tall)); }); this.trim(id); return true; }
   private worn: string[] = [];
   /** Keeps the last few looks the player tried and frees older ones that nobody wears. */
   private trim(id: string) { this.worn = [...this.worn.filter((w) => w !== id), id]; for (const w of this.worn.slice(0, -5)) if (this.rig.drop(w)) { this.coming.delete(w); this.worn.splice(this.worn.indexOf(w), 1); } }
@@ -65,14 +74,23 @@ export class Cast {
   private face(id: string, variant: number) { const tex = this.rig.pictures(id); if (!tex || !variant || variant % 2 || id.endsWith('Elder')) return tex; const sex = id.split('/')[0], all = [...new Set(this.here.filter((h) => h.startsWith(sex) && !h.endsWith('Elder')).map((h) => this.rig.pictures(h)![0]))]; return [all[(all.indexOf(tex[0]) + variant) % all.length], ...tex.slice(1)]; }
   /** variant 0 keeps the original colours. */
   make(skin: string, cop = false, variant = 0) {
-    const l = cop ? null : readLook(skin); if (l && this.ready(skin)) { const id = `${l.who.id}/${l.wear.id}`, key = 'd' + l.dye, paint = l.dye ? dyed(DYES[l.dye - 1].rgb) : undefined, c = new Character(this.rig, this.rig.body(id, key, paint), l.who.sex, 0.97, this.shadow, this.mask); c.addFar(this.rig.body(id + '#far', key, paint)); c.heels = this.rig.heels(id); this.trim(id); return c; }
+    if (!cop && isMade(skin)) { const r = readRecipe(skin); if (r && this.ready(skin)) { const c = new Character(this.rig, this.rig.body(skin, 'me'), r.sex, tallness(r.shape.tall), this.shadow, this.mask); c.sex = r.sex; c.addFar(this.rig.body(skin + '#far', 'me')); c.heels = this.rig.heels(skin); c.face = this.rig.face(skin); this.trim(skin); return c; } skin = r?.sex === 'women' ? 'female-a' : 'male-a'; }
+    const l = cop ? null : readLook(skin); if (l && this.ready(skin)) { const id = `${l.who.id}/${l.wear.id}`, key = 'd' + l.dye, paint = l.dye ? dyed(DYES[l.dye - 1].rgb) : undefined, c = new Character(this.rig, this.rig.body(id, key, paint), l.who.sex, 0.97, this.shadow, this.mask); c.addFar(this.rig.body(id + '#far', key, paint)); c.heels = this.rig.heels(id); c.face = this.rig.face(id); c.sex = l.who.sex; this.trim(id); return c; }
     if (l) skin = l.who.sex === 'men' ? 'male-a' : 'female-a';
     const ask = cop ? LOOKS.police : LOOKS[skin] ?? (skin.includes('/') ? skin : LOOKS['male-a']), k = Object.values(LOOKS).indexOf(ask), salt = k < 0 ? 15 + MORE.indexOf(ask) : k, id = this.stand(ask, salt + variant), tall = variant ? 0.945 + ((variant * 7 + salt * 5) % 6) * 0.01 : 0.97, paint = variant ? vary(variant, salt) : undefined, tex = this.face(id, variant), key = 'v' + variant + '.' + salt, c = new Character(this.rig, this.rig.body(id, key, paint, tex), id.split('/')[0], tall, this.shadow, this.mask);
-    c.addFar(this.rig.body(id + '#far', key, paint, tex)); c.heels = this.rig.heels(id); return c;
+    c.addFar(this.rig.body(id + '#far', key, paint, tex)); c.heels = this.rig.heels(id); c.face = this.rig.face(id); return c;
   }
 }
+const tallness = (v = 0) => 0.97 * (1 + 0.05 * v);
 /** Swaps to a simpler body with distance. Zooming in brings the detail back. */
 export class Character extends Animated {
-  override update(dt: number) { const cam = this.mesh.getScene().activeCamera; if (cam && this.root.isEnabled()) { const p = cam.globalPosition, q = this.root.position, d = Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) * (cam.fov / 0.9); this.detail(d < (this.close ? 9.5 : 8.5)); this.close = d < 9.5; } super.update(dt); }
+  override update(dt: number) { const cam = this.mesh.getScene().activeCamera; if (cam && this.root.isEnabled()) { const p = cam.globalPosition, q = this.root.position, d = Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) * (cam.fov / 0.9); this.detail(d < (this.close ? 9.5 : 8.5)); this.close = d < 9.5; if (this.close && this.face) this.live(dt); } super.update(dt); }
+  /** Set for the player's own people, so clothes can change in place. */ sex = '';
+  private wink = 1 + Math.random() * 3; private gaze = 0; private aim2: [number, number] = [0, 0]; private say = Math.random() * 9;
+  /** Blinks, glances about, and moves the jaw while talking. */
+  private live(dt: number) {
+    const m = this.mood; this.wink -= dt; if (this.wink < -0.17) this.wink = Math.random() < 0.15 ? 0.12 : 1.8 + Math.random() * 3.8; const w = this.wink < 0 ? Math.sin((-this.wink / 0.17) * Math.PI) : 0; m.shut = Math.max(/^die/.test(this.current) ? 1 : 0, w); this.gaze -= dt; if (this.gaze < 0) { this.gaze = 0.6 + Math.random() * 2.4; const still = Math.random() < 0.55; this.aim2 = still ? [0, 0] : [(Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.14]; if (!still && Math.random() < 0.3) this.wink = Math.min(this.wink, 0); }
+    const k = Math.min(1, dt * 22); m.look[0] += (this.aim2[0] - m.look[0]) * k; m.look[1] += (this.aim2[1] - m.look[1]) * k; this.say += dt; const s = this.say, talk = this.current === 'talk' ? Math.max(0, Math.sin(s * 11) * 0.6 + Math.sin(s * 17.3) * 0.4) * (Math.sin(s * 1.7) > -0.55 ? 0.07 : 0) : 0; m.jaw += (talk - m.jaw) * Math.min(1, dt * 18); m.brow += ((this.current === 'talk' ? Math.max(0, Math.sin(s * 2.3)) * 0.0016 : 0) - m.brow) * Math.min(1, dt * 6);
+  }
   private close = true; override lift = 0.2;
 }

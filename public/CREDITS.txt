@@ -14,45 +14,64 @@ ISLAND CITY - CREDITS AND LICENCES
 
 People, moves and animals (CC0 1.0 except where marked)
   Bodies and faces: MakeHuman base mesh and shapes, makehumancommunity.org (CC0 assets). Refitted for this game.
-  The fourteen characters the player can choose and the people of the streets are original people, made for this game
-  from the same shapes. Their skins, eyes, hair and clothes come from the MakeHuman community asset packs
+  The nine characters the player can choose and the people of the streets are original people, made for this game
+  from the same shapes, and so are the parts of the character creator. Their skins, eyes, hair and clothes come from the MakeHuman community asset packs
   (static.makehumancommunity.org/assets/assetpacks). Changed for this game: refitted, simplified, recoloured,
   parts nobody sees removed, pictures cropped, resized and packed together. Some belts, vests, helmets, holsters and
   high heels are made in code (tools/people).
   Eyes, brows, lashes, basic hair, some skins and suits: MakeHuman system assets (CC0 1.0).
   CC0 1.0, public domain. Credit is not required. It is given with thanks:
+  - Aethelraed_Unraed: aethelraed_flapper_dress
   - Cortu: cortu_cargo_pants, cortu_short_messy_hair
+  - Culturalibre: culturalibre_faun_beard
   - CutOff3D: cutoff3d_indian_female_enhanced, cutoff3d_indian_female_skin
+  - Makehuman_system: male_elegantsuit01
   - MargaretToigo: toigo_ballet_flats, toigo_basic_tucked_t-shirt, toigo_blunt_bob,
     toigo_blunt_bob_with_bangs, toigo_curled_under_bob, toigo_female_double-breasted_suit,
     toigo_female_suit, toigo_female_suit_2, toigo_fisherman_sweater, toigo_flats,
-    toigo_halter_dress_midi, toigo_light_skin_female_bronze, toigo_light_skin_female_freckles,
-    toigo_light_skin_female_ginger, toigo_light_skin_male_bronze, toigo_light_skin_male_freckles,
-    toigo_light_skin_with_natural_makeup, toigo_long_full_skirt, toigo_male_double-breasted_suit,
-    toigo_male_suit_3, toigo_male_suit_tie_and_jacket, toigo_shift_dress,
-    toigo_suit_with_dinner_jacket, toigo_suit_with_jacket_and_bowtie, toigo_wool_pants
+    toigo_halter_dress_midi, toigo_inverted_bob, toigo_light_skin_female_bronze,
+    toigo_light_skin_female_freckles, toigo_light_skin_female_ginger,
+    toigo_light_skin_male_bronze, toigo_light_skin_male_freckles, toigo_light_skin_male_ginger,
+    toigo_light_skin_with_natural_makeup, toigo_long_full_skirt,
+    toigo_male_double-breasted_suit, toigo_male_suit_3, toigo_male_suit_tie_and_jacket,
+    toigo_round_glasses_leopard, toigo_shift_dress, toigo_suit_with_dinner_jacket,
+    toigo_suit_with_jacket_and_bowtie, toigo_wool_pants
+  - Mindfront: mindfront_kimono
   - Namuhekam: namuhekam_male_polo_shirt
-  - Rehman Polanski: rehmanpolanski_beard_viking, rehmanpolanski_moustache_viking,
+  - OnlyTheGhosts: onlytheghosts_young_eurasian_female
+  - RehmanPolanski: rehmanpolanski_beard_viking, rehmanpolanski_moustache_viking,
     rehmanpolanski_viking_boots, rehmanpolanski_viking_pants, rehmanpolanski_viking_tunic
+  - Spamrakuen: spamrakuen_sagerfrogs_glasses_01, spamrakuen_sagerfrogs_glasses_02,
+    spamrakuen_sagerfrogs_glasses_03, spamrakuen_sagerfrogs_glasses_04,
+    spamrakuen_tbm_glasses_frames_01
   Creative Commons Attribution 4.0, https://creativecommons.org/licenses/by/4.0/
-  (Elvaerwyn's files say CC BY without a version)
-  - Elvaerwyn: elvs_disco_pants_skinny, elvs_hazel_hair, elvs_hooded_sweat_jacket1,
-    elvs_jeans_bootcut, elvs_jeans_straight_leg, elvs_male_boho_top1, elvs_male_coveralls_1,
+  (some files say CC BY without a version)
+  - Culturalibre: culturalibre_cl_bowler_hat, culturalibre_dal_moustache
+  - Elvaerwyn: elvs_adrienne_hair, elvs_ashley_may_hair, elvs_braided_rows,
+    elvs_disco_pants_skinny, elvs_grump_hair, elvs_hazel_hair, elvs_hooded_sweat_jacket1,
+    elvs_island_princess_hair, elvs_jeans_bootcut, elvs_jeans_straight_leg, elvs_lara_hair,
+    elvs_male_athletic_tank1, elvs_male_boho_top1, elvs_male_coveralls_1, elvs_male_flat_cap1,
     elvs_male_flip_flop_sandals1, elvs_male_shirt_tie_tucked1, elvs_male_shirt_untucked_bd1,
-    elvs_male_trilby_hat, elvs_male_trouser, elvs_male_trouser_with_chain, elvs_maxwell_hair,
-    elvs_micky_afro, elvs_ruffle_sleeve_peasant_blouse_1, elvs_scruffy_beard1, elvs_wavy_bob
+    elvs_male_trilby_hat, elvs_male_trouser, elvs_male_trouser_short_1,
+    elvs_male_trouser_with_chain, elvs_maxwell_hair, elvs_micky_afro,
+    elvs_pleated_plaid_mini_skirt, elvs_racing_fire_suit_female1, elvs_racing_fire_suit_male1,
+    elvs_ruffle_sleeve_peasant_blouse_1, elvs_scruffy_beard1, elvs_tophat1, elvs_wavy_bob
   - Mindfront: mindfront_cardigan_long_open_front, mindfront_f_dress_09,
-    mindfront_female_trousers_1, mindfront_fishing_hat_01, mindfront_knitted_sweater_02,
-    mindfront_m_suit_01, mindfront_male_swimming_trunks_01, mindfront_male_trousers_1,
-    mindfront_patrol_cap, mindfront_shoes_biker_boots_female, mindfront_shoes_biker_boots_male,
-    mindfront_shoes_oxford_male, mindfront_tank_top_01
+    mindfront_female_trousers_1, mindfront_fishing_hat_01, mindfront_knitted_hat_01,
+    mindfront_knitted_sweater_02, mindfront_lusekofta, mindfront_m_suit_01,
+    mindfront_male_swimming_trunks_01, mindfront_male_trousers_1, mindfront_patrol_cap,
+    mindfront_sherpa_hat, mindfront_shoes_biker_boots_female, mindfront_shoes_biker_boots_male,
+    mindfront_shoes_monk_strap_male, mindfront_shoes_oxford_male, mindfront_tank_top_01
   - O4saken: o4saken_chinesebob01
-  - Punkduck: punkduck_female_short_jeans, punkduck_lace_up_blouse, punkduck_male_classic_jeans,
-    punkduck_medieval_boots, punkduck_riding_boots
+  - Punkduck: punkduck_female_knee_boots, punkduck_female_short_jeans,
+    punkduck_lace_up_blouse, punkduck_male_classic_jeans, punkduck_medieval_boots,
+    punkduck_riding_boots
   Creative Commons Attribution 3.0, https://creativecommons.org/licenses/by/3.0/
-  - Punkduck: punkduck_black_cocktail_dress, punkduck_comfortable_sneakers, punkduck_evening_gown,
-    punkduck_female_tight_jeans, punkduck_running_shoes_01, punkduck_sleeveless_shirt,
-    punkduck_v_neck_top, punkduck_winter_boots, punkduck_winter_coat
+  - Punkduck: punkduck_black_cocktail_dress, punkduck_comfortable_sneakers,
+    punkduck_evening_gown, punkduck_female_tight_jeans, punkduck_jeans_skirt,
+    punkduck_middle_length_qipao, punkduck_retro_top, punkduck_running_shoes_01,
+    punkduck_sleeveless_shirt, punkduck_tennis_shoes, punkduck_v_neck_top,
+    punkduck_winter_boots, punkduck_winter_coat
   Moves and animals by Quaternius, quaternius.com. Modified for this game: merged, recoloured, retargeted.
   - Universal Animation Library
   - Animated Dinosaur Pack (bones and moves; the skins are resculpted by tools/dinos)

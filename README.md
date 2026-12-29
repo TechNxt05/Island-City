@@ -3,6 +3,7 @@
 An open-world driving and adventure game that runs in the browser. The main island has a city, suburb,
 airport, harbour, mountain, beach and race track. A second island, home to dinosaurs, lies across the sea.
 Drive, sail, fly, dive, race, take on 20 missions, rob a bank, run businesses or photograph a Tyrannosaurus.
+Play as one of nine characters, or make your own: face, eyes, lips, make-up, hair, build and clothes.
 No account and no download needed.
 
 ## Run it
@@ -57,7 +58,8 @@ cheat can still post a false one.
 | `tools` | Model baking and browser checks |
 
 Change the map in `src/world/layout.ts`, vehicles in `src/entities/vehicleDefs.ts`, missions in
-`src/game/missions.ts` and races in `src/game/raceDefs.ts`.
+`src/game/missions.ts`, races in `src/game/raceDefs.ts`, and what the character creator offers in
+`tools/people/kit.py` and `src/game/recipe.ts`.
 
 The scripts in `tools` rebuild `public/assets` from the original model, animation and texture packs. You only need
 them to add or change assets. Licences are listed in `public/CREDITS.txt`.

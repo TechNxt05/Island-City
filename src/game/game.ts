@@ -37,7 +37,7 @@ import { Fleet } from './fleet';
 import { sharpness, PRESET, loadSettings, type Settings } from '../core/settings';
 import { damp, dist2, lerp, wrapAngle, type V3 } from '../core/math';
 import type { Vehicle } from '../entities/vehicle';
-import { START, readLook } from './looks';
+import { START } from './looks';
 import { buildInteriors, MOOD, ROOMS, type Room } from '../world/interiors';
 import { STEP, floorAt } from '../world/floors';
 import { Signals, buildSignals } from '../world/signals';
@@ -113,7 +113,7 @@ export class Game {
   }
   /** Aircraft and boats arrive while the title screen is up, so the first download stays small. Simple shapes stand in if they fail. */
   private craft = Promise.resolve();
-  fetchMore() { void this.cast.want(this.state.d.skin).then(() => this.cast.more()); this.craft = loadPack('craft').catch((e) => console.warn('Detailed aircraft and boats did not load', e)); void this.craft.then(() => loadPack('sealife')).then(() => { this.sealife = new SeaLife(this); }).catch((e) => console.warn('Sea life did not load', e)); }
+  fetchMore() { void this.cast.want(this.state.d.skin).then((ok) => { if (ok) { this.player.setSkin(this.state.d.skin); /* prepared now, so nobody is missing when the wardrobe opens */ const m = this.player.char.mesh; void m.material?.forceCompilationAsync(m).catch(() => {}); } this.cast.more(); }); this.craft = loadPack('craft').catch((e) => console.warn('Detailed aircraft and boats did not load', e)); void this.craft.then(() => loadPack('sealife')).then(() => { this.sealife = new SeaLife(this); }).catch((e) => console.warn('Sea life did not load', e)); }
   /** Creates every gameplay system once the world exists. */
   private async wire() {
     const save = await loadSave(); this.hasSave = !!save; this.state = new State(save); const ui = document.getElementById('ui')!; this.audio = new Sound(this); this.traffic = new Traffic(this); this.peds = new Peds(this); this.police = new Police(this); this.races = new Races(this); this.combat = new Combat(this); this.combat.sources.push(() => this.peds.targets(), () => this.police.targets()); this.isle = new Isle(this); this.life = new Life(this); this.story = new Story(this); this.jobs = new Jobs(this); this.garage = new Garage(this); this.interact = new Interact(this); this.rail = new Rail(this, this.line); this.map = new GameMap(this); this.hud = new Hud(this, ui); this.touch = new Touch(this, ui); turnScreen(ui, () => { if (this.started && !this.paused) this.pauseMenu(); }); this.menus = new Menus(this, ui); this.lifeMenus = new LifeMenus(this); this.signals = new Signals(this.scene); this.glow = new Glow(this.scene, lamps); this.markers = new Markers(this.scene); this.wheel = new Wheel(this.bank);
@@ -140,7 +140,7 @@ export class Game {
   /** Leaves the title screen and drops the player into the world. */
   async begin(fresh = false, look = '') {
     await Promise.race([Promise.all([this.craft, Promise.race([this.cast.first, new Promise((r) => setTimeout(r, 1000))]), this.cast.want(look || (fresh ? START : this.state.d.skin))]), new Promise((r) => setTimeout(r, 15000))]);
-    if (fresh) { await eraseSave(); this.state.d = freshSave(); } if (look) this.state.d.skin = look; const d = this.state.d, pl = this.player; this.drops.clear(); this.traffic.clear(); this.peds.clear(); pl.setSkin(d.skin); let { x, z } = d; if (heightAt(x, z) < 0.8 || Math.max(Math.abs(x), Math.abs(z)) > 1200) { x = -240; z = -211; } pl.teleport({ x, y: this.groundAt(x, z) + 0.1, z }, d.yaw); pl.health = 100; this.sky.hour = d.hour; this.camera.yaw = d.yaw; this.camera.cut(); this.started = true; this.startedAt = this.time; this.hud.show(true); this.setPaused(false); this.input.lock(); this.touch.awake(); this.map.setWay(null);
+    if (fresh) { await eraseSave(); this.state.d = freshSave(); } if (look) { this.state.d.skin = look; if (this.newcomer?.look === look) this.state.d.made = [this.newcomer]; } const d = this.state.d, pl = this.player; this.drops.clear(); this.traffic.clear(); this.peds.clear(); pl.setSkin(d.skin); let { x, z } = d; if (heightAt(x, z) < 0.8 || Math.max(Math.abs(x), Math.abs(z)) > 1200) { x = -240; z = -211; } pl.teleport({ x, y: this.groundAt(x, z) + 0.1, z }, d.yaw); pl.health = 100; this.sky.hour = d.hour; this.camera.yaw = d.yaw; this.camera.cut(); this.started = true; this.startedAt = this.time; this.hud.show(true); this.setPaused(false); this.input.lock(); this.touch.awake(); this.map.setWay(null);
   }
   setPaused(on: boolean) { this.paused = on; this.input.enabled = !on; this.audio.mute(on); if (on) this.input.unlock(); }
   private menuAt = 0; private pauseMenu(tab?: string) { this.menuAt = performance.now(); this.menus.pause(tab); }
@@ -151,14 +151,15 @@ export class Game {
 
   /** Shows the player close up while choosing clothes, turned by dragging. */
   studio: { yaw: number; cam: number; turn: number; face: boolean; near: number; at: V3; side: number } | null = null;
+  /** Somebody made before the game was started. */ newcomer: { name: string; look: string } | null = null;
   openStudio() {
-    if (this.studio) return; const pl = this.player; if (!this.started) { const r = ROOMS.mall; pl.teleport({ x: r.x + 0.2, y: r.y + 0.02, z: 4.4 }, 0); this.level = 0; this.sky.storey = 0; this.sky.indoor = true; this.roomLight(r); }
+    if (this.studio) return; const pl = this.player; if (!this.started) { const r = ROOMS.clothes; pl.teleport({ x: r.x + 0.2, y: r.y + 0.02, z: 1.6 }, 0); this.level = 0; this.sky.storey = 0; this.sky.indoor = true; this.roomLight(r); }
     const p = { ...pl.pos }; let cam = 0, best = -1; if (this.started) for (let k = 0; k < 12; k++) { const a = pl.yaw + (k * Math.PI) / 6, d = this.phys.ray({ x: p.x + Math.sin(a) * 0.5, y: p.y + 1.2, z: p.z + Math.cos(a) * 0.5 }, { x: Math.sin(a), y: 0, z: Math.cos(a) }, 4) ?? 4; if (d > best + 0.3) { best = d; cam = a; } }
     this.studio = { yaw: cam, cam, turn: -0.35, face: false, near: 0, at: p, side: 1 }; this.hud.show(false); this.cullT = 0;
   }
   closeStudio() { if (!this.studio) return; this.studio = null; env.vec('eKey', 0, 1, 0, 0); if (this.started) { this.hud.show(true); this.camera.cut(); } else { this.sky.indoor = false; this.roomLight(null); } this.cullT = 0; }
   private studioShot(dt: number) {
-    const s = this.studio!, c = this.player.char, k = (s.near += ((s.face ? 1 : 0) - s.near) * damp(7, dt)), wide = this.engine.getAspectRatio(this.camera.cam), dist = lerp(3.5, 1.1, k), tall = readLook(this.player.skin)?.who.sex === 'women' ? 0.94 : 1, high = lerp(1.25, 1.5 * tall, k), look = lerp(0.9, 1.57 * tall, k), fx = Math.sin(s.cam), fz = Math.cos(s.cam), fov = 0.8, off = 0.4 * dist * Math.tan(fov / 2) * wide; s.yaw += wrapAngle(s.cam + s.turn - s.yaw) * damp(12, dt);
+    const s = this.studio!, c = this.player.char, k = (s.near += ((s.face ? 1 : 0) - s.near) * damp(7, dt)), wide = this.engine.getAspectRatio(this.camera.cam), dist = lerp(3.5, 1.1, k), tall = ((c.sex === 'women' ? 0.94 : 1) * c.root.scaling.x) / 0.97 + c.heels / 1.6, high = lerp(1.25, 1.5 * tall, k), look = lerp(0.9, 1.57 * tall, k), fx = Math.sin(s.cam), fz = Math.cos(s.cam), fov = 0.8, off = 0.4 * dist * Math.tan(fov / 2) * wide; s.yaw += wrapAngle(s.cam + s.turn - s.yaw) * damp(12, dt);
     const e = { x: s.at.x + fx * dist, y: s.at.y + high, z: s.at.z + fz * dist }, cam = this.camera.cam; this.camera.eye = e; cam.fov = fov; cam.position.set(e.x, e.y, e.z); cam.setTarget(new Vector3(s.at.x - fz * off, s.at.y + look, s.at.z + fx * off));
     { const a = s.cam - 0.75; env.vec('eKey', Math.sin(a) * 0.8, 0.6, Math.cos(a) * 0.8, 1); } c.root.parent = null; c.riding = null; c.setVisible(true); c.play('idle'); c.place(s.at.x, s.at.y - 0.02, s.at.z, s.yaw); c.update(dt); this.time += this.paused ? dt : 0; this.cull(dt, e); this.sky.update(0, e); env.vec('eMisc', this.time % 3600, e.x, e.z, TREE_LOD(this.preset.near));
   }

@@ -9,7 +9,7 @@ GRACE = {k: {n: (v if not n.split('/')[0] in ('eyes', 'mouth', 'nose', 'cheek', 
 AWAKE = {'eyes/*-eye-height2-incr': .10, 'mouth/mouth-angles-up': .45, 'eyebrows/eyebrows-angle-up': .3, 'eyebrows/eyebrows-trans-up': .15}
 def soften(face, k=.75): return {n: v * k for n, v in face.items()}
 def P(who, skin, hair, eye, brow, col, **k): q = heroes.PEOPLE[who]; return dict(sex=q['sex'], race=q['race'], age=q['age'], muscle=q['muscle'], weight=q['weight'], face={**AWAKE, **soften(q['face'])}, skin=skin, hair=hair, eye=eye, brow=brow, col=col, **k)
-PEOPLE = {
+PEOPLE = {  # the nine who can be played, then five whose faces the character creator still offers
  'leo': P('leo', 'young_caucasian_male2', ['short02'], 'brownlight', 'eyebrow009', (.42, .29, .19), stubble=.25),
  'elena': P('elena', 'toigo_light_skin_with_natural_makeup', ['long01'], 'lightblue', 'eyebrow010', (.70, .56, .40), lash='eyelashes02'),
  'marcus': P('marcus', 'young_african_male', [], 'brown', 'eyebrow009', (.10, .08, .07), crop=.8, stubble=.5),
@@ -45,6 +45,7 @@ def helmet(s): rig((.05, .055, .065))(s); s.dome(wear.COMBAT, .030, (.06, .065, 
 def badge(s): s.box([.85, 4.35, 1.5], [.13, .17, .03], (.85, .66, .20), shape_kind('METAL'), snap=.022, bone='Chest', far=.1); [s.box([x, 1.36, .5], [.12, .28, .2], (.03, .03, .035), shape_kind('LEATHER'), bone='Hips') for x in (-1.80, 1.80)]
 def guns(*sides): return lambda s: [heroes.holster(s, d) for d in sides] and None
 def both(*f): return lambda s: [g(s) for g in f] and None
+CAST = ['leo', 'elena', 'mei', 'diego', 'nadia', 'rafe', 'freya', 'bram', 'juno']
 rings = lambda s: heroes.earrings(s, heroes.GOLD)
 BLK = (.13, .13, .145)
 W = {

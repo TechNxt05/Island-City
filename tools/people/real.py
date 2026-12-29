@@ -52,9 +52,9 @@ def obj(f, group=None):
 
 class Piece:
     """Welded points, triangles, and a texture place for each corner."""
-    def __init__(s, P, W, F, uv, kind, slot=0, tint=None, gain=1.0, name=''): s.P, s.W, s.F, s.uv, s.kind, s.slot, s.tint, s.gain, s.name = P, W, F, uv, kind, slot, tint, gain, name; s.N = None; s.col = None
+    def __init__(s, P, W, F, uv, kind, slot=0, tint=None, gain=1.0, name=''): s.P, s.W, s.F, s.uv, s.kind, s.slot, s.tint, s.gain, s.name = P, W, F, uv, kind, slot, tint, gain, name; s.N = None; s.col = None; s.X = None
     def pick(s, keep):
-        F = s.F[keep]; u, inv = np.unique(F, return_inverse=True); p = Piece(s.P[u], s.W[u], inv.reshape(-1, 3), s.uv[keep], s.kind, s.slot, s.tint, s.gain, s.name); p.N = None if s.N is None else s.N[u]; p.col = None if s.col is None else s.col[u]; return p
+        F = s.F[keep]; u, inv = np.unique(F, return_inverse=True); p = Piece(s.P[u], s.W[u], inv.reshape(-1, 3), s.uv[keep], s.kind, s.slot, s.tint, s.gain, s.name); p.N = None if s.N is None else s.N[u]; p.col = None if s.col is None else s.col[u]; p.X = None if s.X is None else s.X[u]; return p
     def normals(s):
         a, b, c = s.P[s.F[:, 0]], s.P[s.F[:, 1]], s.P[s.F[:, 2]]; fn = np.cross(b - a, c - a); n = np.zeros_like(s.P)
         for k in range(3): np.add.at(n, s.F[:, k], fn)
@@ -67,7 +67,7 @@ class Piece:
         m = bpy.data.meshes.new('t'); m.from_pydata(s.P.tolist(), [], s.F.tolist()); l = m.uv_layers.new(name='u')
         if len(m.polygons) != len(s.F): bpy.data.meshes.remove(m); return s
         l.data.foreach_set('uv', s.uv.reshape(-1)); o = bpy.data.objects.new('t', m); bpy.context.collection.objects.link(o); d = o.modifiers.new('d', 'DECIMATE'); d.ratio = r; d.use_collapse_triangulate = True; e = o.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh(); P = np.array([v.co[:] for v in e.vertices]); F = np.array([p.vertices[:] for p in e.polygons]); uv = np.zeros(len(e.loops) * 2); e.uv_layers[0].data.foreach_get('uv', uv); L = np.array([p.loop_indices[:] for p in e.polygons]); uv = uv.reshape(-1, 2)[L]
-        bpy.data.objects.remove(o); bpy.data.meshes.remove(m); i = near(P, s.P)[0]; q = Piece(P, s.W[i], F, uv, s.kind, s.slot, s.tint, s.gain, s.name); q.N = s.N[i]; q.col = None if s.col is None else s.col[i]; return q
+        bpy.data.objects.remove(o); bpy.data.meshes.remove(m); i = near(P, s.P)[0]; q = Piece(P, s.W[i], F, uv, s.kind, s.slot, s.tint, s.gain, s.name); q.N = s.N[i]; q.col = None if s.col is None else s.col[i]; q.X = None if s.X is None else s.X[i]; return q
     def thin(s, most, seed=1):
         """Hair is made of loose cards: drops some and widens the rest, instead of melting them together."""
         if len(s.F) <= most: s.N = s.normals() if s.N is None else s.N; return s
@@ -170,10 +170,10 @@ def dressed(h, packs, p, o, bones, heel=0.0, seed=1, extra=None):
         c.dele = A.dele; c.over = q.get('over', 0); c.most = q.get('most', 6500); cl.append(c)
     if extra: extra(s)
     # what lies under what: skin under everything, and inner layers under outer ones
-    F, uv, _ = obj(os.path.join(h.dir, '3dobjs/base.obj'), 'body'); uv = np.stack([uv[:, :, 0], 1 - uv[:, :, 1]], 2); b = Piece(P, W, F, uv, SKIN); N = b.normals(); hide = np.zeros(len(P), bool)
+    F, uv, _ = obj(os.path.join(h.dir, '3dobjs/base.obj'), 'body'); uv = np.stack([uv[:, :, 0], 1 - uv[:, :, 1]], 2); b = Piece(P, W, F, uv, SKIN); X = b.X = face_weights(h); N = b.normals(); hide = np.zeros(len(P), bool)
     for c in cl: hide[[i for i in c.dele if i < len(P)]] = True
     ids = np.unique(F); far = under(P[ids], N[ids], None, [c for c in cl if not any(x in c.name for x in ('hat', 'fedora', 'cap'))] + [Piece(q.P, q.W, q.F, None, CLOTH) for q in s.parts if len(q.F) > 40 and getattr(q, 'worn', 0)], .05); cov = np.zeros(len(P), bool); cov[ids] = far; head = P[:, 1] > s.place([0, 6.1, .8])[0][1]; cov &= ~head; hide |= ring(F, len(P), cov, 2)
-    C = h.base; inner = (C[:, 1] > 6.35) & (C[:, 1] < 6.95) & (C[:, 2] < 1.20) & (np.abs(C[:, 0]) < .3) & (C[:, 2] > .5); hide |= inner; b = b.pick(~hide[F].all(1)); C = C[np.unique(F[~hide[F].all(1)])]
+    C = h.base; inner = (C[:, 1] > 6.35) & (C[:, 1] < 6.95) & (C[:, 2] < .85) & (np.abs(C[:, 0]) < .3) & (C[:, 2] > .3); hide |= inner; b = b.pick(~hide[F].all(1)); C = C[np.unique(F[~hide[F].all(1)])]
     for i, c in enumerate(cl):
         top = [d for d in cl if d.over > c.over]
         if top: n = c.normals(); on = ring(c.F, len(c.P), under(c.P, n, c.F, top, .035), 2); keep = ~on[c.F].all(1); m, dl, ov = c.most, c.dele, c.over; cl[i] = c = c.pick(keep); c.most, c.dele, c.over = m, dl, ov; n = c.normals(); on = under(c.P, n, c.F, top, .02); c.P = c.P - n * (.004 * on)[:, None]
@@ -186,6 +186,7 @@ def dressed(h, packs, p, o, bones, heel=0.0, seed=1, extra=None):
     for A, at, kind in hi:
         q = Piece(A.fit(P), None, A.F, placed(A, at), kind, 0 if kind == EYE else 6 if 'brow' in A.name else 5, None if kind == EYE else hc * (1 if kind == HAIR else .8), mean_light(A) if kind != EYE else 1, A.name); q = hairs(q, h, s, J) if kind == HAIR else q
         if q.W is None: q.W = np.tile(np.eye(20)[HEAD], (len(q.P), 1))
+        if kind != HAIR or 'beard' in A.name or 'moustache' in A.name: q.X = np.maximum((X[A.I] * A.W[:, :, None]).sum(1), 0)
         if kind == HAIR and hat and 'beard' not in A.name:
             for c in cl:
                 if any(x in c.name for x in ('hat', 'fedora', 'cap')): q = beneath(q, c, b)
@@ -207,43 +208,66 @@ def soft(F, f, times):
     for _ in range(times): m = np.bincount(e[:, 0], f[e[:, 1]], len(f)) + np.bincount(e[:, 1], f[e[:, 0]], len(f)); f = (f + m / d) / 2
     return f
 
+def faced(W, X):
+    """Hands the head's share of a point on to eyelids, jaw, eyes and brows."""
+    x = X * W[:, HEAD:HEAD + 1]; w = np.hstack([W, x]); w[:, HEAD] -= x.sum(1); return np.maximum(w, 0)
 def points(ps, old):
     """All pieces as one list of points, split where the pictures are, then the few parts still made in code."""
     P, N, C, W, col, tag, F, k = [], [], [], [], [], [], [], 0
     for q in ps:
-        n = q.normals() if q.N is None else q.N; key = np.column_stack([q.F.reshape(-1, 1), (q.uv.reshape(-1, 2) * 32767).round()]); u, inv = np.unique(key, axis=0, return_inverse=True); i = u[:, 0].astype(int); P.append(q.P[i]); N.append(n[i]); C.append(np.column_stack([np.clip(u[:, 1:] / 32767, 0, 1), np.full(len(u), q.gain)])); W.append(q.W[i]); c = np.ones((len(q.P), 3)) if q.col is None else q.col; c = c * (1 if q.tint is None else np.array(q.tint)); col.append(c[i]); tag.append(np.full(len(u), 128 + 16 * q.slot + q.kind + (8 if q.tint is not None else 0))); F.append(inv.reshape(-1, 3) + k); k += len(u)
+        n = q.normals() if q.N is None else q.N; key = np.column_stack([q.F.reshape(-1, 1), (q.uv.reshape(-1, 2) * 32767).round()]); u, inv = np.unique(key, axis=0, return_inverse=True); i = u[:, 0].astype(int); P.append(q.P[i]); N.append(n[i]); C.append(np.column_stack([np.clip(u[:, 1:] / 32767, 0, 1), np.full(len(u), q.gain)])); W.append(q.W[i] if q.X is None else faced(q.W[i], q.X[i])); c = np.ones((len(q.P), 3)) if q.col is None else q.col; c = c * (1 if q.tint is None else np.array(q.tint)); col.append(c[i]); tag.append(np.full(len(u), 128 + 16 * q.slot + q.kind + (8 if q.tint is not None else 0))); F.append(inv.reshape(-1, 3) + k); k += len(u)
     for q in old:
         P.append(q.P); N.append(q.normals() if q.N is None else q.N); C.append(q.C / 8.9); W.append(q.W); c = np.broadcast_to(q.col, (len(q.P), 3)); from_ = np.clip(c, 0, 1); col.append(np.where(from_ <= .0031308, from_ * 12.92, 1.055 * np.maximum(from_, 1e-9) ** (1 / 2.4) - .055)); tag.append(np.full(len(q.P), q.kind + 16 * q.slot)); F.append(q.F + k); k += len(q.P)
-    return np.vstack(P), np.vstack(N), np.vstack(C), np.vstack(W), np.vstack(col), np.concatenate(tag), np.vstack(F)
+    W = [w if w.shape[1] == 26 else np.hstack([w, np.zeros((len(w), 6))]) for w in W]; return np.vstack(P), np.vstack(N), np.vstack(C), np.vstack(W), np.vstack(col), np.concatenate(tag), np.vstack(F)
 def one(folder, packs, work, name):
     h = body.Human(folder); who, look = name.split('/'); street = who in ('men', 'women'); r = cut.STREET[name] if street else None; p = r['who'] if street else cut.PEOPLE[who]; sex = p['sex']; bones = {sex: wear.skeleton(h, sex)}; o, heel, extra = cut.outfit(r['wear'] if street else look, sex); s, b, cl, hp = dressed(h, packs, p, o, bones, heel, sum(map(ord, who)), extra); lv = {}; fine = .42 if street else 1.0
     head = b.W[:, [HEAD, 4]].sum(1) > .5; on = head[b.F].all(1); parts = [q for q in (b.pick(on), b.pick(~on)) if len(q.F)]; near_ = []
     for i, q in enumerate(parts): near_.append(q.simplify((9000 if i == 0 else 5000) * fine))
     for c in cl: near_.append(c.simplify(c.most * fine))
     for q in hp: near_.append(q.thin(15000 if not street else 4500) if q.kind == HAIR else q.simplify(1e9 if not street else 220))
-    old = [q.simplify(q.keep) for q in s.parts]; far = [q.simplify(m) for q, m in zip([x for x in near_ if x.kind != LASH], [420, 200] + [420] * 20)]; far = [q.thin(420) if q.kind == HAIR else q for q in far]; ofar = [q.simplify(min(1, q.far / q.keep)) for q in s.parts if q.far > 0]
+    old = [q.simplify(q.keep) for q in s.parts]; far = [enough(q) if i > 1 and q.kind not in (HAIR, EYE) and not street else q.simplify(200 if i == 1 else 420) for i, q in enumerate(x for x in near_ if x.kind != LASH)]; far = [q.thin(420) if q.kind == HAIR else q for q in far]; ofar = [q.simplify(min(1, q.far / q.keep)) for q in s.parts if q.far > 0]
     for k, (ps, od) in {'': (near_, old), '#far': (far, ofar)}.items():
         P, N, C, W, col, tag, F = points(ps, od); ao = shape.shade(P, N, F); kind = tag % 8; hair = (tag >= 128) & np.isin(kind, [HAIR, LASH]); ao = np.where(hair, .62 + .38 * ao, np.where((tag >= 128) & np.isin(kind, [SKIN, EYE]), .55 + .45 * ao, .42 + .58 * ao)); lv[k] = (P, N, C, W, np.clip(col * ao[:, None], 0, 1), tag, F)
-    np.savez(os.path.join(work, name.replace('/', '_') + '.npz'), up=s.raise_, **{f'{k}|{j}': v for k, t in lv.items() for j, v in enumerate(t)}); return f"{name}: {len(lv[''][6])} near, {len(lv['#far'][6])} far"
+    np.savez(os.path.join(work, name.replace('/', '_') + '.npz'), up=s.raise_, face=json.dumps(face_marks(h, s.P, fitted(h, sex))), **{f'{k}|{j}': v for k, t in lv.items() for j, v in enumerate(t)}); return f"{name}: {len(lv[''][6])} near, {len(lv['#far'][6])} far"
 
+FACE = ('lids', 'under', 'jaw', 'eyeL', 'eyeR', 'brow')
+def face_weights(h):
+    """How much each point of the head follows the eyelids, lower lids, jaw, each eye and the brows."""
+    raw = json.load(open(os.path.join(h.dir, 'rigs/default_weights.mhw')))['weights']; X = np.zeros((len(h.base), 6)); use = [['orbicularis03.L', 'orbicularis03.R'], ['orbicularis04.L', 'orbicularis04.R'], ['jaw', 'special04', 'oris01', 'oris02', 'oris06.L', 'oris06.R', 'oris07.L', 'oris07.R'] + [k for k in raw if k.startswith('tongue')], ['eye.L'], ['eye.R'], ['oculi01.L', 'oculi01.R']]
+    for i, names in enumerate(use):
+        for n in names:
+            a = np.array(raw.get(n, []))
+            if len(a): np.add.at(X[:, i], a[:, 0].astype(int), a[:, 1])
+    t = X.sum(1, keepdims=True); return X / np.maximum(t, 1)
+def face_marks(h, P, fit):
+    """Where a face turns: eye centres, jaw hinge, and how far the lids travel, on the finished skeleton."""
+    import moves; J0, J1, q = fit; put = lambda p: moves.qrot(q[HEAD], np.atleast_2d(p) - J0[HEAD]) + J1[HEAD]; eye = {s: P[np.unique(h.faces[f'helper-{s}-eye'])].mean(0) for s in 'lr'}; jaw = P[h.jv[h.bones['jaw']['head']]].mean(0); X = face_weights(h); ids = np.unique(h.faces['body']); c = eye['l']; d = P[ids] - c; mid = np.abs(d[:, 0]) < .005; a = np.degrees(np.arctan2(d[:, 1], d[:, 2])); front = (d[:, 2] > .004) & (np.hypot(d[:, 1], d[:, 2]) < .022); up = a[mid & front & (X[ids, 0] > .6)]; lo = a[mid & front & (X[ids, 1] > .6)]
+    return {'l': put(eye['l'])[0].round(5).tolist(), 'r': put(eye['r'])[0].round(5).tolist(), 'jaw': put(jaw)[0].round(5).tolist(), 'shut': round(float(up.min() - lo.max()), 2) if len(up) and len(lo) else 30}
 def fitted(h, sex):
     """How the shape's rest pose turns into the one the moves were made for, read back from the moves already in the game."""
     import moves; J, _ = wear.skeleton(h, sex); T = np.array(json.load(open(os.path.join(OUT, '..', 'people.json')))['skeletons'][sex]['rest']); a = {b: i for i, b in enumerate(BONES)}; q = {}
     for b in BONES: q[b] = moves.between(J[a[moves.AIM[b]]] - J[a[b]], T[a[moves.AIM[b]]] - T[a[b]]) if b in moves.AIM else q['LowerArm' + b[4:]] if b.startswith('Hand') else np.array([0, 0, 0, 1.0])
     return J, T, np.array([q[b] for b in BONES])
+def area(q): a, b, c = (q.P[q.F[:, i]] for i in range(3)); return np.linalg.norm(np.cross(b - a, c - a), axis=1).sum() / 2
+def enough(q):
+    """A simple version for far away that still covers what the full one does."""
+    for n in (420, 700, 1100, 1700, 2600):
+        r = q.simplify(n); P = q.P[::3]; gap = near(P, np.vstack([r.P[r.F].mean(1), r.P] + [(r.P[r.F[:, i]] + r.P[r.F[:, (i + 1) % 3]]) / 2 for i in range(3)]))[1]
+        if .86 < area(r) / area(q) < 1.15 and np.percentile(gap, 97) < .09: break
+    return r
 def lighter(P, F, tag, most=560):
-    """Seen from afar: drops the smallest loose bits (chain links, straps, strands) of any material that is still heavy."""
+    """Seen from afar: drops the smallest loose bits (chain links, straps, strands) of any material that is still heavy, but never much of its area."""
     _, w = np.unique((P * 5000).round().astype(int), axis=0, return_inverse=True); lab = islands(w.reshape(-1)[F], int(w.max()) + 1)[w.reshape(-1)][F[:, 0]]; keep = np.ones(len(F), bool); t = tag[F[:, 0]]; area = np.linalg.norm(np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]]), axis=1)
     for k in np.unique(t):
         m = np.flatnonzero(t == k)
         if len(m) <= most: continue
-        u, inv, n = np.unique(lab[m], return_inverse=True, return_counts=True); order = np.argsort(-np.bincount(inv, area[m])); c = np.cumsum(n[order]); good = np.zeros(len(u), bool); good[order[(c <= most) | (np.arange(len(u)) < 2)]] = True; keep[m[~good[inv]]] = False
+        u, inv, n = np.unique(lab[m], return_inverse=True, return_counts=True); size = np.bincount(inv, area[m]); order = np.argsort(-size); c = np.cumsum(n[order]); a = np.cumsum(size[order]) - size[order]; good = np.zeros(len(u), bool); good[order[(c <= most) | (np.arange(len(u)) < 2) | (a < .9 * size.sum())]] = True; keep[m[~good[inv]]] = False
     return F[keep]
 def encode(d, lv, fit, sex, put):
     import moves, bake
-    P, N, C, W, col, tag, F = [d[f'{lv}|{j}'] for j in range(7)]; F = lighter(P, F, tag) if lv else F; J0, J1, tq = fit; P = sum(W[:, i:i + 1] * (moves.qrot(tq[i], P - J0[i]) + J1[i]) for i in range(20)); N = sum(W[:, i:i + 1] * moves.qrot(tq[i], N) for i in range(20)); N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9); o = np.argsort(-W, 1)[:, :4]; w = np.take_along_axis(W, o, 1); w /= np.maximum(w.sum(1, keepdims=True), 1e-9); wq = (np.floor(w * 255) // 6 * 6).astype(int); wq[:, 0] += 255 - wq.sum(1); rgba = np.column_stack([(np.clip(col, 0, 1) * 255).round(), tag]).astype(int); can = (np.clip(C, -1, 1) * 32767).round().astype(int); N = (N * 127 / 4).round() * 4
+    P, N, C, W, col, tag, F = [d[f'{lv}|{j}'] for j in range(7)]; F = lighter(P, F, tag) if lv else F; J0, J1, tq = fit; W26 = W; W = W[:, :20].copy(); W[:, HEAD] += W26[:, 20:].sum(1); P = sum(W[:, i:i + 1] * (moves.qrot(tq[i], P - J0[i]) + J1[i]) for i in range(20)); N = sum(W[:, i:i + 1] * moves.qrot(tq[i], N) for i in range(20)); N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9); o = np.argsort(-W26, 1)[:, :4]; w = np.take_along_axis(W26, o, 1); w /= np.maximum(w.sum(1, keepdims=True), 1e-9); wq = (np.floor(w * 255) // 6 * 6).astype(int); wq[:, 0] += 255 - wq.sum(1); rgba = np.column_stack([(np.clip(col, 0, 1) * 255).round(), tag]).astype(int); can = (np.clip(C, -1, 1) * 32767).round().astype(int); N = (N * 127 / 4).round() * 4
     seen, first = np.unique(F.ravel(), return_index=True); perm = seen[np.argsort(first)]; rank = np.zeros(len(P), int); rank[perm] = np.arange(len(perm)); F = rank[F]; P, N, can, o, wq, rgba = (x[perm] for x in (P, N, can, o, wq, rgba)); assert len(P) < 65536, len(P)
-    return {'skel': sex, **({'up': round(float(d['up']), 4)} if d['up'] else {}), 'v': len(P), 't': int(F.size), 'packed': 1, 'scale': 1 / 4096, 'pos': put(bake.pack((P * 4096).round())), 'nor': put(np.clip(N, -127, 127).astype('i1')), 'col': put(rgba.astype('u1')), 'bone': put(o.astype('u1')), 'weight': put(wq.astype('u1')), 'canon': put(bake.pack(can)), 'idx': put(bake.pack(F.reshape(-1, 1)))}
+    return {'skel': sex, **({'face': json.loads(str(d['face']))} if 'face' in d and not lv else {}), **({'up': round(float(d['up']), 4)} if d['up'] else {}), 'v': len(P), 't': int(F.size), 'packed': 1, 'scale': 1 / 4096, 'pos': put(bake.pack((P * 4096).round())), 'nor': put(np.clip(N, -127, 127).astype('i1')), 'col': put(rgba.astype('u1')), 'bone': put(o.astype('u1')), 'weight': put(wq.astype('u1')), 'canon': put(bake.pack(can)), 'idx': put(bake.pack(F.reshape(-1, 1)))}
 def write(npz, name, sex, fit, file, tex):
     blob = bytearray(); info = {}; d = np.load(npz)
     def put(a):
@@ -274,7 +298,7 @@ def main():
     if sys.argv[1] == 'slim': return slim()
     if sys.argv[1] == '--one': print(one(*sys.argv[2:6]), flush=True); return
     if sys.argv[1] == '--pic': print(pictures(body.Human(sys.argv[2]), sys.argv[3], json.loads(sys.argv[4])), flush=True); return
-    folder, packs, work, *only = sys.argv[1:]; os.makedirs(work, exist_ok=True); os.makedirs(OUT, exist_ok=True); every = [f'{w}/{l}' for w in cut.PEOPLE for l in cut.LOOKS] + list(cut.STREET); names = [n for n in every if not only or n in only or n.split('/')[0] in only or ('people' in only and n.split('/')[0] in cut.PEOPLE) or ('street' in only and n in cut.STREET)]
+    folder, packs, work, *only = sys.argv[1:]; os.makedirs(work, exist_ok=True); os.makedirs(OUT, exist_ok=True); every = [f'{w}/{l}' for w in cut.CAST for l in cut.LOOKS] + list(cut.STREET); names = [n for n in every if not only or n in only or n.split('/')[0] in only or ('people' in only and n.split('/')[0] in cut.CAST) or ('street' in only and n in cut.STREET)]
     def run(a): r = subprocess.run([sys.executable, os.path.abspath(__file__), *a], capture_output=True, text=True); return r.stdout.strip() if not r.returncode else 'FAILED ' + ' '.join(a[3:]) + '\n' + r.stderr[-900:]
     jobs = []
     if 'nopics' not in only:

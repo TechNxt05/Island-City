@@ -2,10 +2,11 @@ import { download, downloadJson } from '../core/download';
 import { unzip } from '../gfx/models';
 import { Skeleton } from '@babylonjs/core/Bones/skeleton';
 import { Bone } from '@babylonjs/core/Bones/bone';
+import { SubMesh } from '@babylonjs/core/Meshes/subMesh';
 import { BoundingInfo } from '@babylonjs/core/Culling/boundingInfo';
 import { Matrix, Mesh, Quaternion, TransformNode, Vector3, VertexBuffer, type Scene, type StandardMaterial } from '../gfx/babylon';
 import type { Casters } from '../gfx/casters';
-import { Pose, RigData, mixPose, palette, ride, sample, shoulder, tilt, strike, sway, unpack, type Outfit, type Ride, type RigFile, type Stance, type Strike } from './rig';
+import { Pose, RigData, mixPose, palette, pull, ride, sample, shoulder, tilt, strike, sway, unpack, type Face, type Mood, type Outfit, type Ride, type RigFile, type Stance, type Strike } from './rig';
 
 /** Hands our own bone matrices to the engine instead of letting it animate bones one by one. */
 /** People and dinosaurs get the same bone count, so they share one shader and nothing has to compile during play. */
@@ -20,11 +21,11 @@ export class RigSet {
   constructor(private scene: Scene, private mat: StandardMaterial, /** Gets the pictures for a body and makes the material that shows them. */ private dress?: { fetch(tex: string[]): Promise<void>; make(tex: string[]): StandardMaterial | null; drop(tex: string[]): void }) {}
   private skins = new Map<string, StandardMaterial>();
   /** Pictures a body normally uses. */ pictures(id: string) { return this.extra.get(id)?.o.tex; }
-/** The material showing a set of pictures, once they have all arrived. */ private shown(tex: string[]) { const k = tex.join(); let m = this.skins.get(k) ?? null; if (!m && this.dress) { m = this.dress.make(tex); if (m) this.skins.set(k, m); } return m; }
+/** The material showing a set of pictures, once they have all arrived. */ private shown(tex: string[]) { const k = tex.join('|'); let m = this.skins.get(k) ?? null; if (!m && this.dress) { m = this.dress.make(tex); if (m) this.skins.set(k, m); } return m; }
   /** Frees a body nobody shows any more, with the pictures only it used. False while somebody still wears it. */
   drop(id: string) {
     const o = this.extra.get(id)?.o; if (!o?.tex) return false; const mine = (k: string) => k.startsWith(id + '|') || k.startsWith(id + '#far|'), srcs = [...this.src].filter(([k]) => mine(k)), geo = new Set(srcs.map(([, m]) => m.geometry)); if (this.scene.meshes.some((m) => m.name === 'person' && geo.has((m as Mesh).geometry))) return false;
-    for (const [k, m] of srcs) { m.dispose(); this.src.delete(k); } this.extra.delete(id); this.extra.delete(id + '#far'); const kept = new Set([...this.extra.values()].flatMap((e) => e.o.tex ?? [])), gone = o.tex.filter((x) => !kept.has(x)); for (const [k, m] of this.skins) if (k.split(',').some((x) => gone.includes(x))) { m.dispose(); this.skins.delete(k); } this.dress?.drop(gone); return true;
+    for (const [k, m] of srcs) { m.dispose(); this.src.delete(k); } this.extra.delete(id); this.extra.delete(id + '#far'); const kept = new Set([...this.extra.values()].flatMap((e) => e.o.tex ?? [])), gone = o.tex.filter((x) => !kept.has(x)); for (const [k, m] of this.skins) if (k.split('|').some((x) => gone.includes(x))) { m.dispose(); this.skins.delete(k); } this.dress?.drop(gone); return true;
   }
   /** The colour's fourth value says what the skin is made of (dinosaurs). */ keepAlpha = false;
   async load(name: string) { const [j, b] = await Promise.all([downloadJson<RigFile>(name + '.json'), download(name + '.bin').then(unzip)]); this.data = new RigData(j, b); }
@@ -32,6 +33,9 @@ export class RigSet {
   has(id: string) { return this.extra.has(id); }
   /** Height of the heels of a body, in metres. */
   heels(id: string) { return (this.extra.get(id)?.o ?? this.data.file.outfits[id])?.up ?? 0; }
+  /** Adds bodies made here and now. */
+  put(id: string, list: Record<string, Outfit>, bin: ArrayBuffer) { for (const [k, o] of Object.entries(list)) this.extra.set(id + k, { o, bin }); }
+  /** Where the face of a body turns. */ face(id: string) { return this.extra.get(id)?.o.face ?? null; }
   /** Adds bodies from a small file of their own: length of the list, the list, then the points. */
   async add(file: string, as: string) { const all = await download(file).then(unzip), n = new DataView(all).getUint32(0, true), list = JSON.parse(new TextDecoder().decode(new Uint8Array(all, 4, n))) as Record<string, Outfit>, bin = all.slice(4 + n); const t = Object.values(list)[0]?.tex; if (t) await this.dress?.fetch(t); for (const [k, m] of this.src) if (k.startsWith(as + '|') || k.startsWith(as + '#far|')) { m.dispose(); this.src.delete(k); } for (const [k, o] of Object.entries(list)) this.extra.set(k.includes('#') ? as + '#far' : as, { o, bin }); }
   /** Colours as stored: red, green, blue and what it is made of (people: kind + 16 * slot). */
@@ -40,22 +44,29 @@ export class RigSet {
     const k = id + '|' + key; let m = this.src.get(k); if (!m) {
       const own = this.extra.get(id), o: Outfit = own?.o ?? this.data.file.outfits[id], bin = own?.bin ?? this.data.bin, e = this.scene.getEngine(), P = new Float32Array(o.v * 3), raw = o.packed ? unpack(bin, o.pos, o.v, 3) : new Int16Array(bin, o.pos, o.v * 3); for (let i = 0; i < raw.length; i++) P[i] = raw[i] * (o.scale ?? 1 / 8192); const N = new Int8Array(o.v * 4), rn = new Int8Array(bin, o.nor, o.v * 3); for (let i = 0; i < o.v; i++) { N[i * 4] = rn[i * 3]; N[i * 4 + 1] = rn[i * 3 + 1]; N[i * 4 + 2] = rn[i * 3 + 2]; } const C = new Uint8Array(bin.slice(o.col, o.col + o.v * 4)); recolor?.(C); if (!this.keepAlpha) for (let i = 3; i < C.length; i += 4) C[i] = 255;
       m = new Mesh('body:' + k, this.scene); const vb = (d: Int8Array | Uint8Array, kind: string, size: number, type: number, norm: boolean) => m!.setVerticesBuffer(new VertexBuffer(e, d, kind, false, false, 4, false, 0, size, type, norm, true), false);
-      m.setVerticesBuffer(new VertexBuffer(e, P, VertexBuffer.PositionKind, false), true, o.v); vb(N, VertexBuffer.NormalKind, 3, VertexBuffer.BYTE, true); vb(C, VertexBuffer.ColorKind, 4, VertexBuffer.UNSIGNED_BYTE, true); vb(new Uint8Array(bin, o.bone, o.v * 4), VertexBuffer.MatricesIndicesKind, 4, VertexBuffer.UNSIGNED_BYTE, false); vb(new Uint8Array(bin, o.weight, o.v * 4), VertexBuffer.MatricesWeightsKind, 4, VertexBuffer.UNSIGNED_BYTE, true); if (o.canon != null) m.setVerticesBuffer(new VertexBuffer(e, unpack(bin, o.canon, o.v, 3, 4), 'canon', false, false, 8, false, 0, 4, VertexBuffer.SHORT, true, true), false); m.setIndices(o.packed ? new Uint16Array(unpack(bin, o.idx, o.t, 1).buffer) : new Uint16Array(bin, o.idx, o.t), o.v);
+      m.setVerticesBuffer(new VertexBuffer(e, P, VertexBuffer.PositionKind, false), true, o.v); vb(N, VertexBuffer.NormalKind, 3, VertexBuffer.BYTE, true); vb(C, VertexBuffer.ColorKind, 4, VertexBuffer.UNSIGNED_BYTE, true); vb(new Uint8Array(bin, o.bone, o.v * 4), VertexBuffer.MatricesIndicesKind, 4, VertexBuffer.UNSIGNED_BYTE, false); vb(new Uint8Array(bin, o.weight, o.v * 4), VertexBuffer.MatricesWeightsKind, 4, VertexBuffer.UNSIGNED_BYTE, true); if (o.canon != null) m.setVerticesBuffer(new VertexBuffer(e, o.big ? new Int16Array(bin, o.canon, o.v * 4) : unpack(bin, o.canon, o.v, 3, 4), 'canon', false, false, 8, false, 0, 4, VertexBuffer.SHORT, true, true), false); m.setIndices(o.big ? /* short numbers, so made people share the shader of all the others */ Uint16Array.from(new Uint32Array(bin, o.idx, o.t)) : o.packed ? new Uint16Array(unpack(bin, o.idx, o.t, 1).buffer) : new Uint16Array(bin, o.idx, o.t), o.v);
       m.material = material; m.hasVertexAlpha = false; m.numBoneInfluencers = 4; m.isPickable = false; m.setEnabled(false); this.src.set(k, m);
     } return m;
   }
 }
+/** For bodies without marks for a face: everything follows the head. */
+const STILL: Face = { l: [0, 0, 0], r: [0, 0, 0], jaw: [0, 0, 0], shut: 0 }, REST: Mood = { shut: 0, jaw: 0, look: [0, 0], brow: 0 };
 export class Animated {
   root: TransformNode; mesh: Mesh; private sk: PosedSkeleton; private pose: Pose; private from: Pose; private up: Pose; private joints: Float32Array; private cur = ''; private t = 0; private rate = 1; private loop = true; private once = 0; private blend = 1; private fadeT = 0.16; private skel: string;
   private upClip = ''; private upT = 0; private upRate = 1; private upLoop = true; private upW = 0; private upOn = false; /** Up and down aim in radians. */ pitch = 0; private held: { node: TransformNode; bone: number }[] = [];
   constructor(protected rig: RigSet, body: Mesh, skel: string, scale: number, protected casters: Casters | null, private mask: Uint8Array | null = null, reach = 1.3) {
-    const scene = body.getScene(), n = rig.data.n; this.skel = skel; this.root = new TransformNode('char', scene); this.root.rotationQuaternion = new Quaternion(); this.root.scaling.setAll(scale); this.sk = new PosedSkeleton(scene, Math.max(n, BONES)); this.mesh = body.clone('person', this.root, true); this.mesh.setEnabled(true); this.mesh.skeleton = this.sk; this.mesh.isPickable = false; this.mesh.receiveShadows = false; this.mesh.setBoundingInfo(new BoundingInfo(new Vector3(-reach, -0.2, -reach), new Vector3(reach, reach * 1.7, reach))); this.mesh.doNotSyncBoundingInfo = false;
+    const scene = body.getScene(), n = rig.data.n; this.skel = skel; this.root = new TransformNode('char', scene); this.root.rotationQuaternion = new Quaternion(); this.root.scaling.setAll(scale); this.sk = new PosedSkeleton(scene, Math.max(n, BONES)); this.mesh = body.clone('person', this.root, true); this.mesh.setEnabled(true); this.mesh.skeleton = this.sk; this.mesh.isPickable = false; this.mesh.receiveShadows = false; this.box = new BoundingInfo(new Vector3(-reach, -0.2, -reach), new Vector3(reach, reach * 1.7, reach)); this.mesh.setBoundingInfo(this.box); this.mesh.doNotSyncBoundingInfo = false;
     const full = !!rig.data.get(skel).pos; this.pose = new Pose(n, full); this.from = new Pose(n, full); this.up = new Pose(n, full); this.joints = new Float32Array(n * 3); casters?.addShadowCaster(this.mesh); this.play('idle'); this.t = Math.random() * 3; this.apply();
   }
   private far: Mesh | null = null; private near = true;
   /** Adds a simpler body on the same bones for use at a distance. */
   addFar(body: Mesh) { const m = (this.far = body.clone('person', this.root, true)); m.skeleton = this.sk; m.isPickable = false; m.setBoundingInfo(this.mesh.getBoundingInfo()); m.doNotSyncBoundingInfo = false; m.setEnabled(false); this.casters?.addShadowCaster(m); }
   detail(near: boolean) { if (this.far && near !== this.near) { this.near = near; this.mesh.setEnabled(near); this.far.setEnabled(!near); } }
+  /** Changes clothes without a break in the movement. */
+  redress(body: Mesh, far: Mesh, then: () => void = () => {}) { const turn = ++this.dressing, go = () => { if (turn !== this.dressing || this.mesh.isDisposed() || !body.geometry || !far.geometry) return; const put = (from: Mesh, to: Mesh) => { from.geometry!.applyToMesh(to); to.releaseSubMeshes(); new SubMesh(0, 0, from.getTotalVertices(), 0, from.getTotalIndices(), to); to.material = from.material; to.setBoundingInfo(this.box); }; put(body, this.mesh); if (this.far) put(far, this.far); then(); }; /* the old clothes stay on until the new ones can be drawn */ if (body.material!.isReady(this.mesh, true)) go(); else body.material!.forceCompilationAsync(this.mesh).then(go, go); }
+  private dressing = 0;
+  private box: BoundingInfo;
+  /** Set for people whose face can move. */ face: Face | null = null; mood: Mood = { shut: 0, jaw: 0, look: [0, 0], brow: 0 }; private headAt = -2;
   dispose() { if (this.far) { this.casters?.removeShadowCaster(this.far); this.far.dispose(); } this.casters?.removeShadowCaster(this.mesh); for (const h of this.held) h.node.dispose(); this.mesh.dispose(); this.sk.dispose(); this.root.dispose(); }
   get current() { return this.cur; } get acting() { return this.once > 0; } get rigData() { return this.rig.data; }
   private kickT = 0; /** Draw every nth update only; used for people far away. */ lazy = 1; private skipN = 0;
@@ -81,7 +92,7 @@ export class Animated {
     if (this.lift && !this.posing && (this.cur === 'idle' || this.cur === 'talk' || this.cur === 'walk')) { const m = (this.heads ??= [Uint8Array.from(d.file.bones, (b) => (b === 'Neck' || b === 'Head' ? 1 : 0)), Uint8Array.from(d.file.bones, (b) => (b === 'Head' ? 1 : 0))]), k = this.lift * this.blend * 0.5; tilt(this.pose, -k, m[0]); tilt(this.pose, -k, m[1]); if (this.cur !== 'walk') { const g = (this.shins ??= ['.L', '.R'].map((e) => Uint8Array.from(d.file.bones, (b) => (b === 'UpperLeg' + e || b === 'LowerLeg' + e ? 1 : 0)))); sway(this.pose, -0.1 * this.blend, g[0]); sway(this.pose, 0.1 * this.blend, g[1]); } }
     if (this.stance && this.stanceK > 0.01 && this.once <= 0) shoulder(d, this.skel, this.pose, this.stance, this.pitch, this.stanceK * this.upW);
     if (this.kickT > 0) { const k = Math.sin((this.kickT / 0.42) * Math.PI), m = (this.legs ??= Uint8Array.from(d.file.bones, (b) => (/(UpperLeg|LowerLeg|Foot)\.R/.test(b) ? 1 : 0))); tilt(this.pose, -1.5 * k, m); if (this.mask) tilt(this.pose, -0.3 * k, this.mask); }
-    const up = this.heels * this.heelK; this.pose.h[1] += up; palette(d, this.skel, this.pose, this.sk.data, this.joints); this.pose.h[1] -= up; for (const h of this.held) { const j = h.bone * 3, q = h.bone * 4; h.node.position.set(this.joints[j], this.joints[j + 1], this.joints[j + 2]); h.node.rotationQuaternion!.set(this.pose.q[q], this.pose.q[q + 1], this.pose.q[q + 2], this.pose.q[q + 3]); }
+    const up = this.heels * this.heelK; this.pose.h[1] += up; palette(d, this.skel, this.pose, this.sk.data, this.joints); this.pose.h[1] -= up; if (d.n === 20) { if (this.headAt < -1) this.headAt = d.bone('Head'); if (this.headAt >= 0) pull(this.sk.data, this.headAt, d.n, this.face ?? STILL, this.face ? this.mood : REST); } for (const h of this.held) { const j = h.bone * 3, q = h.bone * 4; h.node.position.set(this.joints[j], this.joints[j + 1], this.joints[j + 2]); h.node.rotationQuaternion!.set(this.pose.q[q], this.pose.q[q + 1], this.pose.q[q + 2], this.pose.q[q + 3]); }
   }
   /** A point that follows a bone, for things held in the hand. */
   grip(bone: string) { const node = new TransformNode('grip', this.root.getScene()); node.parent = this.root; node.rotationQuaternion = new Quaternion(); const e = { node, bone: this.rig.data.bone(bone) }; this.held.push(e); return node; }
