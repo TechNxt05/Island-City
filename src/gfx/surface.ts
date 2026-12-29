@@ -123,12 +123,12 @@ ${FACADE_GLSL}
 if(kind==1.){ gloss=.34; rough=.5; f0=.03;
  if(c.y>5.95){ float face=step(.75,c.z),glam=step(2.5,slot),fem=max(step(.5,slot)*(1.-step(1.5,slot)),glam),sc=smoothstep(-.10,.10,c.y-(c.z>1.?7.93:c.z>.84?mix(7.45,7.8,(c.z-.84)/.16):c.z>.6?7.12+smoothstep(.76,.84,c.z)*.33:c.z>.3?7.4:6.72))*step(.0,.78-ax);
   float dy=c.y-6.607,lp=1.-smoothstep(.78,1.04,length(vec2(ax/.262,dy/(dy>0.?.088-.022*smoothstep(.07,0.,ax):.108)))); lp*=face*step(1.15,c.z);
-  albedo=mix(albedo,albedo*mix(vec3(.90,.66,.63),mix(vec3(.90,.52,.52),vec3(.80,.10,.13),glam),fem),lp*.85); gloss+=lp*mix(.25,.75,glam); rough=mix(rough,.28,lp*max(fem*.6,glam)); albedo*=1.-.55*face*step(1.15,c.z)*smoothstep(.016,.004,abs(dy+.006*cos(ax*9.)))*smoothstep(.27,.2,ax);
-  float yb=7.462-.022*fem+mix(.026,.062,fem)*smoothstep(.12,.40,ax)-.06*smoothstep(.40,.56,ax),th=mix(.036,.023,fem)*(1.-.62*smoothstep(.28,.55,ax)),st=vnoise(vec2(ax*46.-c.y*30.,c.y*22.)); float br=smoothstep(th*1.35,th*.45,abs(c.y-yb))*smoothstep(.115,.17,ax)*smoothstep(.57,.47,ax)*face; albedo*=1.-br*mix(.5,.76,st);
+  albedo=mix(albedo,albedo*mix(vec3(.94,.75,.71),mix(vec3(.92,.56,.56),vec3(.86,.27,.31),glam),fem),lp*.85); gloss+=lp*mix(.25,.75,glam); rough=mix(rough,.28,lp*max(fem*.6,glam)); albedo*=1.-.55*face*step(1.15,c.z)*smoothstep(.016,.004,abs(dy+.006*cos(ax*9.)))*smoothstep(.27,.2,ax);
+  float yb=7.462+.004*fem+mix(.026,.038,fem)*smoothstep(.12,.40,ax)-mix(.05,.045,fem)*smoothstep(.40,.56,ax),th=mix(.036,.029,fem)*(1.-.62*smoothstep(.28,.55,ax)),st=vnoise(vec2(ax*46.-c.y*30.,c.y*22.)); float br=smoothstep(th*1.35,th*.45,abs(c.y-yb))*smoothstep(.115,.17,ax)*smoothstep(.57,.47,ax)*face; albedo*=1.-br*mix(.5,.76,st);
   vec2 ec=vec2((ax-.315)/.142,(c.y-7.282)/.058); float e=length(ec); if(glam>.5) albedo=mix(albedo,albedo*vec3(.42,.30,.34),face*step(1.05,c.z)*smoothstep(3.4,1.2,length(vec2(ec.x,ec.y*.62-.45)))*smoothstep(-.2,.5,ec.y)*.55); albedo*=1.-face*step(1.05,c.z)*(smoothstep(1.32,1.02,e)*(ec.y>0.?mix(.45,.86,fem):mix(.22,.34,glam))+smoothstep(2.3,1.1,e)*.14);
   albedo*=1.-.6*face*smoothstep(1.1,.5,length(vec2((ax-.082)/.05,(c.y-6.842)/.03)))*step(1.35,c.z);
-  float warm=smoothstep(.34,.08,length(vec2(ax-.44,(c.y-6.98)*1.1)))*.5+smoothstep(.16,.03,length(vec2(ax,c.y-6.95)))*.5; albedo*=mix(vec3(1.),vec3(1.06,.90,.88),warm*face);
-  if(slot==2.){ float b=smoothstep(7.05,6.75,c.y)*smoothstep(6.05,6.3,c.y)*smoothstep(.55,.8,c.z)*(1.-lp)*smoothstep(.02,.08,abs(ax-.0)+max(0.,.0)); albedo=mix(albedo,albedo*vec3(.66,.68,.72),b*(.35+.35*vnoise(c.xy*60.))); }
+  float warm=smoothstep(.34,.08,length(vec2(ax-.44,(c.y-6.98)*1.1)))*.5+smoothstep(.16,.03,length(vec2(ax,c.y-6.95)))*.5; albedo*=mix(vec3(1.),vec3(1.06,.90,.88),warm*face*mix(.55,1.,fem));
+  if(slot==2.){ float b=smoothstep(7.05,6.75,c.y)*smoothstep(6.05,6.3,c.y)*smoothstep(.55,.8,c.z)*(1.-lp)*(1.-smoothstep(.07,.03,ax)*smoothstep(6.68,6.74,c.y)); albedo=mix(albedo,albedo*vec3(.66,.68,.72),b*(.35+.35*vnoise(c.xy*60.))); }
   albedo*=1.-.45*sc; h+=.00012*fine*vnoise(c.xy*30.+c.z*22.); }
  else h+=.00012*fine*vnoise(c.xy*26.+c.z*20.);
  albedo*=.95+.1*vnoise(c.xy*5.+c.z*4.); gloss*=.8+.4*vnoise(c.xy*9.); }

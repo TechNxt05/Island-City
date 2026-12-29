@@ -87,7 +87,7 @@ class Part:
         if ratio >= 0.999 or len(s.F) < 40: return s
         m = bpy.data.meshes.new('t'); m.from_pydata(s.P.tolist(), [], s.F.tolist()); o = bpy.data.objects.new('t', m); bpy.context.collection.objects.link(o); d = o.modifiers.new('d', 'DECIMATE'); d.ratio = ratio; d.use_collapse_triangulate = True
         e = o.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh(); P = np.array([v.co[:] for v in e.vertices]); F = np.array([p.vertices[:] for p in e.polygons]); bpy.data.objects.remove(o); bpy.data.meshes.remove(m)
-        i = near(P, s.P)[0]; N = (s.normals() if s.N is None else s.N)[i]; r = Part(P, s.C[i], s.W[i], F, s.col, s.kind, s.slot, N); r.keep, r.far = 1, s.far; return r
+        i = near(P, s.P)[0]; N = (s.normals() if s.N is None else s.N)[i]; r = Part(P, s.C[i], s.W[i], F, s.col if s.col.ndim == 1 else s.col[i], s.kind, s.slot, N); r.keep, r.far = 1, s.far; return r
 
 def near(A, B):
     """For each point of A, its nearest point of B and the distance."""
@@ -111,16 +111,16 @@ def shade(P, N, F, rays=22, reach=0.16):
     return out
 
 HEAD = 5
-def locks(rng, roots, rootN, flow, solid, solidN, length, width, margin, steps=6, stiff=0.0, lift=0.0, wave=0.0, curl=0.0, color=(1, 1, 1), jitter=.1, chest=3, floor=0):
+def locks(rng, roots, rootN, flow, solid, solidN, length, width, margin, steps=6, stiff=0.0, lift=0.0, wave=0.0, curl=0.0, color=(1, 1, 1), jitter=.1, chest=3, floor=0, rough=.12, pull=.6, free=None):
     """Tapered strips that start on the scalp and run along a direction, resting on whatever is below. Metres. flow(p, n) gives the direction."""
     n = len(roots); L = length * rng.uniform(1 - 2.5 * jitter, 1 + jitter, n); p = roots.copy(); path = [p.copy()]; nn = rootN.copy(); norm = [nn.copy()]; prev = None; ph = rng.uniform(0, 6.28, n); mg = margin * rng.uniform(.75, 1.25, n)
     for k in range(steps):
-        d = flow(p, nn, k / steps); d = d + rng.normal(0, .12, d.shape) + (nn * lift * (1 - k / steps)); d /= np.maximum(np.linalg.norm(d, axis=1, keepdims=True), 1e-9)
+        d = flow(p, nn, k / steps); d = d + rng.normal(0, rough, d.shape) + (nn * lift * (1 - k / steps)); d /= np.maximum(np.linalg.norm(d, axis=1, keepdims=True), 1e-9)
         if prev is not None: d = d * (1 - stiff) + prev * stiff; d /= np.maximum(np.linalg.norm(d, axis=1, keepdims=True), 1e-9)
         if curl: side = np.cross(d, nn); d = d + side * np.cos(ph + k * 1.7)[:, None] * curl + nn * np.sin(ph + k * 1.7)[:, None] * curl
         if wave: d = d + np.cross(d, nn) * np.sin(ph + k * 1.25)[:, None] * wave
         q = p + d * (L / steps)[:, None]; i, _ = near(q, solid); gap = ((q - solid[i]) * solidN[i]).sum(1); want = mg * (1 - .35 * (k + 1) / steps); push = np.maximum(0, want - gap); q = q + solidN[i] * push[:, None]
-        if not lift: far_ = np.maximum(0, gap - want) * np.where(q[:, 1] > floor, 1, 0); q = q - solidN[i] * (far_ * .6)[:, None]
+        if not lift: far_ = np.maximum(0, gap - want) * np.where(q[:, 1] > floor, 1, 0); q = q - solidN[i] * (far_ * (pull if free is None else np.where(q[:, 1] > free, .75, pull)))[:, None]
         nn = solidN[i] * .7 + nn * .3; nn /= np.linalg.norm(nn, axis=1, keepdims=True); prev = q - p; prev /= np.maximum(np.linalg.norm(prev, axis=1, keepdims=True), 1e-9); p = q; path.append(p.copy()); norm.append(nn.copy())
     P, N, C, F = [], [], [], []; w = width * rng.uniform(.7, 1.25, n); seed = rng.uniform(-8, 8, n); run = np.zeros(n)
     for k in range(steps + 1):

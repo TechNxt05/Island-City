@@ -10,7 +10,7 @@ import { RACES, medal } from '../game/raceDefs';
 import { clock } from '../game/races';
 import { MISSIONS } from '../game/missions';
 import { AMMO_CAP, ARMOUR_PRICE, ORDER, WEAPONS, addAmmo, freshWeapon } from '../game/weapons';
-import { DYES, PEOPLE, WEARS, canDye, readLook, wearName, writeLook, type Look, type Wear } from '../game/looks';
+import { owns, DYES, PEOPLE, WEARS, canDye, readLook, wearName, writeLook, type Look, type Wear } from '../game/looks';
 import { DINO } from '../dino/layout';
 import { JUMPS, PLACES, TREASURE } from '../world/layout';
 import { WINGS, takesWing } from '../entities/wings';
@@ -112,10 +112,10 @@ export class Menus {
   }
   /** Characters, outfits and colours, tried on live. Shops sell; at home you wear what you own; a new game starts from here. */
   wardrobe(shop: boolean, start?: (look: string) => void) {
-    const g = this.g, st = g.state, pl = g.player; let l: Look = readLook(st.d.skin)!; const body = el('div'), foot = el('div', '', { cls: 'pickfoot' }), owned = (w: Wear) => (start ? !w.price : st.d.skins.includes(w.id)), save = () => { st.d.skin = writeLook(l); if (g.police.wanted.stars === 1 && !g.police.visible) g.police.wanted.clear(); void g.save(); };
+    const g = this.g, st = g.state, pl = g.player; let l: Look = readLook(st.d.skin)!; const body = el('div'), foot = el('div', '', { cls: 'pickfoot' }), owned = (w: Wear) => owns(l.who, w, start ? [] : st.d.skins), save = () => { st.d.skin = writeLook(l); if (g.police.wanted.stars === 1 && !g.police.visible) g.police.wanted.clear(); void g.save(); };
     const show = (keep = true) => { pl.setSkin(writeLook(l)); if (keep && !start && owned(l.wear)) save(); draw(); }, draw = () => {
       const was = document.activeElement?.getAttribute('data-k'), top = body.scrollTop; body.innerHTML = ''; foot.innerHTML = '';
-      const who = el('div', '', { cls: 'grid small' }); for (const p of PEOPLE) { const b = el('button', `<b>${p.name}</b><span>${p.note}</span>`, { cls: 'card' + (p === l.who ? ' on' : ''), on: () => { l = { ...l, who: p }; show(); } }); b.dataset.k = p.id; b.setAttribute('aria-pressed', String(p === l.who)); who.append(b); }
+      const who = el('div', '', { cls: 'grid small' }); for (const p of PEOPLE) { const b = el('button', `<b>${p.name}</b><span>${p.note}</span>`, { cls: 'card' + (p === l.who ? ' on' : ''), on: () => { const own = WEARS.find((w) => w.id === p.own); l = { ...l, who: p }; if (own) l = { ...l, wear: own, dye: 0 }; else if (!shop && !owned(l.wear)) l = { ...l, wear: WEARS[0], dye: 0 }; show(); } }); b.dataset.k = p.id; b.setAttribute('aria-pressed', String(p === l.who)); who.append(b); }
       const wear = el('div', '', { cls: 'grid small' }); for (const w of WEARS) { const has = owned(w); if (!has && !shop) continue; const b = el('button', `<b>${wearName(w, l.who)}</b><span>${has ? 'Owned' : cash(w.price)}</span>`, { cls: 'card' + (w === l.wear ? ' on' : ''), on: () => { l = { ...l, wear: w }; if (g.studio) g.studio.face = false; show(); } }); b.dataset.k = w.id; b.setAttribute('aria-pressed', String(w === l.wear)); wear.append(b); }
       body.append(el('h3', 'Character'), who, el('h3', 'Outfit'), wear); if (canDye(l.wear, l.who)) { const c = el('div', '', { cls: 'sws' }); [{ name: 'Original', rgb: null }, ...DYES].forEach((d, n) => { const b = el('button', d.rgb ? '' : 'As made', { cls: 'dye' + (n === l.dye ? ' on' : ''), label: d.name, on: () => { l = { ...l, dye: n }; show(); } }); b.dataset.k = 'd' + n; b.title = d.name; if (d.rgb) b.style.background = `rgb(${d.rgb})`; c.append(b); }); body.append(el('h3', 'Colour'), c); }
       if (!shop && !start) body.append(el('p', 'Threads Clothing and the Palmview Galleria sell more outfits.', { cls: 'hint' }));

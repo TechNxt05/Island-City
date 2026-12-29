@@ -3,7 +3,6 @@ import type { Ped } from './peds';
 import type { Spot } from './missions';
 import { CITY_X, CITY_Z, JUMPS, SUB_X, SUB_Z, TREASURE } from '../world/layout';
 import { dist2, pick } from '../core/math';
-import { SKINS } from '../entities/character';
 
 /** Kerbside points on streets, clear of junctions. */
 const KERBS: { x: number; z: number; px: number; pz: number }[] = []; for (const z of CITY_Z.slice(0, 4)) for (let i = 0; i < 5; i++) { const x = (CITY_X[i] + CITY_X[i + 1]) / 2 + 14; KERBS.push({ x, z: z + 3.2, px: x, pz: z + 8 }); } for (let i = 0; i < 4; i++) KERBS.push({ x: (SUB_X[i] + SUB_X[i + 1]) / 2, z: SUB_Z[0] - 3.2, px: (SUB_X[i] + SUB_X[i + 1]) / 2, pz: SUB_Z[0] - 8 });
@@ -14,7 +13,7 @@ export class Jobs {
   constructor(private g: Game) { g.bus.on('exit', () => { if (this.kind === 'taxi' && this.stage === 'drop') this.stop('Your passenger found another ride'); }); g.bus.on('crash', ({ v, dv }) => { if (v.driver === 'player' && this.kind) this.pay = Math.max(this.pay * 0.5, this.pay - dv * 2); }); }
   cancel() { if (this.kind) this.stop(''); }
   startTaxi() { this.kind = 'taxi'; this.streak = 0; this.nextFare(); this.g.hud?.big('Taxi shift', 2.5, 'Stop beside waiting passengers'); }
-  private nextFare() { const g = this.g, f = g.focus, k = pick(Math.random, KERBS.filter((q) => { const d = dist2(q.x, q.z, f.x, f.z); return d > 60 && d < 330; }).concat(KERBS[0])); this.stage = 'pick'; this.goal = { x: k.x, z: k.z }; this.text = 'Pick up the passenger'; this.time = 0; const c = g.cast.make(pick(Math.random, SKINS)); this.fare = { c, x: k.px, y: g.groundAt(k.px, k.pz), z: k.pz, yaw: Math.PI, vx: 0, vy: 0, vz: 0, loop: { pts: [{ x: k.px, z: k.pz }, { x: k.px + 9, z: k.pz }, { x: k.px + 9, z: k.pz }, { x: k.px, z: k.pz }] }, i: 0, dir: 1, mode: 'idle', t: 9e9, down: 0, hp: 40, speed: 1.4, hitCd: 0, fare: true }; }
+  private nextFare() { const g = this.g, f = g.focus, k = pick(Math.random, KERBS.filter((q) => { const d = dist2(q.x, q.z, f.x, f.z); return d > 60 && d < 330; }).concat(KERBS[0])); this.stage = 'pick'; this.goal = { x: k.x, z: k.z }; this.text = 'Pick up the passenger'; this.time = 0; const c = g.cast.make(pick(Math.random, g.cast.crowd), false, 1 + Math.floor(Math.random() * 4)); this.fare = { c, x: k.px, y: g.groundAt(k.px, k.pz), z: k.pz, yaw: Math.PI, vx: 0, vy: 0, vz: 0, loop: { pts: [{ x: k.px, z: k.pz }, { x: k.px + 9, z: k.pz }, { x: k.px + 9, z: k.pz }, { x: k.px, z: k.pz }] }, i: 0, dir: 1, mode: 'idle', t: 9e9, down: 0, hp: 40, speed: 1.4, hitCd: 0, fare: true }; }
   startDelivery() { this.kind = 'delivery'; this.left = 4; this.streak = 0; this.nextDrop(); this.g.hud?.big('Delivery run', 2.5, 'Four parcels, faster is better'); }
   private nextDrop() { const f = this.g.focus, d = pick(Math.random, DROPS.filter((q) => dist2(q.x, q.z, f.x, f.z) > 140)), L = dist2(d.x, d.z, f.x, f.z); this.goal = d; this.time = 22 + L / 9; this.pay = 60 + L * 0.35; this.text = `Deliver the parcel (${5 - this.left}/4)`; }
   stop(msg: string) { this.kind = null; this.goal = null; this.time = 0; if (this.fare) { this.fare.c.dispose(); this.fare = null; } if (msg) this.g.toast(msg, 'bad'); }

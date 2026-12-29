@@ -1,4 +1,4 @@
-"""Clothes, hair and the fourteen outfits of the game plus a police uniform."""
+"""Clothes, hair and hats, and the body everyone shares. heroes.py and street.py dress people with them."""
 import numpy as np
 from body import BONES
 from shape import *
@@ -9,11 +9,31 @@ LINE = ([-.5, -.1, .15, .3, .36, .6, .67, .76, .84, 1.0, 1.25, 1.6], [6.62, 6.66
 def hairline(C): return C[:, 1] - np.interp(C[:, 2], *LINE)
 
 class Tailor:
-    def __init__(s, h, V, scale, joints, seed=1, female=False):
-        """V: the shaped body in decimetres. joints: where the shared skeleton's joints are, in metres; the body is moved onto them."""
-        s.h, s.rng, s.female = h, np.random.default_rng(seed), female; low = V[np.unique(h.faces['helper-tights'])][:, 1].min(); P = (V - [0, low, 0]) * scale; J = h.joints(V); J = (J - [0, low, 0]) * scale; P = P + h.weight @ (joints - J); s.P = h.curl(P, lambda n: P[h.jv[n]].mean(0)); s.parts = []; s.stack = []
+    def __init__(s, h, V, scale, joints, seed=1, female=False, head=1.0, heel=0.0):
+        """V: the shaped body in decimetres. joints: where the shared skeleton's joints are, in metres; the body is moved onto them. head: size of the head. heel: how far the feet are pitched onto their toes, in radians."""
+        s.h, s.rng, s.female = h, np.random.default_rng(seed), female; low = V[np.unique(h.faces['helper-tights'])][:, 1].min(); P = (V - [0, low, 0]) * scale; J = h.joints(V); J = (J - [0, low, 0]) * scale; P = P + h.weight @ (joints - J); s.P = h.curl(P, lambda n: P[h.jv[n]].mean(0)); s.heel = heel; s.raise_ = 0.0; s.grow(head, joints); s.tiptoe(joints); s.parts = []; s.stack = []
         s.suit = s.of('helper-tights').finer(); s.skin = s.of('body'); s.skirt_ = s.of('helper-skirt'); s.hide = np.zeros(len(h.base)) - 9; s.hat = None
         s.skin.N = s.skin.normals(); s.suit.N = None; s.t = arm_t(s.suit.C); s.arm = s.suit.W[:, ARM].sum(1); s.near_ = near(s.skin.C, s.suit.C)
+    def grow(s, k, J):
+        if k != 1: w = ramp(s.h.base[:, 1], 5.75, 6.5) * (s.h.weight[:, 4] + s.h.weight[:, 5] > .5); c = J[5]; s.P = s.P + (s.P - c) * ((k - 1) * w)[:, None]
+    def tiptoe(s, J):
+        """Pitches the feet about the ankles, keeps the toes flat and notes how much taller the person stands."""
+        if not s.heel: return
+        B, W = s.h.base, s.h.weight; mine = np.zeros(len(B), bool); [mine.__setitem__(np.unique(s.h.faces[g]), True) for g in ('body', 'helper-tights')]; low = s.P[mine][:, 1].min(); a, t = s.heel, np.zeros(len(B)); foot = np.zeros(len(B)); P = s.P.copy()
+        for j in (16, 19):
+            m = mine & (W[:, j] > .02); c = J[j]; q = s.P[m] - c; ball = c[2] + .098; z = s.P[m][:, 2] - ball; turn = lambda v: np.stack([v[:, 0], v[:, 1] * np.cos(a) - v[:, 2] * np.sin(a), v[:, 1] * np.sin(a) + v[:, 2] * np.cos(a)], 1); r = turn(q) + c
+            pivot = np.array([[0, low - c[1], ball - c[2]]]); toe = turn(pivot)[0] + c + (s.P[m] - [c[0], low, ball]) * [1, 1, 1] + [c[0] * 0, 0, 0]; toe[:, 0] = s.P[m][:, 0]; k = ramp(z, -.022, .022)[:, None]; r = r * (1 - k) + toe * k; w = ramp(W[m, j], .02, .85)[:, None]; P[m] = s.P[m] * (1 - w) + r * w
+        s.P = P; s.raise_ = low - P[mine][:, 1].min()
+    def pumps(s, col, sole=(.03, .02, .02), kind=PATENT, strap=True, slot=0):
+        """High heels: a low-cut upper, a thin sole that follows the arch, and a slim heel down to the ground."""
+        C = s.suit.C; x, y, z = np.abs(C[:, 0]), C[:, 1], C[:, 2]; off = s.arm > .4; zt = z[(y < -7.6) & ~off]; back, tip = zt.min(), zt.max(); u = (z - back) / (tip - back); top = np.interp(u, [0, .12, .30, .55, .72, .82, 1], [-7.18, -7.24, -7.52, -7.66, -7.60, -7.40, -7.2]); s.wear(np.where(off, -1, top - y), .0045, col, kind, slot, 6, .004, keep=.4, far=.03)
+        if strap: s.wear(np.where(off, -1, .055 - np.abs(y + 6.98)), .005, col, kind, slot, 2, .003, keep=.5, far=.03)
+        ground = s.P[np.unique(s.h.faces['helper-tights'])][:, 1].min() - .006; b = s.suit.copy(); n = b.normals(); b.P += n * [.004, 0, .004] - [0, .0035, 0]; b.N = None; p = b.cut(np.where(off, -1, -7.86 - b.C[:, 1])).paint(sole, RUBBER); p.keep, p.far = .3, .03; p.shell(.001, .005); s.parts.append(p)
+        for sg, bone in ((1, 'Foot.L'), (-1, 'Foot.R')):
+            m = (~off) & (C[:, 0] * sg > 0) & (u < .16) & (y < -7.75); c = s.suit.P[m].mean(0); hi = s.suit.P[m][:, 1].min() + .012; k = 14; a = np.linspace(0, 2 * np.pi, k, endpoint=False); P = []
+            for t in np.linspace(0, 1, 7): r = .021 * (1 - t) ** 1.7 + .0062; P.append(np.stack([c[0] + np.cos(a) * r, np.full(k, hi + (ground - hi) * t), c[2] - .004 + .006 * t + np.sin(a) * r * 1.08], 1))
+            P = np.vstack(P + [[[c[0], ground, c[2]]]]); F = [q for i in range(6) for j in range(k) for A, B_, C_, D in [(i * k + j, i * k + (j + 1) % k, (i + 1) * k + (j + 1) % k, (i + 1) * k + j)] for q in ([A, B_, C_], [A, C_, D])] + [[6 * k + j, 6 * k + (j + 1) % k, 7 * k] for j in range(k)]; W = np.tile(np.eye(20)[BONES.index(bone)], (len(P), 1)); q = Part(P, np.tile([0, -7.9, 0], (len(P), 1)).astype(float), W, np.array(F), col, kind, slot); q.far = .5; s.parts.append(q)
+        s.raise_ = max(s.raise_, 0) + .006
     def of(s, g): u = tris(s.h.faces[g]); p = Part(s.P, s.h.base, s.h.weight, u).pick(); return p
     # Lines on the standard body. Positive is inside.
     def torso(s, lo, sleeve=2.2, neck='crew', vee=None, hi=None):
@@ -30,7 +50,7 @@ class Tailor:
             top = np.max([t for e, t in s.stack if e < np.max(ez)] or [np.full(len(f), -1.0)], 0); out = ((b.P - p0) * n).sum(1); b.P += n * np.maximum(0, top + .0042 - out)[:, None]; s.stack.append((np.max(ez), np.where(f > -.15, ((b.P - p0) * n).sum(1), -1.0)))
         if cover: s.cover(f); s.bury(f, 9 if s.loose else float(np.max(ez)))
         p = b.cut(f); p.paint(col, kind, slot); p.keep, p.far = min(1, keep * s.fine), far * s.fine; p.shell(0, hem, neat=s.fine > 1); p = p.lined(lambda c: (c[:, 1] > 4.9) & (np.abs(c[:, 0]) < 1.4)) if s.fine > 1 else p; p.worn = float(np.max(ez)); s.parts.append(p); return p
-    fine = 1.0; loose = False  # loose: the shirt hangs over the trousers with nothing on top
+    fine = 1.0; dense = 1.0; loose = False  # loose: the shirt hangs over the trousers with nothing on top
     def bury(s, f, ease, margin=.18):
         """Drops what a new layer hides, so that nothing underneath can poke through when the body moves."""
         if s.fine <= 1: return
@@ -47,6 +67,7 @@ class Tailor:
     def belt(s, y=1.42, col=(.12, .08, .06), ease=.013): s.wear(np.minimum(s.legs(y - .17, y + .17), 1), ease, col, LEATHER, 0, 6, .005, keep=.12, far=.02); s.box([0, y, 1.35 if not s.female else 1.25], [.17, .14, .05], (.75, .7, .55), METAL, snap=ease + .002)
     def trousers(s, lo=-7.55, hi=1.5, col=(.2, .28, .42), kind=DENIM, slot=2, loose=.012, hem=.022, knee=0.0): s.wear(s.legs(lo, hi), lambda C: loose * ramp(C[:, 1], 1.6, .4) + .004 + (hem - loose) * ramp(-C[:, 1], 2.2, 6.8) + knee * np.exp(-((C[:, 1] + 3.7) / .8) ** 2), col, kind, slot, 7, .008)
     def shoes(s, col=(.9, .9, .9), sole=(.93, .93, .9), top=-7.25, kind=LEATHER, slot=3, thick=.022):
+        if s.heel: return s.pumps(col, sole, kind if kind != LEATHER else PATENT, slot=slot)
         y = s.suit.C[:, 1]; s.wear(np.where(s.arm > .4, -1, top - y), .006, col, kind, slot, 6, .006, keep=.2, far=.02)
         b = s.suit.copy(); n = b.normals(); b.smooth(6); f = -7.93 - b.C[:, 1]; b.P += n * [.0085, 0, .0085] / 1.0; b.P += n * .002; base = b.P[:, 1].min(); up = -7.93; k = np.clip((up - b.C[:, 1]) / .12, 0, 1); b.P[:, 1] = b.P[:, 1] * (1 - k) + (base - thick) * k; p = b.cut(np.where(s.arm > .4, -1, f)).paint(sole, RUBBER); p.keep, p.far = .16, .02; p.shell(.001, .004); s.parts.append(p)
     def box(s, c, half, col, kind=CLOTH, slot=0, round_=.35, snap=None, bone=None, far=0.0):
@@ -157,7 +178,7 @@ def layers(s): s.trousers(col=(.42, .34, .24), kind=CLOTH, hem=.018); s.shoes((.
 def suit(s): s.trousers(col=(.085, .095, .13), kind=WOOL, hem=.020, slot=4); s.shoes((.07, .045, .035), (.03, .03, .03), kind=LEATHER, slot=0); shirt(s, (.88, .89, .90)); tie(s, (.36, .06, .08)); jacket(s, (.085, .095, .13), slot=4); buttons(s, 1.35, 1.75, 2, (.05, .05, .06), .0); swept(s, DARK, .014); return dict(tone=(.50, .33, .23))
 def punk(s): s.trousers(col=(.05, .055, .07), loose=.006, hem=.008); s.shoes((.05, .05, .05), (.04, .04, .04), -6.0); s.belt(col=(.04, .04, .04)); tee(s, (.72, .72, .70), slot=0, sleeve=.05, ease=.007); jacket(s, (.045, .042, .045), .6, .4, 5.5, .42, .019, LEATHER, slot=0); mohawk(s, (.42, .07, .05), DARK); return dict(tone=(.83, .62, .50), iris=(.25, .35, .28))
 def beach(s): s.trousers(-3.35, 1.45, (.10, .38, .48), CLOTH, 2, .018, .03); s.shoes((.75, .72, .65), WHITE, -7.45, CLOTH); s.wear(s.torso(.45, -.02, 'tank'), .011, (.86, .84, .78), CLOTH, 1, 7, .006); curls(s, BROWN, .024); glasses(s); return dict(tone=(.66, .45, .32), face=2)
-def explorer(s): s.trousers(col=(.27, .25, .18), kind=CLOTH, loose=.018, hem=.02, knee=.006); s.shoes((.24, .15, .09), (.09, .08, .07), -6.4); s.belt(); tee(s, (.62, .58, .50), slot=0, sleeve=.05, ease=.007); jacket(s, (.29, .30, .20), .2, 1.0, 5.4, .36, .022, CLOTH, lapel=False, sleeve=1.25); collar(s, (.27, .28, .19), .027, 5.95, 5.35, CLOTH, 1, .34); pockets(s, (.27, .28, .19), 1); pack(s); short(s, RED); s.beard(np.array(RED) * .85, .010); return dict(tone=(.84, .63, .51), iris=(.25, .36, .42))
+def explorer(s): s.trousers(col=(.27, .25, .18), kind=CLOTH, loose=.018, hem=.02, knee=.006); s.shoes((.24, .15, .09), (.09, .08, .07), -6.4); s.belt(); tee(s, (.62, .58, .50), slot=0, sleeve=.05, ease=.007); jacket(s, (.29, .30, .20), .2, 1.0, 5.4, .36, .022, CLOTH, lapel=False, sleeve=1.25); collar(s, (.27, .28, .19), .027, 5.95, 5.35, CLOTH, 1, .34); None if s.female else pockets(s, (.27, .28, .19), 1); pack(s); short(s, RED); s.beard(np.array(RED) * .85, .010); return dict(tone=(.84, .63, .51), iris=(.25, .36, .42))
 def pockets(s, col, slot, ys=(3.75,), ease=.0265):
     C = s.suit.C
     for y in ys:
@@ -180,12 +201,9 @@ def executive(s): s.trousers(col=(.10, .10, .12), kind=WOOL, hem=.022, loose=.00
 def street(s): s.trousers(col=(.05, .05, .06), loose=.004, hem=.006, hi=1.75); s.shoes((.05, .05, .05), (.05, .05, .05), -5.7); s.belt(1.62, (.05, .05, .05)); tee(s, (.75, .75, .73), 1.5, .05, .005, slot=0); jacket(s, (.30, .06, .08), 1.6, 1.6, 5.4, .55, .015, LEATHER, slot=1); long(s, (.10, .24, .22), .14, 110, .3, .03); return dict(tone=(.86, .67, .57), iris=(.30, .42, .35), face=1)
 def commando(s): armour(s, (.20, .21, .14), (.26, .27, .18), None, True); bun(s, BROWN, True); return dict(tone=(.70, .49, .36), face=1)
 R = lambda c=0, a=0, f=0: dict(caucasian=c, asian=a, african=f)
-OUTFITS = {'men/Casual': (casual, R(.6, .4), 0, .0, .05), 'men/Casual2': (layers, R(1), 0, .1, 0), 'men/Suit': (suit, R(.2, 0, .8), .15, .2, .05), 'men/Punk': (punk, R(.9, .1), 0, -.2, -.35), 'men/Beach': (beach, R(.5, .2, .3), 0, .6, 0), 'men/Adventurer': (explorer, R(1), .25, .3, .15), 'men/Worker': (builder, R(.2, 0, .8), .2, .4, .3), 'men/Swat': (swat, R(1), 0, .5, .1), 'men/Police': (police, R(.6, .1, .3), .15, .3, .15),
-    'women/Casual': (weekend, R(.8, .2), 0, 0, 0), 'women/Formal': (evening, R(.3, .2, .5), 0, 0, -.1), 'women/Punk': (street, R(.8, .2), 0, .1, -.3), 'women/Suit': (executive, R(1), .15, 0, 0), 'women/Worker': (lambda s: builder(s, BROWN, (.72, .50, .37)), R(.4, .6), .05, .3, .15), 'women/Soldier': (commando, R(.5, .3, .2), 0, .5, 0)}
 HEIGHT = {'men': 1.79, 'women': 1.69}
+BUILD = {sex: {f'macrodetails/proportions/{g}-young-averagemuscle-averageweight-idealproportions': .8, 'torso/torso-scale-horiz-decr': k} for sex, g, k in (('men', 'male', .45), ('women', 'female', .2))}
+def average(h, sex): return h.features(h.shape('male' if sex == 'men' else 'female', R(.4, .3, .3)), BUILD[sex])
 def skeleton(h, sex):
     """Joint positions shared by everyone of one build, and the scale from decimetres."""
-    V = h.shape('male' if sex == 'men' else 'female', R(.4, .3, .3)); low = V[np.unique(h.faces['helper-tights'])][:, 1].min(); b = V[np.unique(h.faces['body'])][:, 1]; k = HEIGHT[sex] / np.ptp(b); return (h.joints(V) - [0, low, 0]) * k, k
-def dressed(h, name, bones):
-    """All pieces of one outfit in the rest pose."""
-    sex = name.split('/')[0]; make, race, age, muscle, weight = OUTFITS[name]; J, k = bones[sex]; V = h.shape('male' if sex == 'men' else 'female', race, age, muscle, weight); V0 = h.shape('male' if sex == 'men' else 'female', R(.4, .3, .3)); size = np.ptp(h.joints(V0)[[5, 16], 1]) / np.ptp(h.joints(V)[[5, 16], 1]); s = Tailor(h, V, k * size, J, sum(map(ord, name)), sex == 'women'); look = make(s); return s, s.finish(**look)
+    V = average(h, sex); low = V[np.unique(h.faces['helper-tights'])][:, 1].min(); b = V[np.unique(h.faces['body'])][:, 1]; k = HEIGHT[sex] / np.ptp(b); return (h.joints(V) - [0, low, 0]) * k, k

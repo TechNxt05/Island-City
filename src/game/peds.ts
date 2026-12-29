@@ -1,5 +1,5 @@
 import type { Game } from './game';
-import { SKINS, type Character } from '../entities/character';
+import type { Character } from '../entities/character';
 import { CITY_X, CITY_Z, SUB_X, SUB_Z } from '../world/layout';
 import { clamp, damp, dist2, pick, wrapAngle, type V2 } from '../core/math';
 
@@ -14,7 +14,7 @@ export interface Ped { c: Character; x: number; y: number; z: number; yaw: numbe
 export class Peds {
   list: Ped[] = []; private timer = 0; density = 1; private pool: Character[] = [];
   constructor(private g: Game) { g.bus.on('explode', ({ at }) => this.scare(at.x, at.z, 60)); }
-  private make() { return this.pool.pop() ?? this.g.cast.make(rnd() < 0.1 ? 'worker' : pick(rnd, SKINS.slice(0, 11)), false, 1 + Math.floor(rnd() * 4)); }
+  private make() { if (this.pool.length && rnd() < 0.1) this.pool.shift()!.dispose(); return this.pool.pop() ?? this.g.cast.make(rnd() < 0.08 ? 'worker' : pick(rnd, this.g.cast.crowd), false, 1 + Math.floor(rnd() * 4)); }
   private drop(p: Ped) { this.list.splice(this.list.indexOf(p), 1); p.c.setVisible(false); if (this.pool.length < 8) this.pool.push(p.c); else p.c.dispose(); }
   private spawn(near: number) {
     const g = this.g, c = g.focus; for (let t = 0; t < 14; t++) { const l = pick(rnd, loops), i = Math.floor(rnd() * 4), a = l.pts[i], b = l.pts[(i + 1) % 4], k = rnd(), x = a.x + (b.x - a.x) * k, z = a.z + (b.z - a.z) * k, d = dist2(x, z, c.x, c.z); if (d < near || d > 125 || (d < 85 && g.inView(x, z))) continue; const ch = this.make(); ch.setVisible(true); this.list.push({ c: ch, x, y: g.groundAt(x, z), z, yaw: rnd() * 6, vx: 0, vy: 0, vz: 0, loop: l, i: rnd() < 0.5 ? i : (i + 1) % 4, dir: 1, mode: 'walk', t: 0, down: 0, hp: 40, speed: 1.3 + rnd() * 0.7, hitCd: 0 }); const p = this.list[this.list.length - 1]; p.dir = p.i === i ? -1 : 1; return; }
