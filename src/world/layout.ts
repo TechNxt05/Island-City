@@ -13,7 +13,18 @@ export const PADS: Pad[] = [
   { id: 'industrial', x: 650, z: 330, hx: 190, hz: 180, h: 4, margin: 40, ground: 'concrete' },
   { id: 'airport', x: -640, z: 150, hx: 145, hz: 370, h: 7, margin: 60, ground: 'grass' },
   { id: 'circuit', x: 610, z: -285, hx: 240, hz: 262, h: 8, margin: 60, ground: 'grass' },
+  { id: 'palace', x: 35, z: 546, hx: 36, hz: 36, h: 13, margin: 34, ground: 'grass' }, { id: 'azure', x: -385, z: 742, hx: 36, hz: 36, h: 6, margin: 34, ground: 'grass' }, { id: 'lodge', x: 170, z: -612, hx: 36, hz: 36, h: 8, margin: 34, ground: 'grass' },
 ];
+/** The great houses. Each stands at the back of its own level plot and faces +z. */
+export interface Home { id: string; name: string; x: number; z: number; y: number; drive: [number, number][] }
+const home = (id: string, name: string, drive: [number, number][]): Home => { const p = PADS.find((q) => q.id === id)!; return { id, name, x: p.x, z: p.z, y: p.h, drive }; };
+export const HOMES: Home[] = [home('palace', 'Crown Palace', [[35, 562], [35, 590], [-12, 588], [-57, 572]]), home('azure', 'Villa Azure', [[-385, 764], [-346, 764], [-342, 700], [-330, 612]]), home('lodge', 'Ember Lodge', [[170, -596], [170, -574], [162, -540], [140, -506]])];
+/** Half size of a great house, and the height of its roof terrace. */
+export const HOME_R = { hx: 16, hz: 11 }, HOME_H = 8.8;
+/** The raised pool beside a great house. */
+export const homePool = (h: Home) => ({ x: h.x + 20.5, z: h.z + 15, hx: 6.5, hz: 4, top: h.y + 1.76 });
+/** Ground taken by the drives, kept clear of trees and grass. */
+export const onDrive = (x: number, z: number, m = 4) => HOMES.some((h) => Math.abs(x - h.x) < 110 && Math.abs(z - h.z) < 150 && h.drive.some(([bx, bz], i) => { if (!i) return false; const [ax, az] = h.drive[i - 1], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); return Math.hypot(x - ax - dx * t, z - az - dz * t) < m; }));
 
 export const CITY_X = [-300, -180, -60, 60, 180, 300];
 export const CITY_Z = [-80, 40, 160, 280, 400];
@@ -111,6 +122,7 @@ export const PLACES: Place[] = [
   { id: 'gym', name: 'Ironside Gym', x: -71, z: 340, yaw: -HP, icon: 'gym' }, { id: 'estate', name: 'Island Estates', x: 49, z: -20, yaw: -HP, icon: 'key' }, { id: 'chop', name: 'Chop shop', x: 629, z: 400, yaw: -HP, icon: 'wrench' },
   { id: 'skyline', name: 'Skyline rooftop pool', x: 0, z: 291, yaw: Math.PI, icon: 'glass' }, { id: 'rail1', name: 'Foundry Street station', x: 565, z: 190.2, yaw: Math.PI, icon: 'train' }, { id: 'rail2', name: 'Harbour Road station', x: 715, z: 469.8, yaw: 0, icon: 'train' },
   { id: 'skydive', name: 'Skydive Island City', x: -545, z: 105, yaw: 0, icon: 'chute' }, { id: 'paraglide', name: 'Ember Paragliding', x: -165, z: -722, yaw: 0, icon: 'chute' }, { id: 'surfshack', name: 'Surf Shack', x: -20, z: 838, yaw: 0, icon: 'wave' }, { id: 'divecentre', name: 'Dive Centre', x: -160, z: 838, yaw: 0, icon: 'fish' }, { id: 'jetski', name: 'Jet Ski Hire', x: 262, z: 838, yaw: 0, icon: 'wave' },
+  ...HOMES.map((h) => ({ id: h.id, name: h.name, x: h.x, z: h.z + (h.id === 'palace' ? 6.6 : 1.8), yaw: 0, icon: 'home' })),
 ];
 /** Places on both islands. */
 export const ALL_PLACES: Place[] = [...PLACES, ...DINO_PLACES];
@@ -131,6 +143,7 @@ export function regionAt(x: number, z: number): string {
   if (Math.abs(x) < 330 && z > -110 && z < 430) return Math.abs(x) < 190 && z > 20 && z < 300 ? 'Downtown' : 'City Outskirts';
   if (x > -355 && x < 235 && z > -375 && z <= -110) return 'Maple Suburb';
   if (x < -480 && z > -230 && z < 530) return 'Airport';
+  for (const h of HOMES) if (Math.abs(x - h.x) < 38 && Math.abs(z - h.z) < 38) return h.name;
   if (Math.hypot(x - PEAK.x, z - PEAK.z) < 270) return 'Mount Ember';
   if (x < -340 && z < -200) return 'Pine Forest';
   if (Math.hypot(x - ISLET.x, z - ISLET.z) < 140) return 'Lighthouse Islet';
@@ -145,11 +158,12 @@ export const PARTY = { x: 60, z: 752 };
 /** Rooftop pool above the Skyline tower. Pool, dance floor and lift are measured from the middle of the roof. */
 export const ROOF = { x: 0, z: 340, y: 48.6, half: 19, pool: { x: -5, z: 7.4, hx: 8.6, hz: 4.6 }, dance: { x: -5, z: -7.6 }, lift: { x: 11, z: -14.4 } };
 /** Water level of a pool above the ground, or null. */
-export const poolAt = (x: number, y: number, z: number) => (Math.abs(x - ROOF.x - ROOF.pool.x) < ROOF.pool.hx && Math.abs(z - ROOF.z - ROOF.pool.z) < ROOF.pool.hz && y > ROOF.y - 3 && y < ROOF.y + 3 ? ROOF.y - 0.18 : null);
+export const poolAt = (x: number, y: number, z: number) => (Math.abs(x - ROOF.x - ROOF.pool.x) < ROOF.pool.hx && Math.abs(z - ROOF.z - ROOF.pool.z) < ROOF.pool.hz && y > ROOF.y - 3 && y < ROOF.y + 3 ? ROOF.y - 0.18 : homeWater(x, y, z));
+const homeWater = (x: number, y: number, z: number) => { for (const h of HOMES) { const p = homePool(h); if (Math.abs(x - p.x) < p.hx && Math.abs(z - p.z) < p.hz && y > h.y - 1 && y < p.top + 3) return p.top - 0.18; } return null; };
 
 /** Stunt ramps. Yaw is the direction of travel. */
 export const JUMPS = [{ x: -300, z: 730, yaw: HP }, { x: 40, z: 735, yaw: -HP }, { x: -590, z: 460, yaw: Math.PI }, { x: 640, z: 555, yaw: -HP }, { x: 420, z: 90, yaw: -HP }, { x: -400, z: 60, yaw: 0 }];
 /** Hidden gems. Those with y sit on the sea floor or up high. */
 export const TREASURE: { x: number; z: number; y?: number }[] = [{ x: 0, z: 232 }, { x: -640, z: -428 }, { x: -158, z: -744 }, { x: 963, z: 868 }, { x: 180, z: 1004 }, { x: -200, z: 953 }, { x: 1012, z: 338 }, { x: 806, z: 278 }, { x: -540, z: 128 }, { x: 556, z: 1075, y: -1 }, { x: 700, z: 1050, y: -1 }, { x: -820, z: 60 }, { x: 610, z: -300 }, { x: -420, z: 566 }, { x: 240, z: -20 }];
 /** Craft that wait at the airfield and marina, free for anyone bold enough. */
-export const AMBIENT: { def: string; x: number; z: number; yaw: number; paint?: string }[] = [{ def: 'heli', x: -590, z: -80, yaw: -HP, paint: '#2f6fd0' }, { def: 'prop', x: -582, z: 40, yaw: -HP, paint: '#d8433f' }, { def: 'prop', x: -582, z: 2, yaw: -HP, paint: '#2fa36b' }, { def: 'jet', x: -585, z: 250, yaw: Math.PI, paint: '#f4f4f6' }, { def: 'cargoheli', x: -590, z: 395, yaw: -HP, paint: '#f0b429' }, { def: 'speedboat', x: -190, z: 880, yaw: 0 }, { def: 'raceboat', x: -212, z: 880, yaw: 0 }, { def: 'jetski', x: -190, z: 905, yaw: 0, paint: '#f0b429' }, { def: 'jetski', x: 165, z: 905, yaw: 0, paint: '#d8433f' }, { def: 'fishing', x: -212, z: 905, yaw: 0 }, { def: 'sub', x: 985, z: 372, yaw: 0 }, { def: 'formula', x: 584, z: -66, yaw: HP, paint: '#d8433f' }, { def: 'dirtbike', x: -632, z: -436, yaw: 0, paint: '#2fa36b' }, { def: 'tractor', x: 90, z: 470, yaw: 1 }, ...DINO_AMBIENT];
+export const AMBIENT: { def: string; x: number; z: number; yaw: number; paint?: string }[] = [{ def: 'heli', x: -590, z: -80, yaw: -HP, paint: '#2f6fd0' }, { def: 'prop', x: -582, z: 40, yaw: -HP, paint: '#d8433f' }, { def: 'prop', x: -582, z: 2, yaw: -HP, paint: '#2fa36b' }, { def: 'jet', x: -585, z: 250, yaw: Math.PI, paint: '#f4f4f6' }, { def: 'cargoheli', x: -590, z: 395, yaw: -HP, paint: '#f0b429' }, { def: 'speedboat', x: -190, z: 880, yaw: 0 }, { def: 'raceboat', x: -212, z: 880, yaw: 0 }, { def: 'jetski', x: -190, z: 905, yaw: 0, paint: '#f0b429' }, { def: 'jetski', x: 165, z: 905, yaw: 0, paint: '#d8433f' }, { def: 'fishing', x: -212, z: 905, yaw: 0 }, { def: 'sub', x: 985, z: 372, yaw: 0 }, { def: 'formula', x: 584, z: -66, yaw: HP, paint: '#d8433f' }, { def: 'dirtbike', x: -632, z: -436, yaw: 0, paint: '#2fa36b' }, { def: 'tractor', x: 90, z: 470, yaw: 1 }, { def: 'limo', x: 21, z: 562, yaw: 0.5, paint: '#1a1a1f' }, { def: 'hyper', x: -399, z: 756, yaw: 0.6, paint: '#1f5fd0' }, { def: 'sports', x: -407, z: 760, yaw: 0.6, paint: '#f4f4f6' }, { def: 'suvlux', x: 156, z: -598, yaw: 0.6, paint: '#20302a' }, ...DINO_AMBIENT];

@@ -36,6 +36,7 @@ export class Life {
   get time() { return this.hold ? 0 : this.job?.time ?? this.event?.t ?? 0; }
   /** Game hours that go by without playing, such as sleep or a sentence. */
   pass(h: number) { this.l.hours += h; }
+  dance() { this.dancing = true; }
   respect(n: number) { this.l.respect = Math.max(0, this.l.respect + n); }
   private grow(s: Skill, n: number) { if (train(this.l, s, n)) this.g.toast(`${SKILLS[s].name} is now ${Math.floor(this.l.skills[s])}`, 'good'); }
   /** Raises the wanted level to at least n stars. */

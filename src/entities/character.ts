@@ -48,7 +48,7 @@ export class Cast {
   make(skin: string, cop = false, variant = 0) {
     const l = cop ? null : readLook(skin); if (l && this.ready(skin)) { const id = `${l.who.id}/${l.wear.id}`, key = 'd' + l.dye, paint = l.dye ? dyed(DYES[l.dye - 1].rgb) : undefined, c = new Character(this.rig, this.rig.body(id, key, paint), l.who.sex, 0.97, this.shadow, this.mask); c.addFar(this.rig.body(id + '#far', key, paint)); c.heels = this.rig.heels(id); return c; }
     if (l) skin = l.who.sex === 'men' ? 'male-a' : 'female-a';
-    const id = cop ? LOOKS.police : LOOKS[skin] ?? (this.here.includes(skin) ? skin : LOOKS['male-a']), k = Object.values(LOOKS).indexOf(id), salt = k < 0 ? 15 + MORE.indexOf(id) : k, tall = variant ? 0.945 + ((variant * 7 + salt * 5) % 6) * 0.01 : 0.97, paint = variant ? vary(variant, salt) : undefined, c = new Character(this.rig, this.rig.body(id, 'v' + variant, paint), id.split('/')[0], tall, this.shadow, this.mask);
+    const id = cop ? LOOKS.police : LOOKS[skin] ?? (this.here.includes(skin) ? skin : LOOKS[skin === 'men/Waistcoat' ? 'male-c' : skin.startsWith('women/') ? 'female-b' : 'male-a']), k = Object.values(LOOKS).indexOf(id), salt = k < 0 ? 15 + MORE.indexOf(id) : k, tall = variant ? 0.945 + ((variant * 7 + salt * 5) % 6) * 0.01 : 0.97, paint = variant ? vary(variant, salt) : undefined, c = new Character(this.rig, this.rig.body(id, 'v' + variant, paint), id.split('/')[0], tall, this.shadow, this.mask);
     c.addFar(this.rig.body(id + '#far', 'v' + variant, paint)); c.heels = this.rig.heels(id); return c;
   }
 }
