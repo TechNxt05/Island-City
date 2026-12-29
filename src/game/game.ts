@@ -21,6 +21,7 @@ import { buildNature } from '../world/nature';
 import { Sky } from '../world/sky';
 import { Water } from '../world/water';
 import { Wakes } from '../world/wake';
+import { SeaLife } from './sealife';
 import { Cast } from '../entities/character';
 import { Player } from '../entities/player';
 import { Input } from '../core/input';
@@ -71,7 +72,7 @@ import { PAINTS, TRAFFIC } from '../entities/vehicleDefs';
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
 export class Game {
-  engine: Engine; scene: Scene; mats!: Mats; phys!: Physics; bank!: Bank; cast!: Cast; fx!: Fx; sky!: Sky; water!: Water; wakes!: Wakes; player!: Player; camera!: CameraRig; input: Input; fleet!: Fleet; bus = new Bus();
+  engine: Engine; scene: Scene; mats!: Mats; phys!: Physics; bank!: Bank; cast!: Cast; fx!: Fx; sky!: Sky; water!: Water; wakes!: Wakes; sealife: SeaLife | null = null; player!: Player; camera!: CameraRig; input: Input; fleet!: Fleet; bus = new Bus();
   private line!: Line; rail!: Rail; state!: State; traffic!: Traffic; peds!: Peds; police!: Police; races!: Races; combat!: Combat; isle!: Isle; life!: Life; drops = new Drops(this); lifeMenus!: LifeMenus; private cellSet!: Set<AbstractMesh>; story!: Story; jobs!: Jobs; garage!: Garage; showroom = new Showroom(this); interact!: Interact; audio!: Sound; map!: GameMap; hud!: Hud; touch!: Touch; menus!: Menus; signals!: Signals; glow!: Glow; wheel!: Wheel; markers!: Markers;
   /** Vehicles that clean-up must leave alone. */
   reserved = new Set<Vehicle>(); inside: { room: Room; back: V3; yaw: number } | null = null; started = false; startedAt = 0; frozen = false; lastAggro = -99; debug = new URLSearchParams(location.search).has('debug');
@@ -102,7 +103,7 @@ export class Game {
   }
   /** Aircraft and boats arrive while the title screen is up, so the first download stays small. Simple shapes stand in if they fail. */
   private craft = Promise.resolve();
-  fetchMore() { this.craft = loadPack('craft').catch((e) => console.warn('Detailed aircraft and boats did not load', e)); }
+  fetchMore() { this.craft = loadPack('craft').catch((e) => console.warn('Detailed aircraft and boats did not load', e)); void this.craft.then(() => loadPack('sealife')).then(() => { this.sealife = new SeaLife(this); }).catch((e) => console.warn('Sea life did not load', e)); }
   /** Creates every gameplay system once the world exists. */
   private async wire() {
     const save = await loadSave(); this.hasSave = !!save; this.state = new State(save); const ui = document.getElementById('ui')!; this.audio = new Sound(this); this.traffic = new Traffic(this); this.peds = new Peds(this); this.police = new Police(this); this.races = new Races(this); this.combat = new Combat(this); this.combat.sources.push(() => this.peds.targets(), () => this.police.targets()); this.isle = new Isle(this); this.life = new Life(this); this.story = new Story(this); this.jobs = new Jobs(this); this.garage = new Garage(this); this.interact = new Interact(this); this.rail = new Rail(this, this.line); this.map = new GameMap(this); this.hud = new Hud(this, ui); this.touch = new Touch(this, ui); turnScreen(ui, () => { if (this.started && !this.paused) this.pauseMenu(); }); this.menus = new Menus(this, ui); this.lifeMenus = new LifeMenus(this); this.signals = new Signals(this.scene); this.glow = new Glow(this.scene, lamps); this.markers = new Markers(this.scene); this.wheel = new Wheel(this.bank);
@@ -211,7 +212,7 @@ export class Game {
       const v = pl.vehicle, t = v ? v.root.position : pl.at(this.phys.alpha);
       this.camera.aim = this.combat.aiming; this.camera.low = pl.crouch; if (this.started) this.camera.update(dt, t, { x: i.lookX, y: i.lookY, zoom: i.zoom }, v, v ? v.yaw : pl.yaw, this.inside ? this.inside.room.y : poolAt(t.x, t.y, t.z) ?? heightAt(this.camera.eye.x, this.camera.eye.z)); else this.titleShot(dt);
       if (this.started && !v) pl.char.setVisible(this.camera.gap > 0.95);
-      const eye = this.camera.eye; this.sky.underwater = eye.y < this.water.heightAt(eye.x, eye.z) - 0.05; this.cull(dt, eye); if (!this.started) this.sky.rate = 0; else this.sky.rate = 1 / 60; this.sky.update(dt, eye); this.water.update(dt, eye, this.sky); this.wakes.update(dt, eye); env.vec('eMisc', this.time % 3600, eye.x, eye.z, TREE_LOD(this.preset.near)); this.grass?.update(eye); this.fx.update(dt, eye, this.inside ? 0 : this.sky.wet); const lit = Math.round(this.sky.night * 48) / 50; if (lit !== this.mats.lights.level) { this.mats.lights.level = lit; this.mats.world.markDirty(true); } this.signals.update(this.time); this.wheel.update(this.time, Math.hypot(eye.x - 180, eye.z - 992) > this.sky.viewDist); this.glow.update(dt, eye, this.camera.yaw, this.sky.night, this.fleet.list, this.time); this.shadows(dt, this.started ? t : this.titleAt); if (this.started) this.hud.update(dt); this.audio.update(dt);
+      const eye = this.camera.eye; this.sky.underwater = eye.y < this.water.heightAt(eye.x, eye.z) - 0.05; this.cull(dt, eye); if (!this.started) this.sky.rate = 0; else this.sky.rate = 1 / 60; this.sky.update(dt, eye); this.water.update(dt, eye, this.sky); this.wakes.update(dt, eye); this.sealife?.update(this.paused ? 0 : dt, eye); env.vec('eMisc', this.time % 3600, eye.x, eye.z, TREE_LOD(this.preset.near)); this.grass?.update(eye); this.fx.update(dt, eye, this.inside ? 0 : this.sky.wet); const lit = Math.round(this.sky.night * 48) / 50; if (lit !== this.mats.lights.level) { this.mats.lights.level = lit; this.mats.world.markDirty(true); } this.signals.update(this.time); this.wheel.update(this.time, Math.hypot(eye.x - 180, eye.z - 992) > this.sky.viewDist); this.glow.update(dt, eye, this.camera.yaw, this.sky.night, this.fleet.list, this.time); this.shadows(dt, this.started ? t : this.titleAt); if (this.started) this.hud.update(dt); this.audio.update(dt);
     }
     if (this.started) this.touch.update(); this.extras?.update(dt, this.player.vehicle && !this.inside && !this.paused ? Math.abs(this.player.vehicle.speed) : 0); this.scene.render(); this.adapt(raw); this.input.endFrame();
   }

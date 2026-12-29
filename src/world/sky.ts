@@ -56,7 +56,7 @@ export class Sky {
     const h = this.hour, gold = Math.max(1 - Math.abs(h - 6.6) / 1.5, 1 - Math.abs(h - 18.3) / 1.7, 0) * (1 - this.rainT), n = this.night, r = this.rainT, wet = this.indoor || this.underwater ? 0 : this.wet;
     env.color('eTop', top); env.color('eHor', hor); env.sun(this.dir, n); env.color('eSunC', this.underwater || this.indoor ? Color3.Black() : sun, wet);
     env.vec('eGrade', this.indoor ? 1 : 1.04 + gold * 0.04 + n * 0.12, (1.12 + gold * 0.1) * (1 - r * 0.26) * (1 - n * 0.1), this.indoor ? 0.2 : 0.48 - n * 0.22);
-    env.vec('eLift', gold * 0.012 + r * 0.008, 0.004 + r * 0.012 + n * 0.006, 0.018 + n * 0.03 + r * 0.018 - gold * 0.006); env.vec('eGain', 1.012 + gold * 0.05 - n * 0.06 - r * 0.03, 1 - gold * 0.005 - n * 0.02, 1 - gold * 0.07 + n * 0.06 + r * 0.03, this.club ? 1 : 0); env.vec('eCloud', this.t * 0.0016, this.t * 0.0011, this.detail && !this.indoor && !this.underwater ? 0.34 * (1 - r) * (1 - n * 0.6) : 0, 0.0011); env.push();
+    env.vec('eLift', gold * 0.012 + r * 0.008, 0.004 + r * 0.012 + n * 0.006, 0.018 + n * 0.03 + r * 0.018 - gold * 0.006); env.vec('eGain', 1.012 + gold * 0.05 - n * 0.06 - r * 0.03, 1 - gold * 0.005 - n * 0.02, 1 - gold * 0.07 + n * 0.06 + r * 0.03, this.club ? 1 : 0); env.vec('eCloud', this.t * 0.0016, this.t * 0.0011, this.detail && !this.indoor && !this.underwater ? 0.34 * (1 - r) * (1 - n * 0.6) : 0, 0.0011); const day = this.indoor ? 0 : (0.12 + 0.88 * (1 - n)) * (1 - r * 0.4); env.vec('eSea', (0.55 + this.sun.diffuse.r * 0.55) * day, (0.6 + this.sun.diffuse.g * 0.5) * day, (0.65 + this.sun.diffuse.b * 0.45) * day, this.underwater ? 1 : 0); env.push();
   }
   update(dt: number, eye: V3) {
     this.t += dt; this.hour = (this.hour + dt * this.rate) % 24;
@@ -74,7 +74,7 @@ export class Sky {
     this.dir.copyFrom(l); this.sun.direction.set(-l.x, -l.y, -l.z); this.sun.diffuse = sc; this.sun.intensity = si * (1 - gray * 0.75);
     this.hemi.intensity = ai * 1.18 * (1 - gray * 0.15); this.hemi.diffuse = Color3.Lerp(new Color3(1, 1, 1), H, 0.35); this.hemi.groundColor = Color3.Lerp(new Color3(0.42, 0.42, 0.46), H, 0.25).scale(1.05);
     if (this.indoor) { this.hemi.intensity = 0.92 * this.lamps; this.sun.intensity = 0; this.hemi.diffuse = new Color3(1, 0.98, 0.94); }
-    if (this.underwater) { this.fog.set(0.03, 0.2 * (1 - this.night * 0.7), 0.3 * (1 - this.night * 0.6)); this.scene.fogStart = 0; this.scene.fogEnd = 110; }
+    if (this.underwater) { const k = 1 - this.night * 0.8, deep = clamp(1 + (eye.y + 3) / 45, 0.35, 1) * k; this.fog.set(0.025 * k, 0.3 * deep, 0.42 * deep); this.scene.fogStart = 0; this.scene.fogEnd = 120; }
     else { this.fog.copyFrom(H); this.scene.fogStart = this.viewDist * lerp(0.35, 0.1, this.rainT); this.scene.fogEnd = this.viewDist * lerp(1, 0.62, this.rainT); }
     this.scene.fogColor.copyFrom(this.fog);
     const m = this.mat; m.setVector3('eye', new Vector3(eye.x, eye.y, eye.z)); m.setColor3('top', this.underwater ? this.fog : T); m.setColor3('hor', this.underwater ? this.fog : H);

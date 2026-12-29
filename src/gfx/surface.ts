@@ -241,6 +241,9 @@ color.rgb+=facE;
 #endif
 }`,
       CUSTOM_FRAGMENT_BEFORE_FRAGCOLOR: `
+/* Under the sea: rippling light on the floor, and colours that sink into blue with depth. */
+if(vPositionW.y<-.15&&eRoom.z<=0.){ float wd=-vPositionW.y,k1=texture2D(cloudT,vPositionW.xz*.085+eMisc.x*vec2(.010,.006)).b,k2=texture2D(cloudT,vPositionW.xz*.11-eMisc.x*vec2(.007,.011)).b; color.rgb*=mix(vec3(1.),vec3(.62,.92,1.)*(.35+.65*eSea.g),eSea.w); color.rgb+=baseColor.rgb*eSea.rgb*pow(min(k1,k2)*1.25,3.)*.95*max(normalW.y,0.)*exp(-wd*.05)*smoothstep(.1,1.2,wd);
+ if(vEyePosition.y>0.) color.rgb=mix(color.rgb,vec3(.012,.135,.255)*clamp(dot(eHor.rgb,vec3(.36)),.05,1.),1.-exp(-wd*.13)); }
 #ifdef FOG
 color.rgb+=sunHaze(-viewDirectionW)*(1.-CalcFogFactor());
 #endif
