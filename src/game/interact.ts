@@ -16,6 +16,7 @@ export class Interact {
     const race = (id: string) => ({ name: 'Races', note: 'Pick an event and earn prize money.', run: () => m.raceList(id) }), ok = (o: Option): Option => (busy ? { text: o.text, run: () => g.toast('Finish your mission first', 'bad') } : o);
     const door = (id: string, text: string) => (isOpen(id, g.sky.hour) ? text : `${p.name} is closed. Wait until ${opens(id).slice(-5)}`);
     const sport = { skydive: 'sky', paraglide: 'para', surfshack: 'surf', divecentre: 'dive', jetski: 'ski' }[p.id] as SportId | undefined; if (sport) return v ? null : ok({ text: p.name, run: () => g.sports.menu(sport) });
+    if (p.id === 'cricket' || p.id === 'football' || p.id === 'tennis') { const id = p.id; return v ? null : ok({ text: p.name, run: () => g.sports.match.menu(id) }); } if (p.id === 'tower') return v ? null : ok({ text: 'Take the tower lift', run: () => g.scenic.tower(0) });
     const look = g.scenic.view(p.id); if (look) return v ? null : ok({ text: look.name, run: () => g.scenic.menu(look) }); if (p.id === 'cable') return v ? null : ok({ text: 'Ride the cable car', run: () => g.scenic.board(0) });
     const great = g.homes.find(p.id); if (great) return v ? null : ok({ text: great.name, run: () => g.homes.menu(great) });
     switch (p.id) {
@@ -53,7 +54,7 @@ export class Interact {
   }
   /** The available action, if any. */
   find(): Option | null {
-    const g = this.g, f = g.focus, v = g.player.vehicle; if (g.player.dead || g.races.active || (v && Math.abs(v.speed) > 3)) return null; if (g.inside) return this.room(); const t = g.sports.option() ?? g.trainOption() ?? this.roof() ?? g.homes.option(); if (t) return t;
+    const g = this.g, f = g.focus, v = g.player.vehicle; if (g.player.dead || g.races.active || (v && Math.abs(v.speed) > 3)) return null; if (g.inside) return this.room(); const t = g.sports.option() ?? g.trainOption() ?? this.roof() ?? g.homes.option() ?? g.scenic.option(); if (t) return t;
     if (v) { const d = g.drops.near(v.radius + 3.5); if (d) return { text: `Pick up the ${WEAPONS[d.id].name.toLowerCase()}`, run: () => g.drops.take(d) }; }
     const r = v ? 7 : 3; if (!g.story.run && !g.police.wanted.stars) for (const m of g.story.open) { const p = g.story.marker(m); if (dist2(p.x, p.z, f.x, f.z) < r) return { text: `Start mission: ${m.name}`, run: () => g.story.begin(m.id) }; }
     for (const p of ALL_PLACES) if (dist2(p.x, p.z, f.x, f.z) < r) { const o = this.place(p); if (o) return o; } return g.isle.here ? g.isle.park.option() : g.life.street();

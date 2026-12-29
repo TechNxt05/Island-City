@@ -13,6 +13,7 @@ import { clamp, damp, dist2, lerp, smooth, wrapAngle, type V3 } from '../core/ma
 import { CHUTE, GLIDER, board, buoy, fin, helmet, mask, pack, ramp, seat, tank, target, wingModel } from './sportGear';
 import { GATES, LAND, MEDALS, PARA, PARA_START, RAMPS, SKY_START, THERMALS, skyRings, PRICE, PRIZE, WAVE, WINGS, bullseye, faceAt, crest, broken, fall, flight, grade, landing, liftAt, surf, surfer, wing, type Flight, type Ring, type SportId, type Surfer } from './sportRules';
 import { clock } from './races';
+import { Matches } from './matches';
 import type { Game } from './game';
 
 type Phase = 'fall' | 'wing' | 'wait' | 'surf' | 'dive';
@@ -32,9 +33,10 @@ export class Sports {
   active: SportId | 'free' | null = null; phase: Phase | null = null; text = ''; panel: [string, string][] = []; /** What Jump does now, for the touch button. */ label = '';
   private f: Flight = flight(0); private pose: Strike = POSE.belly; private t = 0; private score = 0; private rings: Ring[] = []; private next = 0; private opened = 0; private clear = 99; private lookT = 0; private wings = {} as Record<'chute' | 'glider', InstancedMesh>; private gear: { node: TransformNode; kind: string }[] = []; private owner: Character | null = null; private seatM: InstancedMesh | null = null; private bull: InstancedMesh | null = null; private plane: Vehicle | null = null;
   private q: Surfer = surfer(0); private wave: Breaker | null = null; private waveOn = false; private waveT = 0; private boardM: InstancedMesh | null = null; private won = 0; private top = 0; private after = 0; private boat: Vehicle | null = null; private pitch = 0; private kick = 0; private bubT = 0; private low = false; private ski: Vehicle | null = null; private buoys: AbstractMesh[] = []; private gate = 0; private skiT = 0; private airT = 0; private flew = 0; private hot = false;
-  constructor(private g: Game) {}
+  constructor(private g: Game) { this.match = new Matches(g); }
   /** The player is flying, surfing or diving, so walking, shooting and doors are off. */
-  get busy() { return !!this.phase; }
+  /** Stadium games share the same screens and buttons. */ readonly match: Matches;
+  get busy() { return !!this.phase || !!this.match.id; }
   get diving() { return this.phase === 'dive'; }
   /** The next thing to aim for, shown on the map. */
   get goal(): V3 | null { if (this.phase === 'fall' || this.phase === 'wing') { if (this.active === 'free') return null; const r = this.rings[this.next]; return r ?? { ...LAND[this.active as 'sky' | 'para'], y: 0 }; } if (this.active === 'ski' && !this.phase) { const q = GATES[this.gate % GATES.length]; return { x: q[0], y: 0, z: q[1] }; } return null; }
@@ -153,7 +155,7 @@ export class Sports {
   }
   private unhook() { const g = this.g, pl = g.player; pl.mover = pl.stage = null; pl.ghost = false; pl.char.posing = null; pl.swimming = false; g.camera.chase = null; this.phase = null; this.panel = []; this.text = this.label = ''; for (const w of Object.values(this.wings)) w.setEnabled(false); this.seatM?.setEnabled(false); this.boardM?.setEnabled(false); this.wear([]); g.audio.wind(0); }
   /** Ends whatever is going on, wherever the player is. */
-  stop() { if (this.phase) this.unhook(); this.panel = []; this.text = this.label = ''; this.active = null; this.after = 0; if (this.waveOn) { this.waveOn = false; this.wave?.hide(); this.g.water.mesh.alphaIndex = Number.MAX_VALUE; } this.boardM?.setEnabled(false); this.bull?.setEnabled(false); if (this.plane) { this.g.fleet.remove(this.plane); this.plane = null; } this.rings = []; }
+  stop() { this.match.stop(); if (this.phase) this.unhook(); this.panel = []; this.text = this.label = ''; this.active = null; this.after = 0; if (this.waveOn) { this.waveOn = false; this.wave?.hide(); this.g.water.mesh.alphaIndex = Number.MAX_VALUE; } this.boardM?.setEnabled(false); this.bull?.setEnabled(false); if (this.plane) { this.g.fleet.remove(this.plane); this.plane = null; } this.rings = []; }
   /** Puts gear on the player's body, and takes off what is not listed. */
   private wear(want: string[]) {
     const g = this.g, c = g.player.char; if (this.owner !== c) { this.gear = []; this.owner = c; } const M: Record<string, [string, (q: Geo) => void]> = { pack: ['Chest', pack], helmet: ['Head', (q) => helmet(q, hex('#f4f1e8'))], tank: ['Chest', tank], mask: ['Head', mask], finL: ['Foot.L', fin], finR: ['Foot.R', fin] };
@@ -183,6 +185,7 @@ export class Sports {
   }
   /** Once per frame while playing. Returns true when it has taken over the controls. */
   update(dt: number) {
+    if (this.match.id) { this.match.update(dt); return true; }
     const g = this.g, pl = g.player; this.t += dt; if (this.waveOn && this.wave) { if (!this.phase) this.waveT += dt; g.water.mesh.alphaIndex = 1; this.wave.update(this.crestZ(), this.curl(), this.size(), g.time, g.water.glow, g.camera.eye, { x: pl.pos.x, y: pl.pos.y + 0.9, z: pl.pos.z }); if (!this.phase && this.size() < 0.03) { this.waveOn = false; this.wave.hide(); g.water.mesh.alphaIndex = Number.MAX_VALUE; } }
     if (pl.dead) { if (this.active) this.stop(); return false; } if (!this.phase) { if (this.active === 'ski') this.slalom(dt); if (this.after > 0) { this.after -= dt; if (this.after <= 0) this.stop(); } this.notice(); return !!this.phase; }
     if (this.phase === 'fall' || this.phase === 'wing') { g.hud.prompt = null; this.fly(dt); } else if (this.phase === 'dive') this.swim(dt); else { g.hud.prompt = null; this.ride(dt); } return !!this.phase;

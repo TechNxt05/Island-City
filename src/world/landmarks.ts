@@ -63,8 +63,8 @@ export function buildLandmarks(s: Statics) {
   s.phys.box(WRECK.x, wy + 3, WRECK.z, 6, 4, 16);
   for (let i = 0; i < 10; i++) { const a = (i / 10) * 6.28, x = 700 + Math.cos(a) * 22, z = 1050 + Math.sin(a) * 22; s.model(i % 3 ? 'nature/statue_columnDamaged' : 'nature/statue_obelisk', { x, y: heightAt(x, z) - 0.5, z, yaw: a, s: 7 }, { far: 'none', collide: true }); }
   // Farm windmills and billboards.
-  for (const [x, z] of [[-420, 560], [250, 540], [420, 660], [-560, 620]]) s.model('ind/windmill', { x, y: heightAt(x, z) - 0.3, z, yaw: 0.6, s: 8 }, { far: 'same', collide: true });
-  for (const [x, z, w] of [[-395, 180, 1.57], [390, 150, -1.57], [310, -300, 0], [-100, 520, 0.4], [-485, 380, 1.4]]) s.model('racing/billboard', { x, y: heightAt(x, z) - 0.2, z, yaw: w, s: 9 }, { far: 'same', collide: true });
+  for (const [x, z] of [[-420, 560], [405, 430], [420, 660], [-560, 620]]) s.model('ind/windmill', { x, y: heightAt(x, z) - 0.3, z, yaw: 0.6, s: 8 }, { far: 'same', collide: true });
+  for (const [x, z, w] of [[-395, 180, 1.57], [352, 146, -1.57], [310, -300, 0], [-100, 520, 0.4], [-485, 380, 1.4]]) s.model('racing/billboard', { x, y: heightAt(x, z) - 0.2, z, yaw: w, s: 9 }, { far: 'same', collide: true });
 }
 
 function crane(s: Statics, x: number, z: number, y: number) {

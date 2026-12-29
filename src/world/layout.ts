@@ -15,7 +15,15 @@ export const PADS: Pad[] = [
   { id: 'circuit', x: 610, z: -285, hx: 240, hz: 262, h: 8, margin: 60, ground: 'grass' },
   { id: 'palace', x: 35, z: 546, hx: 36, hz: 36, h: 13, margin: 34, ground: 'grass' }, { id: 'azure', x: -385, z: 742, hx: 36, hz: 36, h: 6, margin: 34, ground: 'grass' }, { id: 'lodge', x: 170, z: -612, hx: 36, hz: 36, h: 8, margin: 34, ground: 'grass' },
   { id: 'alps', x: 330, z: -672, hx: 84, hz: 60, h: 9, margin: 62, ground: 'grass' }, { id: 'albatop', x: 449, z: -748, hx: 17.5, hz: 11, h: 104, margin: 18, ground: 'grass' },
+  { id: 'cricket', x: -198, z: 522, hx: 80, hz: 66, h: 7, margin: 26, ground: 'grass' }, { id: 'football', x: 290, z: 512, hx: 62, hz: 68, h: 10, margin: 26, ground: 'grass' }, { id: 'tennis', x: 398, z: 98, hx: 40, hz: 38, h: 5.5, margin: 20, ground: 'grass' }, { id: 'tower', x: -384, z: 44, hx: 34, hz: 64, h: 7, margin: 32, ground: 'grass' }, { id: 'beachclub', x: 22, z: 750, hx: 15, hz: 9, h: 8.2, margin: 12, ground: 'grass' },
 ];
+const padAt = (id: string) => { const p = PADS.find((q) => q.id === id)!; return { x: p.x, y: p.h, z: p.z }; };
+/** Middle of each playing field. */
+export const FIELDS = { cricket: padAt('cricket'), football: padAt('football'), tennis: padAt('tennis') };
+/** The iron tower, and how high its decks are. */
+export const TOWER = { ...padAt('tower'), z: 30 }, TOWER_FLOORS = [24, 50, 107];
+/** The pool beside the beach party. */
+export const CLUB = { ...padAt('beachclub'), hx: 7, hz: 4, top: padAt('beachclub').y + 1.76 };
 /** Mount Alba, the sharp snowy peak, and the lake at its foot. */
 export const ALBA = { x: 520, z: -776, r: 225, h: 262 };
 export const LAKE = { x: 314, z: -690, rx: 48, rz: 32, y: 8.62 };
@@ -24,12 +32,13 @@ export const ALPS: [number, number, number, number][] = [[268, -634, 0.35, 1], [
 /** The cable car: height is that of the cable at each station. */
 export const CABLE = { base: { x: 410, y: 13.6, z: -654 }, top: { x: 448, y: 108.6, z: -737 }, stop: { x: 404, z: -648 } };
 /** Places to stop and look. `face` keeps looking the same way at dawn and dusk, to see the light on the peaks. */
-export interface View { id: string; name: string; about: string; x: number; z: number; yaw: number; when: 'rise' | 'set' | 'both'; face?: boolean; rail?: boolean; tilt: number; rise: number }
+export interface View { id: string; name: string; about: string; x: number; z: number; yaw: number; when: 'rise' | 'set' | 'both'; face?: boolean; rail?: boolean; /** Height, when it is up on something. */ y?: number; tilt: number; rise: number }
 export const VIEWS: View[] = [
   { id: 'viewlake', name: 'Mirror Lake', about: 'Mount Alba and its reflection.', x: 292, z: -650, yaw: 2.12, when: 'both', face: true, tilt: 0.13, rise: 2 },
   { id: 'viewalba', name: 'Alba Lookout', about: 'The whole island from the snow line.', x: 435, z: -743, yaw: -0.62, when: 'both', rail: true, tilt: -0.1, rise: 5 },
   { id: 'viewwest', name: 'Sunset Point', about: 'The bay and the open sea to the west.', x: -262, z: 792, yaw: -0.9, when: 'set', tilt: 0.02, rise: 3 },
   { id: 'vieweast', name: 'Sunrise Point', about: 'First light over the lighthouse.', x: 548, z: 770, yaw: 1.1, when: 'rise', tilt: 0.02, rise: 3 },
+  { id: 'viewtower', name: 'Aurora Tower', about: 'City, sea and mountains, 107 metres up.', x: TOWER.x, z: TOWER.z + 3.6, y: TOWER.y + 107, yaw: 0.9, when: 'both', tilt: -0.06, rise: 0.4 },
 ];
 /** The great houses. Each stands at the back of its own level plot and faces +z. */
 export interface Home { id: string; name: string; x: number; z: number; y: number; drive: [number, number][] }
@@ -41,7 +50,7 @@ export const HOME_R = { hx: 16, hz: 11 }, HOME_H = 8.8;
 export const homePool = (h: Home) => ({ x: h.x + 20.5, z: h.z + 15, hx: 6.5, hz: 4, top: h.y + 1.76 });
 /** Ground taken by the drives, kept clear of trees and grass. */
 /** Other paved ways: to the alpine village. */
-export const LANES: [number, number][][] = [[[322, -484], [336, -540], [330, -596], [330, -622]], [[330, -622], [380, -646], [402, -646]], [[330, -622], [294, -646]]];
+export const LANES: [number, number][][] = [[[322, -484], [336, -540], [330, -596], [330, -622]], [[330, -622], [380, -646], [402, -646]], [[330, -622], [294, -646]], [[-198, 592], [-198, 628]], [[186, 512], [236, 512]], [[398, 134], [398, 160]], [[-384, 92], [-384, 154]]];
 export const onDrive = (x: number, z: number, m = 4) => [...HOMES.filter((h) => Math.abs(x - h.x) < 110 && Math.abs(z - h.z) < 150).map((h) => h.drive), ...LANES].some((d) => d.some(([bx, bz], i) => { if (!i) return false; const [ax, az] = d[i - 1], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))); return Math.hypot(x - ax - dx * t, z - az - dz * t) < m; }));
 
 export const CITY_X = [-300, -180, -60, 60, 180, 300];
@@ -141,7 +150,8 @@ export const PLACES: Place[] = [
   { id: 'skyline', name: 'Skyline rooftop pool', x: 0, z: 291, yaw: Math.PI, icon: 'glass' }, { id: 'rail1', name: 'Foundry Street station', x: 565, z: 190.2, yaw: Math.PI, icon: 'train' }, { id: 'rail2', name: 'Harbour Road station', x: 715, z: 469.8, yaw: 0, icon: 'train' },
   { id: 'skydive', name: 'Skydive Island City', x: -545, z: 105, yaw: 0, icon: 'chute' }, { id: 'paraglide', name: 'Ember Paragliding', x: -165, z: -722, yaw: 0, icon: 'chute' }, { id: 'surfshack', name: 'Surf Shack', x: -20, z: 838, yaw: 0, icon: 'wave' }, { id: 'divecentre', name: 'Dive Centre', x: -160, z: 838, yaw: 0, icon: 'fish' }, { id: 'jetski', name: 'Jet Ski Hire', x: 262, z: 838, yaw: 0, icon: 'wave' },
   ...HOMES.map((h) => ({ id: h.id, name: h.name, x: h.x, z: h.z + (h.id === 'palace' ? 6.6 : 1.8), yaw: 0, icon: 'home' })),
-  ...VIEWS.map((v) => ({ id: v.id, name: v.name, x: v.x, z: v.z, yaw: v.yaw, icon: 'eye' })), { id: 'cable', name: 'Alba cable car', x: CABLE.stop.x, z: CABLE.stop.z, yaw: 0.4, icon: 'cable' },
+  { id: 'cricket', name: 'Island Cricket Ground', x: -198, z: 588, yaw: Math.PI, icon: 'ball' }, { id: 'football', name: 'Harbour Football Park', x: 231, z: 512, yaw: HP, icon: 'ball' }, { id: 'tennis', name: 'Centre Court', x: 398, z: 135, yaw: Math.PI, icon: 'ball' }, { id: 'tower', name: 'Aurora Tower', x: TOWER.x, z: TOWER.z + 9, yaw: Math.PI, icon: 'tower' },
+  ...VIEWS.filter((v) => v.y == null).map((v) => ({ id: v.id, name: v.name, x: v.x, z: v.z, yaw: v.yaw, icon: 'eye' })), { id: 'cable', name: 'Alba cable car', x: CABLE.stop.x, z: CABLE.stop.z, yaw: 0.4, icon: 'cable' },
 ];
 /** Places on both islands. */
 export const ALL_PLACES: Place[] = [...PLACES, ...DINO_PLACES];
@@ -163,6 +173,7 @@ export function regionAt(x: number, z: number): string {
   if (x > -355 && x < 235 && z > -375 && z <= -110) return 'Maple Suburb';
   if (x < -480 && z > -230 && z < 530) return 'Airport';
   for (const h of HOMES) if (Math.abs(x - h.x) < 38 && Math.abs(z - h.z) < 38) return h.name;
+  for (const [id, a, b] of [['cricket', 82, 68], ['football', 64, 70], ['tennis', 42, 40], ['tower', 36, 66]] as const) { const p = PADS.find((q) => q.id === id)!; if (Math.abs(x - p.x) < a && Math.abs(z - p.z) < b) return PLACES.find((q) => q.id === id)!.name; }
   if (Math.abs(x - 330) < 90 && Math.abs(z + 672) < 66) return 'Mirror Lake';
   if (Math.hypot(x - ALBA.x, z - ALBA.z) < 190) return 'Mount Alba';
   if (Math.hypot(x - PEAK.x, z - PEAK.z) < 270) return 'Mount Ember';
@@ -180,10 +191,11 @@ export const PARTY = { x: 60, z: 752 };
 export const ROOF = { x: 0, z: 340, y: 48.6, half: 19, pool: { x: -5, z: 7.4, hx: 8.6, hz: 4.6 }, dance: { x: -5, z: -7.6 }, lift: { x: 11, z: -14.4 } };
 /** Water level of a pool above the ground, or null. */
 export const poolAt = (x: number, y: number, z: number) => (Math.abs(x - ROOF.x - ROOF.pool.x) < ROOF.pool.hx && Math.abs(z - ROOF.z - ROOF.pool.z) < ROOF.pool.hz && y > ROOF.y - 3 && y < ROOF.y + 3 ? ROOF.y - 0.18 : Math.hypot((x - LAKE.x) / LAKE.rx, (z - LAKE.z) / LAKE.rz) < 1.12 && y > LAKE.y - 5 && y < LAKE.y + 4 ? LAKE.y : homeWater(x, y, z));
-const homeWater = (x: number, y: number, z: number) => { for (const h of HOMES) { const p = homePool(h); if (Math.abs(x - p.x) < p.hx && Math.abs(z - p.z) < p.hz && y > h.y - 1 && y < p.top + 3) return p.top - 0.18; } return null; };
+const POOLS = [...HOMES.map((h) => ({ ...homePool(h), y: h.y })), CLUB];
+const homeWater = (x: number, y: number, z: number) => { for (const p of POOLS) { if (Math.abs(x - p.x) < p.hx && Math.abs(z - p.z) < p.hz && y > p.y - 1 && y < p.top + 3) return p.top - 0.18; } return null; };
 
 /** Stunt ramps. Yaw is the direction of travel. */
-export const JUMPS = [{ x: -300, z: 730, yaw: HP }, { x: 40, z: 735, yaw: -HP }, { x: -590, z: 460, yaw: Math.PI }, { x: 640, z: 555, yaw: -HP }, { x: 420, z: 90, yaw: -HP }, { x: -400, z: 60, yaw: 0 }];
+export const JUMPS = [{ x: -300, z: 730, yaw: HP }, { x: 118, z: 735, yaw: -HP }, { x: -590, z: 460, yaw: Math.PI }, { x: 640, z: 555, yaw: -HP }, { x: 405, z: 300, yaw: -HP }, { x: -400, z: 250, yaw: 0 }];
 /** Hidden gems. Those with y sit on the sea floor or up high. */
 export const TREASURE: { x: number; z: number; y?: number }[] = [{ x: 0, z: 232 }, { x: -640, z: -428 }, { x: -158, z: -744 }, { x: 963, z: 868 }, { x: 180, z: 1004 }, { x: -200, z: 953 }, { x: 1012, z: 338 }, { x: 806, z: 278 }, { x: -540, z: 128 }, { x: 556, z: 1075, y: -1 }, { x: 700, z: 1050, y: -1 }, { x: -820, z: 60 }, { x: 610, z: -300 }, { x: -420, z: 566 }, { x: 240, z: -20 }];
 /** Craft that wait at the airfield and marina, free for anyone bold enough. */
