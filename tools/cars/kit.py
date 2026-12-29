@@ -11,12 +11,13 @@ from mathutils.bvhtree import BVHTree
 
 # Surface ids shared with src/gfx/surface.ts.
 PLAIN, GLASS, PAINT = 0, 1, 2
-CHROME, RUBBER, LAMP, TAIL, CABIN, AMBER, ALLOY, CLOTH = 7, 8, 9, 10, 11, 12, 13, 14
+CHROME, RUBBER, LAMP, TAIL, CABIN, AMBER, ALLOY, CLOTH, GEL, PLANKS = 7, 8, 9, 10, 11, 12, 13, 14, 29, 0
 MATS = {  # name: (colour 0-255, surface id)
     'paint': ((246, 246, 246), PAINT), 'glass': ((24, 29, 34), GLASS), 'trim': ((22, 23, 25), RUBBER), 'gap': ((9, 9, 10), RUBBER), 'under': ((24, 24, 26), PLAIN), 'plastic': ((38, 39, 42), RUBBER),
     'chrome': ((206, 210, 216), CHROME), 'darkchrome': ((74, 77, 83), CHROME), 'alloy': ((168, 172, 178), ALLOY), 'darkalloy': ((62, 65, 71), ALLOY), 'tyre': ((27, 27, 29), RUBBER), 'disc': ((122, 122, 126), ALLOY),
     'lamp': ((214, 224, 232), LAMP), 'lampin': ((58, 62, 68), CHROME), 'bulb': ((250, 252, 255), LAMP), 'tail': ((150, 14, 16), TAIL), 'amber': ((224, 120, 24), AMBER), 'plate': ((236, 236, 228), PLAIN), 'ink': ((24, 34, 62), PLAIN),
     'seat': ((46, 44, 44), CABIN), 'seat2': ((92, 74, 60), CABIN), 'dash': ((30, 30, 33), CABIN), 'roofin': ((120, 118, 112), CABIN), 'screen': ((34, 70, 96), CABIN), 'white': ((238, 239, 241), PLAIN), 'black': ((20, 21, 24), PLAIN), 'blue': ((26, 52, 128), PLAIN), 'yellow': ((246, 176, 36), PLAIN), 'bedliner': ((30, 31, 33), RUBBER), 'sirenr': ((206, 26, 30), TAIL), 'sirenb': ((30, 72, 220), LAMP), 'red': ((176, 26, 28), PLAIN), 'lens': ((206, 216, 222), GLASS), 'skin': ((186, 136, 106), CABIN), 'hair': ((40, 30, 26), CABIN), 'planks': ((112, 84, 58), PLAIN), 'cloth': ((236, 236, 236), CLOTH), 'denim': ((44, 56, 82), CABIN),
+    'gel': ((240, 241, 243), GEL), 'gelgrey': ((150, 156, 164), GEL), 'gelnavy': ((30, 44, 78), GEL), 'navg': ((40, 220, 110), LAMP), 'navr': ((230, 40, 34), LAMP), 'teak': ((158, 112, 70), PLANKS), 'cream': ((226, 216, 196), CABIN), 'orange': ((236, 104, 34), PLAIN), 'rope': ((196, 178, 140), PLAIN),
 }
 
 def mat(name):

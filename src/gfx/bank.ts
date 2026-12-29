@@ -31,6 +31,13 @@ export class Bank {
       for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const a = j * (N + 1) + i, b = a + N + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); } g.part({ pos: new Float32Array(pos), nor: new Int8Array(nor), col: new Uint8Array(col), idx: new Uint16Array(idx), min: [0, 0, 0], max: [1, 1, 1], pivot: [0, 0, 0] }, { x: 0, y: 0, z: 0 });
     }, true).createInstance('shade'); m.isPickable = false; return this.tone(m);
   }
+  /** Faint blurred circle of a fast rotor or propeller. */
+  disc(r: number, axis: 'x' | 'y' | 'z') {
+    const m = this.source(`disc|${r}|${axis}`, (g) => {
+      const N = 40, R = [0.1, 0.3, 0.92, 1], A = [10, 44, 58, 0], pos: number[] = [], nor: number[] = [], col: number[] = [], idx: number[] = []; for (let j = 0; j < 4; j++) for (let i = 0; i < N; i++) { const a = (i / N) * 6.28318, u = Math.cos(a) * R[j] * r, v = Math.sin(a) * R[j] * r; pos.push(...(axis === 'y' ? [u, 0, v] : axis === 'x' ? [0, u, v] : [u, v, 0])); nor.push(...(axis === 'y' ? [0, 127, 0] : axis === 'x' ? [127, 0, 0] : [0, 0, 127])); col.push(A[j], 0, 0, 240); }
+      for (let j = 0; j < 3; j++) for (let i = 0; i < N; i++) { const a = j * N + i, b = j * N + ((i + 1) % N), c = a + N, d = b + N; idx.push(a, b, c, b, d, c, a, c, b, b, c, d); } g.part({ pos: new Float32Array(pos), nor: new Int8Array(nor), col: new Uint8Array(col), idx: new Uint16Array(idx), min: [0, 0, 0], max: [1, 1, 1], pivot: [0, 0, 0] }, { x: 0, y: 0, z: 0 });
+    }, true).createInstance('disc'); m.isPickable = false; return this.tone(m);
+  }
   wheels(name: string) { return partKeys(name).filter((k) => k.startsWith('wheel')); }
   release(m: InstancedMesh) { this.shadow?.removeShadowCaster(m, false); m.dispose(); }
 }

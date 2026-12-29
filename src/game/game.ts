@@ -99,6 +99,9 @@ export class Game {
     phys.onBefore((dt) => this.fixed(dt)); phys.onAfter((dt) => this.fleet.afterStep(dt)); this.stats = new SceneInstrumentation(this.scene); this.res = 1 / (p.res * sharpness()); this.engine.setHardwareScalingLevel(this.res);
     this.scene.skipFrustumClipping = false; progress(0.94, 'Drawing the map'); await tick(); await this.wire(); progress(0.97, 'Warming up'); await tick(); await this.warm(); progress(1, 'Ready');
   }
+  /** Aircraft and boats arrive while the title screen is up, so the first download stays small. Simple shapes stand in if they fail. */
+  private craft = Promise.resolve();
+  fetchMore() { this.craft = loadPack('craft').catch((e) => console.warn('Detailed aircraft and boats did not load', e)); }
   /** Creates every gameplay system once the world exists. */
   private async wire() {
     const save = await loadSave(); this.hasSave = !!save; this.state = new State(save); const ui = document.getElementById('ui')!; this.audio = new Sound(this); this.traffic = new Traffic(this); this.peds = new Peds(this); this.police = new Police(this); this.races = new Races(this); this.combat = new Combat(this); this.combat.sources.push(() => this.peds.targets(), () => this.police.targets()); this.isle = new Isle(this); this.life = new Life(this); this.story = new Story(this); this.jobs = new Jobs(this); this.garage = new Garage(this); this.interact = new Interact(this); this.rail = new Rail(this, this.line); this.map = new GameMap(this); this.hud = new Hud(this, ui); this.touch = new Touch(this, ui); turnScreen(ui, () => { if (this.started && !this.paused) this.pauseMenu(); }); this.menus = new Menus(this, ui); this.lifeMenus = new LifeMenus(this); this.signals = new Signals(this.scene); this.glow = new Glow(this.scene, lamps); this.markers = new Markers(this.scene); this.wheel = new Wheel(this.bank);
@@ -124,6 +127,7 @@ export class Game {
   applySettings() { void this.applyExtras(); this.input.sens = this.settings.sens; this.input.invertY = this.settings.invertY; this.audio.apply(); }
   /** Leaves the title screen and drops the player into the world. */
   async begin(fresh = false) {
+    await Promise.race([this.craft, new Promise((r) => setTimeout(r, 15000))]);
     if (fresh) { await eraseSave(); this.state.d = freshSave(); } const d = this.state.d, pl = this.player; this.drops.clear(); this.traffic.clear(); this.peds.clear(); pl.setSkin(d.skin); let { x, z } = d; if (heightAt(x, z) < 0.8 || Math.max(Math.abs(x), Math.abs(z)) > 1200) { x = -240; z = -211; } pl.teleport({ x, y: this.groundAt(x, z) + 0.1, z }, d.yaw); pl.health = 100; this.sky.hour = d.hour; this.camera.yaw = d.yaw; this.camera.cut(); this.started = true; this.startedAt = this.time; this.hud.show(true); this.setPaused(false); this.input.lock(); this.touch.awake(); this.map.setWay(null);
   }
   setPaused(on: boolean) { this.paused = on; this.input.enabled = !on; this.audio.mute(on); if (on) this.input.unlock(); }

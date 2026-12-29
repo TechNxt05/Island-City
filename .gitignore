@@ -4,3 +4,4 @@ dist
 .env*
 tools/cars/out
 __pycache__
+tools/cars/outcraft

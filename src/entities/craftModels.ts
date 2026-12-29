@@ -22,6 +22,22 @@ const bike = (o: { fairing: boolean; high: boolean }): Build => (g, c) => {
   if (o.fairing) { g.box(0, 0.74, 0.44, 0.19, 0.24, 0.22, c, { taper: 0.75, flag: PAINT }); g.box(0, 1.08, 0.5, 0.13, 0.12, 0.05, GL, { flag: GLASS }); }
 };
 
+/** What turns on the detailed models: part name, axis and speed. The disc is the blur seen at full speed. */
+export const SPIN: Record<string, { key: string; axis: 'x' | 'y' | 'z'; rate: number; disc: number }[]> = {
+  heli: [{ key: 'rotor0', axis: 'y', rate: 26, disc: 4.6 }, { key: 'rotor1', axis: 'x', rate: 40, disc: 0.82 }], cargoheli: [{ key: 'rotor0', axis: 'y', rate: 20, disc: 5.6 }, { key: 'rotor1', axis: 'y', rate: -20, disc: 5.6 }],
+  prop: [{ key: 'rotor0', axis: 'z', rate: 38, disc: 1.02 }], sub: [{ key: 'rotor0', axis: 'z', rate: 14, disc: 0 }],
+};
+/** Where the player sits or stands at the helm of the detailed boats. */
+export const HELM: Record<string, { ride?: import('./rig').Ride; seat: [number, number, number] }> = {
+  speedboat: { ride: { hips: [0.67, -0.28], lean: 0.05, hand: [0.16, 0.84, 0.38], foot: [0.15, 0.17, 0.24] }, seat: [0, 0.55, -0.3] }, raceboat: { ride: { hips: [0.44, -0.4], lean: -0.05, hand: [0.14, 0.58, 0.19], foot: [0.13, 0.12, 0.3] }, seat: [0, 0.4, -0.4] }, fishing: { seat: [0, 0.245, 0.42] },
+};
+/** Navigation lights: green to starboard, red to port, white at the masthead or tail. The last number is how fast it flashes. */
+type Nav = [number, number, number, 'g' | 'r' | 'w', number?]; const sides = (x: number, y: number, z: number): Nav[] => [[-x, y, z, 'g'], [x, y, z, 'r']];
+export const NAV: Record<string, Nav[]> = {
+  heli: [...sides(0.9, 2.03, -3.95), [0, 0.52, 0.3, 'r', 6], [0, 2.72, -4.97, 'w']], cargoheli: [...sides(2.0, 1.25, 0.6), [0, 4.1, -5.66, 'r', 6], [0.55, 1.0, 5.42, 'w'], [-0.55, 1.0, 5.42, 'w']], prop: [...sides(5.26, 2.52, 0.6), [0, 3.04, -4.24, 'r', 6], [0, 0.98, 3.06, 'w']], jet: [...sides(6.38, 1.98, -2.52), [0, 2.82, 0.4, 'r', 6], [0, 4.55, -7.4, 'w'], [0, 0.66, 4.16, 'w']],
+  speedboat: [...sides(0.3, 0.86, 2.98), [0, 1.18, -2.92, 'w']], raceboat: sides(0.3, 0.68, 3.38), fishing: [...sides(0.96, 2.14, 1.15), [0, 3.94, 0.1, 'w'], [0, 2.4, 1.74, 'w']], jetski: [[0, 0.54, 1.18, 'w']], sub: [...sides(1.86, 1.4, -2.35), [0.78, 2.42, 2.86, 'w'], [-0.78, 2.42, 2.86, 'w'], [0.08, 4.36, -0.58, 'r', 4]],
+};
+/** The simple shapes below are used only if the detailed models could not be downloaded. */
 export const BUILT: Record<string, Built> = {
   streetbike: { build: bike({ fairing: false, high: false }), seat: [0, 0.62, -0.28], seatAnim: 'drive', open: true, ride: { hips: [0.97, -0.16], lean: 0.58, hand: [0.29, 1.1, 0.35], foot: [0.18, 0.5, -0.17] }, wheels: { r: 0.34, w: 0.09 } },
   sportbike: { build: bike({ fairing: true, high: false }), seat: [0, 0.62, -0.3], seatAnim: 'drive', open: true, ride: { hips: [0.98, -0.24], lean: 0.8, hand: [0.29, 1.1, 0.35], foot: [0.18, 0.5, -0.19] }, wheels: { r: 0.34, w: 0.12 } },

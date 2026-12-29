@@ -1,6 +1,7 @@
 import { Color3, DynamicTexture, Mesh, StandardMaterial, VertexBuffer, VertexData, type Scene } from './babylon';
 import type { V3 } from '../core/math';
 import type { Vehicle } from '../entities/vehicle';
+import { NAV } from '../entities/craftModels';
 import { heightAt } from '../world/terrain';
 
 const MAX = 220;
@@ -21,6 +22,7 @@ export class Glow {
     for (const v of list) {
       const p = v.root.position; if (Math.hypot(p.x - eye.x, p.z - eye.z) > 130) continue; const s = Math.sin(v.yaw), c = Math.cos(v.yaw), h = v.length / 2;
       if (k > 0.05 && v.def.handling && v.driver !== 'none' && !v.dead) { const w = v.def.cls === 'bike' ? 0 : v.radius - 1.95; if (v.phys.grounded > 0) this.pool(p.x + s * (h + 7.5), p.z + c * (h + 7.5), s, c, 9, 4.6, 0.26, 0.62 * k, 0.58 * k, 0.46 * k); const H = v.def.lamps?.head ?? [w, 0.72, h], T = v.def.lamps?.tail ?? [w, 0.8, -h]; for (const e of w ? [-1, 1] : [0]) { this.spot(p.x + s * H[2] + c * H[0] * e, p.y + H[1], p.z + c * H[2] - s * H[0] * e, 0.34, k, 0.95 * k, 0.8 * k); const b = v.phys.controls.brake > 0 || v.phys.controls.throttle < 0 ? 1 : 0.5; this.spot(p.x + s * T[2] + c * T[0] * e, p.y + T[1], p.z + c * T[2] - s * T[0] * e, 0.3, b * k, 0.06 * k, 0.04 * k); } }
+      const nav = k > 0.05 && !v.dead && v.def.craft ? NAV[v.def.id] : null; if (nav) { const M = v.anchor.getWorldMatrix().m; for (const [x, y, z, hue, beat] of nav) { const on = (beat ? +(Math.sin(time * beat + v.id) > 0.75) : 1) * (v.driver === 'none' ? 0.35 : 1) * k; if (on > 0) this.spot(M[0] * x + M[4] * y + M[8] * z + M[12], M[1] * x + M[5] * y + M[9] * z + M[13], M[2] * x + M[6] * y + M[10] * z + M[14], hue === 'w' ? 0.42 : 0.3, hue === 'g' ? 0.05 * on : on, hue === 'r' ? 0.08 * on : on, hue === 'w' ? 0.85 * on : hue === 'g' ? 0.35 * on : 0.05 * on); } }
       if (v.siren && !v.dead) { const on = Math.sin(time * 14 + v.id) > 0, [bh, bf] = v.def.beacon ?? [1.75, 0]; this.spot(p.x + c * 0.45 + s * bf, p.y + bh, p.z - s * 0.45 + c * bf, on ? 1 : 0.2, on ? 1 : 0.2, 0.1, 0.1); this.spot(p.x - c * 0.45 + s * bf, p.y + bh, p.z + s * 0.45 + c * bf, on ? 0.2 : 1, 0.1, 0.2, on ? 0.2 : 1); }
     }
     this.p.fill(0, this.n * 12); this.m.setEnabled(this.n > 0); if (this.n) { this.m.updateVerticesData(VertexBuffer.PositionKind, this.p); this.m.updateVerticesData(VertexBuffer.ColorKind, this.c); }

@@ -140,12 +140,12 @@ if(h!=0.){ vec3 dx=dFdx(vPositionW),dy=dFdy(vPositionW),r1=cross(dy,normalW),r2=
 }
 #endif
 #ifdef TONED
-float look=vTone.a>.5?floor((vTone.a-.5)*.5):0.; vec3 coat=vTone.rgb;
+bool gel=surf==29; if(gel) surf=2; /* glossy white or grey coat that is never recoloured */ float look=vTone.a>.5&&!gel?floor((vTone.a-.5)*.5):0.; vec3 coat=vTone.rgb;
 if(surf==13&&look>8.5) baseColor.rgb=vTone.rgb;
 if(surf==2&&look>.5&&look<8.5){ float x=abs(vLocal.x),on=0.,aa=fwidth(vLocal.x)+.002; float top=smoothstep(.25,.4,abs(normalW.y)+abs(vLocal.z)*.12);
  if(look<1.5) on=smoothstep(aa,0.,abs(x-.2)-.11)*top; else if(look<2.5) on=smoothstep(aa,0.,x-.3)*top; else if(look<3.5){ float h=vLocal.y-.52-.03*vLocal.z; on=smoothstep(.012,0.,abs(h)-.035)*(1.-top)+smoothstep(.012,0.,abs(h-.075)-.012)*(1.-top); } else if(look<4.5) on=smoothstep(.0,.02,vLocal.y-1.); else on=smoothstep(aa,0.,abs(vLocal.x-.34)-.16)*top+.9*smoothstep(aa,0.,abs(vLocal.x-.08)-.03)*top;
  vec3 ink=dot(vTone.rgb,vec3(.3,.59,.11))>.42?vec3(.035,.035,.04):vec3(.9,.9,.88); coat=mix(coat,ink,min(1.,on)); }
-if(surf==2){ if(vTone.a>.5) baseColor.rgb=coat*min(1.,max(baseColor.r,max(baseColor.g,baseColor.b))*1.0366); gloss=1.; f0=.10; rough=.16; float fc=max(dot(normalW,viewDirectionW),0.); baseColor.rgb*=mix(.62,1.12,fc); if(eyeD<7.) baseColor.rgb*=1.+(hash2(floor(vLocal.xy*700.)+floor(vLocal.z*700.)*7.13)-.5)*.2*fc*(1.-eyeD/7.); }
+if(surf==2){ if(vTone.a>.5&&!gel) baseColor.rgb=coat*min(1.,max(baseColor.r,max(baseColor.g,baseColor.b))*1.0366); gloss=1.; f0=.10; rough=.16; float fc=max(dot(normalW,viewDirectionW),0.); baseColor.rgb*=mix(.62,1.12,fc); if(eyeD<7.) baseColor.rgb*=1.+(hash2(floor(vLocal.xy*700.)+floor(vLocal.z*700.)*7.13)-.5)*.2*fc*(1.-eyeD/7.); }
 else if(surf==0){ gloss=.25; rough=.5; } else if(surf==7){ gloss=1.; f0=.74; rough=.12; baseColor.rgb*=.75; } else if(surf==13){ gloss=1.; f0=.42; rough=.34; baseColor.rgb*=.85; } else if(surf==8){ gloss=.22; rough=.62; } else if(surf==9){ gloss=.8; f0=.12; rough=.15; } else if(surf==10||surf==12){ gloss=1.; f0=.06; rough=.12; } else if(surf==14&&vTone.a>.5) baseColor.rgb*=.35+.5*vTone.rgb;
 if(vDent>.02&&surf!=15&&surf!=11){ vec3 q=vLocal*2.6; vec3 dnm=vec3(cos(q.y*3.+q.z*2.),cos(q.z*3.4+q.x*2.2),cos(q.x*3.1+q.y*2.6)); normalW=normalize(normalW+dnm*min(.55,vDent*.8)); float sc=smoothstep(.62,.9,vnoise(vec2(vLocal.y*26.+vLocal.x*3.,(vLocal.z+vLocal.x)*5.))+vDent*.35-.1); if(surf==2){ baseColor.rgb=mix(baseColor.rgb,vec3(.33,.34,.36),sc*min(1.,vDent*1.4)); gloss*=1.-.5*min(1.,vDent); rough=mix(rough,.5,min(1.,vDent)); } else if(surf==9){ baseColor.rgb*=1.-.6*min(1.,vDent*1.5); } }
 float dirtK=vTone.a>.5?vTone.a-1.-2.*look:-vTone.a;

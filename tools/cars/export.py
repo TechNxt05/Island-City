@@ -90,13 +90,14 @@ def make_special(name):
     for key, o, want in (('body1', b1, 4200), ('body2', b2, 900)): rec[key] = pack(corners(thin(o, want), None), ao, blob)
     json.dump(rec, open(os.path.join(OUT, name + '.json'), 'w')); open(os.path.join(OUT, name + '.bin'), 'wb').write(blob); print(name, {k: v['t'] // 3 for k, v in rec.items() if 'right' not in k}, len(blob) // 1024, 'KB', round(time.time() - t), 's', flush=True)
 
-for n in sys.argv[1:]:
-    if n != '--only': (make_bike if n in bikes.BIKES else make_special if n in special.SPECIAL else make)(n)
-if '--only' in sys.argv: sys.exit()   # several can run side by side; merge afterwards with no names
-full, idx = bytearray(), {}
-for f in sorted(os.listdir(OUT)):
-    if not f.endswith('.json'): continue
-    n = f[:-5]; base = len(full); full += open(os.path.join(OUT, n + '.bin'), 'rb').read()
-    while len(full) % 4: full.append(0)
-    idx['auto/' + n] = {k: dict(v, **{q: v[q] + base for q in 'pmci'}) for k, v in json.load(open(os.path.join(OUT, f))).items()}
-A = os.path.join(HERE, '../../public/assets'); json.dump(idx, open(os.path.join(A, 'cars.json'), 'w'), separators=(',', ':')); import gzip; z = gzip.compress(bytes(full), 9, mtime=0); open(os.path.join(A, 'cars.bin'), 'wb').write(z); print('total', len(full) // 1024, 'KB, compressed', len(z) // 1024, 'KB')
+if __name__ == '__main__':
+    for n in sys.argv[1:]:
+        if n != '--only': (make_bike if n in bikes.BIKES else make_special if n in special.SPECIAL else make)(n)
+    if '--only' in sys.argv: sys.exit()   # several can run side by side; merge afterwards with no names
+    full, idx = bytearray(), {}
+    for f in sorted(os.listdir(OUT)):
+        if not f.endswith('.json'): continue
+        n = f[:-5]; base = len(full); full += open(os.path.join(OUT, n + '.bin'), 'rb').read()
+        while len(full) % 4: full.append(0)
+        idx['auto/' + n] = {k: dict(v, **{q: v[q] + base for q in 'pmci'}) for k, v in json.load(open(os.path.join(OUT, f))).items()}
+    A = os.path.join(HERE, '../../public/assets'); json.dump(idx, open(os.path.join(A, 'cars.json'), 'w'), separators=(',', ':')); import gzip; z = gzip.compress(bytes(full), 9, mtime=0); open(os.path.join(A, 'cars.bin'), 'wb').write(z); print('total', len(full) // 1024, 'KB, compressed', len(z) // 1024, 'KB')
