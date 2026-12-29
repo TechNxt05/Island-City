@@ -37,4 +37,6 @@ export function noise(x: number, z: number) {
   const u = fx * fx * (3 - 2 * fx), v = fz * fz * (3 - 2 * fz);
   return lerp(lerp(hash(xi, zi), hash(xi + 1, zi), u), lerp(hash(xi, zi + 1), hash(xi + 1, zi + 1), u), v);
 }
+/** Worn ground: detail fades where the slope is already steep, which leaves sharp crests and smooth valleys. */
+export function eroded(x: number, z: number, oct = 5) { let a = 0.5, s = 0, n = 0, gx = 0, gz = 0; for (let i = 0; i < oct; i++) { const v = noise(x, z); gx += (noise(x + 0.1, z) - v) * 10; gz += (noise(x, z + 0.1) - v) * 10; s += (a * v) / (1 + 0.8 * (gx * gx + gz * gz)); n += a; a *= 0.5; const t = 1.62 * x - 1.18 * z + 17.1; z = 1.18 * x + 1.62 * z + 9.7; x = t; } return s / n; }
 export function fbm(x: number, z: number, oct = 4) { let a = 0.5, s = 0, n = 0; for (let i = 0; i < oct; i++) { s += a * noise(x, z); n += a; a *= 0.5; x = x * 2.03 + 17.1; z = z * 2.03 + 9.7; } return s / n; }

@@ -2,6 +2,7 @@ import { Color3, Color4, DirectionalLight, Effect, HemisphericLight, Mesh, Scene
 import { clamp, damp, lerp, smooth, type V3 } from '../core/math';
 import { ENV_GLSL, env } from '../gfx/env';
 import { weave } from '../gfx/noise';
+import { Range } from './range';
 
 Effect.ShadersStore.skyVertexShader = `precision highp float; attribute vec3 position; uniform mat4 viewProjection; uniform vec3 eye; varying vec3 d;
 void main(){ d=position; vec4 p=viewProjection*vec4(position*900.+eye,1.); gl_Position=p.xyww; }`;
@@ -49,7 +50,7 @@ export class Sky {
   /** Height of the room's floor above the lowest one, in metres. */
   storey = 0;
   viewDist = 900;
-  private cloud = 0.25; private rainT = 0; private mat: ShaderMaterial; private t = 0;
+  private range: Range; private cloud = 0.25; private rainT = 0; private mat: ShaderMaterial; private t = 0;
   constructor(private scene: Scene) {
     this.sun = new DirectionalLight('sun', new Vector3(-1, -2, -1), scene); this.hemi = new HemisphericLight('hemi', new Vector3(0, 1, 0), scene);
     this.sun.specular = new Color3(0.7, 0.7, 0.7); this.hemi.specular = Color3.Black();
@@ -59,7 +60,7 @@ export class Sky {
     const v = new VertexData(); v.positions = pos; v.indices = idx; v.applyToMesh(m);
     this.mat = new ShaderMaterial('sky', scene, 'sky', { attributes: ['position'], uniforms: ['viewProjection', 'eye', 'top', 'hor', 'sunC', 'sun', 'night', 'cloud', 'time', 'detail', 'storm'], samplers: ['weaveT'], uniformBuffers: ['Env'] }); this.mat.setTexture('weaveT', weave(scene)); this.mat.onBindObservable.add(() => env.bind(this.mat.getEffect()));
     this.mat.backFaceCulling = false; this.mat.disableDepthWrite = true; m.material = this.mat; m.alwaysSelectAsActiveMesh = true; m.isPickable = false; m.applyFog = false;
-    scene.fogMode = Scene.FOGMODE_LINEAR; scene.clearColor = new Color4(0, 0, 0, 1); this.setDetail(true);
+    this.range = new Range(scene, weave(scene)); scene.fogMode = Scene.FOGMODE_LINEAR; scene.clearColor = new Color4(0, 0, 0, 1); this.setDetail(true);
   }
   private detail = true;
   /** Clouds with real depth, an optional extra. */
@@ -93,6 +94,7 @@ export class Sky {
     this.scene.fogColor.copyFrom(this.fog);
     const m = this.mat; m.setVector3('eye', new Vector3(eye.x, eye.y, eye.z)); m.setColor3('top', this.underwater ? this.fog : T); m.setColor3('hor', this.underwater ? this.fog : H);
     m.setColor3('sunC', this.underwater ? Color3.Black() : sc.scale(1 - this.rainT)); m.setVector3('sun', s); m.setFloat('night', this.underwater ? 0 : this.night * (1 - this.rainT)); m.setFloat('cloud', this.underwater ? 0 : this.cloud); m.setFloat('time', this.t); m.setFloat('storm', this.underwater ? 0 : this.rainT);
+    const dawn = smooth(4.6, 5.8, this.hour) * smooth(9, 7.2, this.hour), dusk = smooth(18.6, 20, this.hour) * smooth(23.5, 21.5, this.hour); env.vec('eMist', this.indoor || this.underwater ? 0 : (dawn * 0.0062 + dusk * 0.0016 + this.rainT * 0.003) * (1 - 0.6 * smooth(60, 200, eye.y)), 26, 0); this.range.update(eye, this.rainT, this.indoor || this.underwater);
     this.mood(this.underwater ? this.fog : T, this.underwater ? this.fog : H, sc.scale(this.sun.intensity));
   }
 }

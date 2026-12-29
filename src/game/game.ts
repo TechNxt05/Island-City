@@ -2,6 +2,8 @@ import { islePaved } from '../dino/layout';
 import { PADS, onDrive } from '../world/layout';
 import { buildHomes } from '../world/homes';
 import { Homes } from './homes';
+import { Scenic } from './scenic';
+import { buildAlps } from '../world/alps';
 import { Grass } from '../world/grass';
 import { Engine, Scene, SceneInstrumentation, ShadowGenerator, Vector3, type AbstractMesh, type Mesh } from '../gfx/babylon';
 import { freezeMaterials, makeMaterials, type Mats } from '../gfx/materials';
@@ -79,7 +81,7 @@ import { PAINTS, TRAFFIC } from '../entities/vehicleDefs';
 const tick = () => new Promise((r) => setTimeout(r, 0));
 export class Game {
   engine: Engine; scene: Scene; mats!: Mats; phys!: Physics; bank!: Bank; cast!: Cast; fx!: Fx; sky!: Sky; water!: Water; wakes!: Wakes; sealife: SeaLife | null = null; player!: Player; camera!: CameraRig; input: Input; fleet!: Fleet; bus = new Bus();
-  private line!: Line; rail!: Rail; state!: State; traffic!: Traffic; peds!: Peds; police!: Police; races!: Races; combat!: Combat; isle!: Isle; life!: Life; drops = new Drops(this); homes = new Homes(this); lifeMenus!: LifeMenus; private cellSet!: Set<AbstractMesh>; story!: Story; jobs!: Jobs; garage!: Garage; showroom = new Showroom(this); sports = new Sports(this); interact!: Interact; audio!: Sound; map!: GameMap; hud!: Hud; touch!: Touch; menus!: Menus; signals!: Signals; glow!: Glow; wheel!: Wheel; markers!: Markers;
+  private line!: Line; rail!: Rail; state!: State; traffic!: Traffic; peds!: Peds; police!: Police; races!: Races; combat!: Combat; isle!: Isle; life!: Life; drops = new Drops(this); homes = new Homes(this); scenic = new Scenic(this); lifeMenus!: LifeMenus; private cellSet!: Set<AbstractMesh>; story!: Story; jobs!: Jobs; garage!: Garage; showroom = new Showroom(this); sports = new Sports(this); interact!: Interact; audio!: Sound; map!: GameMap; hud!: Hud; touch!: Touch; menus!: Menus; signals!: Signals; glow!: Glow; wheel!: Wheel; markers!: Markers;
   /** Vehicles that clean-up must leave alone. */
   reserved = new Set<Vehicle>(); inside: { room: Room; back: V3; yaw: number } | null = null; started = false; startedAt = 0; frozen = false; lastAggro = -99; debug = new URLSearchParams(location.search).has('debug');
   onRecord: ((race: string, value: number) => void) | null = null; hasSave = false; private gems: { m: AbstractMesh; y: number }[] = []; private chute: AbstractMesh | null = null; private hurtAt = -99; private saveT = 30; private weatherT = 200; private busy = false; private titleAt: V3 = { x: 0, y: 7, z: 190 };
@@ -99,7 +101,7 @@ export class Game {
     const [phys] = await Promise.all([Physics.create(), loadModels((f) => progress(0.02 + f * 0.4, 'Downloading models')), this.cast.load(), loadPack('guns'), loadPack('cars'), scans]); this.phys = phys;
     progress(0.45, 'Raising the island'); await tick(); buildTerrain(); phys.world.createCollider(RAPIER.ColliderDesc.heightfield(GRID - 1, GRID - 1, rapierHeights(), { x: HALF * 2, y: 1, z: HALF * 2 }).setCollisionGroups(GROUPS.static).setFriction(0.9));
     progress(0.55, 'Paving roads'); await tick(); this.sky = new Sky(this.scene); this.sky.viewDist = p.view; this.sky.setDetail(p.sky); this.water = new Water(this.scene); this.wakes = new Wakes(this.scene, this.water); this.cells = [...buildGround(this.scene, this.mats, p.ground), ...buildRoadMeshes(this.scene, this.mats)];
-    progress(0.68, 'Building the city'); await tick(); const s = new Statics(phys); buildCity(s); buildLandmarks(s); buildBridge(s); this.line = cityLine(heightAt); buildLine(s, this.line, heightAt, (x, z) => [500, 640, 780].some((a) => Math.abs(x - a) < 13 && [200, 330, 460].some((b) => Math.abs(z - b) < 13)), (i) => [BOARD.foundry, BOARD.harbour][i]); buildSignals(s); buildStreetLife(s); buildHuts(s); buildHomes(s); buildInteriors(s); progress(0.78, 'Planting trees'); await tick(); buildNature(s, p.trees); await tick(); this.near = s.build(this.scene, this.mats, p.near); this.cells.push(...this.near); if (p.detail) this.grass = new Grass(this.scene, this.mats, (x, z) => !PADS.some((q) => Math.abs(x - q.x) < q.hx + 1 && Math.abs(z - q.z) < q.hz + 1) && !islePaved(x, z) && !onDrive(x, z));
+    progress(0.68, 'Building the city'); await tick(); const s = new Statics(phys); buildCity(s); buildLandmarks(s); buildBridge(s); this.line = cityLine(heightAt); buildLine(s, this.line, heightAt, (x, z) => [500, 640, 780].some((a) => Math.abs(x - a) < 13 && [200, 330, 460].some((b) => Math.abs(z - b) < 13)), (i) => [BOARD.foundry, BOARD.harbour][i]); buildSignals(s); buildStreetLife(s); buildHuts(s); buildHomes(s); buildAlps(s); buildInteriors(s); progress(0.78, 'Planting trees'); await tick(); buildNature(s, p.trees); await tick(); this.near = s.build(this.scene, this.mats, p.near); this.cells.push(...this.near); if (p.detail) this.grass = new Grass(this.scene, this.mats, (x, z) => !PADS.some((q) => Math.abs(x - q.x) < q.hx + 1 && Math.abs(z - q.z) < q.hz + 1) && !islePaved(x, z) && !onDrive(x, z));
     progress(0.9, 'Starting engines'); await tick(); this.bank = new Bank(this.scene, this.mats); this.fx = new Fx(this.scene); phys.step();
     if (p.shadow) { const g = (this.shadow = new ShadowGenerator(p.shadow, this.sky.sun)); g.usePercentageCloserFiltering = true; g.filteringQuality = ShadowGenerator.QUALITY_LOW; g.bias = 0.0009; g.normalBias = 150 / p.shadow; /* one shadow pixel in metres, or surfaces facing away from the sun get stripes */ g.darkness = 0; const l = this.sky.sun; l.autoUpdateExtends = false; l.autoCalcShadowZBounds = false; const R = 75; l.orthoLeft = -R; l.orthoRight = R; l.orthoTop = R; l.orthoBottom = -R; l.shadowMinZ = 1; l.shadowMaxZ = 420; this.casters = new Casters(g, R); this.casters.fixed = this.near; this.bank.shadow = this.cast.shadow = this.casters; }
     this.cellSet = new Set(this.cells); this.candidates = new Candidates(this.scene, this.cellSet);
@@ -132,7 +134,7 @@ export class Game {
   /** Heavy extras are fetched the first time one is switched on. */
   private extras: import('../gfx/effects').Effects | null = null;
   private async applyExtras() { const q = this.settings, all = q.quality === 'ultra'; this.sky.setVolume(q.clouds || all); const s = { bloom: q.bloom || all, rays: q.rays || all, mirror: q.mirror || all, blur: q.blur || all, fine: all }; if (!this.extras && (s.bloom || s.rays || s.mirror || s.blur)) { const { Effects } = await import('../gfx/effects'); this.extras ??= new Effects(this.scene, this.camera.cam, this.sky, this.water, this.cells); } this.extras?.set(s); }
-  applySettings() { void this.applyExtras(); this.input.sens = this.settings.sens; this.input.invertY = this.settings.invertY; this.audio.apply(); }
+  applySettings() { this.camera.action = this.settings.action; void this.applyExtras(); this.input.sens = this.settings.sens; this.input.invertY = this.settings.invertY; this.audio.apply(); }
   /** Leaves the title screen and drops the player into the world. */
   async begin(fresh = false, look = '') {
     await Promise.race([Promise.all([this.craft, this.cast.want(look || (fresh ? START : this.state.d.skin))]), new Promise((r) => setTimeout(r, 15000))]);
@@ -178,6 +180,7 @@ export class Game {
   goOut(p: V3, yaw: number) { this.inside = null; this.level = 0; this.sky.storey = 0; this.sky.indoor = false; this.roomLight(null); this.player.teleport(p, yaw); this.camera.yaw = yaw; this.camera.cut(); }
   enterRoom(id: string, out?: V3) { const r = ROOMS[id], pl = this.player, was = this.inside, back = out ?? was?.back ?? { ...pl.pos }, yaw = out ? Math.PI : was?.yaw ?? pl.yaw; void this.hud.fade('', '', '', () => { this.inside = { room: r, back, yaw }; this.level = 0; this.sky.storey = 0; pl.teleport({ x: r.x, y: r.y + 0.05, z: r.hz ? r.exit.z - (id === 'jail' ? 3.8 : 2) : r.z + 1.4 }, Math.PI); this.camera.yaw = Math.PI; this.sky.indoor = true; this.roomLight(r); this.camera.cut(); }, 0); }
   leaveRoom() { const i = this.inside; if (!i) return; void this.hud.fade('', '', '', () => { this.inside = null; this.sky.indoor = false; this.roomLight(null); this.player.teleport(i.back, i.yaw + Math.PI); this.camera.cut(); if (i.room.id === 'jail' && this.life.unlocked) this.life.hot(2); }, 0); }
+  holdWeather(s: number) { this.weatherT = s; }
   sleep() { void this.hud.fade('', 'Good night', 'Your progress has been saved.', () => { this.life.pass((32 - this.sky.hour) % 24); this.sky.hour = 8; this.player.health = 100; this.rollWeather(); void this.save(); }, 900); }
   private rollWeather() { const r = Math.random(); this.sky.weather = r < 0.62 ? 'clear' : r < 0.85 ? 'cloudy' : 'rain'; this.weatherT = 150 + Math.random() * 200; }
 
@@ -192,7 +195,7 @@ export class Game {
   hurt(n: number, attack = false, melee = false) { const pl = this.player; if (pl.dead || !this.started) return; if (attack) n = this.combat.soften(n, melee); if (n <= 0) return; pl.health = Math.max(0, pl.health - n); this.hurtAt = this.time; this.hud.flash(); if (pl.health <= 0) { pl.dead = true; this.bus.emit('wasted', undefined); void this.wasted(); } }
 
   /** Ends whatever the player was doing, before moving them elsewhere. */
-  private interrupt(why: string) { this.story.run?.fail(why); this.story.update(0); if (this.races.active) this.races.stop(); this.sports.stop(); this.jobs.cancel(); this.life.endJob(false, ''); this.police.clear(); this.bus.emit('wanted', 0); }
+  private interrupt(why: string) { this.story.run?.fail(why); this.story.update(0); if (this.races.active) this.races.stop(); this.sports.stop(); this.scenic.reset(); this.jobs.cancel(); this.life.endJob(false, ''); this.police.clear(); this.bus.emit('wanted', 0); }
   private respawn(place: string) { const p = placeById(place), pl = this.player; if (pl.vehicle) { const v = pl.vehicle; v.driver = 'none'; pl.vehicle = null; } pl.dead = false; pl.health = 100; pl.air = pl.stamina = 1; pl.chute = false; pl.stun = 0; pl.crouch = false; this.combat.holster(); pl.leave({ x: p.x, y: this.groundAt(p.x, p.z) + 0.1, z: p.z }, 0); this.camera.cut(); void this.save(); }
   private async wasted() { if (this.busy) return; this.busy = true; const st = this.state, fate = this.fate; this.fate = null; st.count('wasted'); this.audio.lose(); await new Promise((r) => setTimeout(r, fate ? 2600 : 1500)); const bill = Math.min(st.money, 100 + Math.round(st.money * 0.04)); await this.hud.fade('dead', fate?.title ?? 'Wasted', fate ? `${fate.text}${bill ? `. Hospital bill $${bill}` : ''}` : bill ? `Hospital bill $${bill}` : 'The hospital treated you for free', () => { const isle = this.isle.here; this.interrupt('You did not make it'); st.lose(bill); this.respawn(isle ? 'dinocentre' : 'hospital'); }, 1900); this.busy = false; }
   private async busted() { if (this.busy || this.player.dead) return; this.busy = true; const st = this.state, stars = this.police.wanted.stars, jail = stars >= 3, f = jail ? 0 : fine(Math.max(1, stars), st.money); st.count('busted'); this.audio.lose(); this.frozen = true; await this.hud.fade('bust', 'Busted', jail ? 'They are taking you in' : `Fine $${f}`, () => { this.frozen = false; this.interrupt('You were arrested'); st.lose(f); this.respawn('police'); }, 1900); this.busy = false; if (jail) this.lifeMenus.jail(stars); }
@@ -207,14 +210,15 @@ export class Game {
   /** Everything that happens on top of the physics, once per frame. */
   private play(dt: number) {
     const i = this.input, pl = this.player, veh = pl.vehicle, st = this.state;
-    if (!this.inside && !this.busy && this.sports.update(dt)) { if (i.hit('camera')) this.camera.mode ^= 1; }
+    if (!this.inside && !this.busy && this.scenic.update(dt)) this.hud.prompt = null;
+    else if (!this.inside && !this.busy && this.sports.update(dt)) { if (i.hit('camera')) this.camera.mode ^= 1; }
     else if (!pl.dead && !this.busy) {
       if (i.hit('jump')) this.jumpHeld = true; if (i.hit('enter') && !this.inside && !this.races.active && !pl.carried) this.toggleVehicle(); if (i.hit('camera')) this.camera.mode ^= 1; if (i.hit('phone') && !this.inside && !this.races.active) { if (this.police.wanted.stars) this.toast('Lose the police first', 'bad'); else this.lifeMenus.phone(); }
       if (veh) { if (i.hit('flip')) veh.phys.upright(); if (i.hit('horn')) { if (veh.def.siren) veh.siren = !veh.siren; else veh.horn = 0.45; } if (i.hit('radio')) this.toast(this.audio.nextStation(), 'info'); }
       this.combat.update(dt); this.interact.update(); this.life.update(dt);
     } else this.hud.prompt = null;
     if (pl.air <= 0) this.hurt(dt * 18); if (veh?.dead && veh.kind === 'car' && veh.pos.y < 0) this.toggleVehicle(); if (!pl.dead && pl.health < 60 && this.time - this.hurtAt > 7) pl.health = Math.min(60, pl.health + dt * 4);
-    st.count('playtime', dt); if (veh) st.count('distance', Math.abs(veh.speed) * dt); this.story.update(dt); this.races.update(dt); this.jobs.update(dt); this.homes.update(dt); this.garage.update(dt); this.showroom.update(dt); this.saveT -= dt; if (this.saveT <= 0) { this.saveT = 30; if (!this.inside) void this.save(); } this.weatherT -= dt; if (this.weatherT <= 0) this.rollWeather();
+    st.count('playtime', dt); if (veh) st.count('distance', Math.abs(veh.speed) * dt); this.story.update(dt); this.races.update(dt); this.jobs.update(dt); this.homes.update(dt); this.scenic.cable(dt); this.garage.update(dt); this.showroom.update(dt); this.saveT -= dt; if (this.saveT <= 0) { this.saveT = 30; if (!this.inside) void this.save(); } this.weatherT -= dt; if (this.weatherT <= 0) this.rollWeather();
     const goal = this.goals()[0]?.p ?? null; if (this.races.active) this.map.route = this.races.def!.line; else this.map.update(dt, goal); this.beacons(dt);
   }
   /** Trains move on the clock, so they are placed once per frame and carry their passenger with them. */
@@ -231,7 +235,7 @@ export class Game {
   }
 
   frame() {
-    const raw = this.engine.getDeltaTime() / 1000, dt = Math.min(0.1, raw), i = this.input; this.frameMs += (raw * 1000 - this.frameMs) * 0.05; this.fps = 1000 / this.frameMs; i.poll(dt); this.menus.nav(dt);
+    const raw = this.engine.getDeltaTime() / 1000, dt = Math.min(0.1, raw) * (this.paused ? 1 : this.scenic.ramp(Math.min(0.1, raw))), i = this.input; this.frameMs += (raw * 1000 - this.frameMs) * 0.05; this.fps = 1000 / this.frameMs; i.poll(dt); this.menus.nav(dt);
     if (this.started) { const esc = i.hitAny('pause'), map = i.hitAny('map'); if (esc || map) { if (this.menus.isOpen) { if (performance.now() - this.menuAt > 250) this.menus.close(); } else if (!this.busy) this.pauseMenu(map ? 'map' : undefined); } }
     if (!this.paused) {
       this.time += dt; if (this.started) this.play(dt); this.storeys(); if (!this.inside) { this.traffic.update(dt); this.peds.update(dt); if (this.started) { this.police.update(dt); this.life.gangs.update(dt); this.drops.update(dt); } this.isle.update(dt); }

@@ -11,7 +11,7 @@ import { ENV_GLSL, env } from './env';
 import { FACADE_GLSL, signTexture } from './facade';
 
 /** What a vertex is made of. Stored in the second texture coordinate by Geo. */
-export const SURF = { plain: 0, glass: 1, paint: 2, wall: 3, brick: 4, leaf: 5, rock: 6, chrome: 7, rubber: 8, lamp: 9, tail: 10, cabin: 11, amber: 12, alloy: 13, cloth: 14, shade: 15, /** Roof tiles. */ tile: 16, bark: 17, /** Pavement slabs, 1.5 m. */ paving: 19, kerb: 20, /** Indoor finishes. */ planks: 21, marble: 22, carpet: 23, smooth: 24, glow: 25, /** Window onto the skyline. */ view: 26, tiles: 27, /** Swimming pool water, seen from above. */ pool: 28 } as const;
+export const SURF = { plain: 0, glass: 1, paint: 2, wall: 3, brick: 4, leaf: 5, rock: 6, chrome: 7, rubber: 8, lamp: 9, tail: 10, cabin: 11, amber: 12, alloy: 13, cloth: 14, shade: 15, /** Roof tiles. */ tile: 16, bark: 17, /** Pavement slabs, 1.5 m. */ paving: 19, kerb: 20, /** Indoor finishes. */ planks: 21, marble: 22, carpet: 23, smooth: 24, glow: 25, /** Window onto the skyline. */ view: 26, tiles: 27, /** Swimming pool water, seen from above. */ pool: 28, /** Still lake water that mirrors Mount Alba. */ lake: 29 } as const;
 /** Slices of the scanned texture strips. Same order as tools/bake-textures.py. */
 const LAYER = { asphalt: 0, concrete: 1, plaster: 2, brick: 3, grass: 4, sand: 5, rock: 6, leaves: 7 } as const, SIZE = 512;
 let signs: ReturnType<typeof signTexture> | null = null;
@@ -96,6 +96,7 @@ vec3 roomE=vec3(0.);
 #ifdef K_WORLD
 #ifndef TONED
 if(eRoom.z>0.&&surf==0) surf=24;
+if(surf==29){ vec2 w=vPositionW.xz; float t=eMisc.x*.35; normalW=normalize(vec3((vnoise(w*.9+t)-.5)*.035+(vnoise(w*2.7-t)-.5)*.02,1.,(vnoise(w*.8+9.-t)-.5)*.035)); baseColor.rgb*=.8+.3*vnoise(w*.05); gloss=1.; rough=.04; f0=.06; }
 if(surf>20){ vec2 p=vPositionW.xz; float w=length(fwidth(p)),k=1.-smoothstep(.02,.12,w);
  if(surf==21){ vec2 q=p*vec2(5.6,.62); float row=floor(q.x); q.y+=hash2(vec2(row,3.))*7.; vec2 id=vec2(row,floor(q.y)),f=fract(q); float g=vnoise(vec2(p.x*70.,p.y*3.5)+id*13.)*.6+vnoise(vec2(p.x*24.,p.y*1.3)+id*5.)*.4,e=smoothstep(0.,.05,min(f.x,1.-f.x))*smoothstep(0.,.008,min(f.y,1.-f.y)); baseColor.rgb*=(.78+.36*hash2(id))*mix(.95,(.82+.3*g)*(.55+.45*e),k); gloss=.55; rough=.3; f0=.045; }
  else if(surf==22){ float n=vnoise(p*.55)+.5*vnoise(p*1.7+3.)+.25*vnoise(p*4.3),v=(smoothstep(.022,.0,abs(n-.92))+.5*smoothstep(.014,.0,abs(n-.62)))*(.35+.65*vnoise(p*2.3+7.)); vec2 f=abs(fract(p/1.2)-.5); float e=smoothstep(.5,.494,max(f.x,f.y)); baseColor.rgb*=(.9+.14*n-.2*v)*mix(.98,.7+.3*e,k); gloss=.95; rough=.1; f0=.07; }
@@ -260,6 +261,7 @@ sk*=pTint;
 #ifdef CLEAR
 floor0=baseColor.r>.4?.05:.5; if(vDent>.12){ vec2 g=vLocal.xy*9.+vLocal.z*6.; float w1=abs(vnoise(g)-.5),w2=abs(vnoise(g*2.3+4.)-.5); float ck=(1.-smoothstep(.0,.035,min(w1,w2)))*min(1.,vDent*2.); color.rgb=mix(color.rgb,vec3(.75,.8,.82),ck); floor0=max(floor0,ck*.8); } clearA=fr+(1.-fr)*floor0; color.rgb=(sk*fr+color.rgb*(1.-fr)*floor0)/max(clearA,.001); fr=0.;
 #endif
+if(surf==29){ sk=skyAt(R)+sunHaze(R); vec2 o=vec2(520.,-776.)-vPositionW.xz; float L=length(R.xz)+.001,t=dot(o,R.xz)/L; if(t>0.&&R.y>.0){ float b=length(o-R.xz/L*t),y=vPositionW.y+R.y/L*t,j=vnoise(vec2(b*.05,y*.05)+3.)*34.-17.,top=246.*pow(max(0.,1.-b/259.),1.9)+j; float k=smoothstep(-3.,3.,top-y); vec3 mt=mix(vec3(.30,.33,.30),mix(vec3(.42,.41,.42),vec3(.93,.95,1.),smoothstep(66.,96.,y+j)),smoothstep(30.,52.,y+j)); mt*=eSunC.rgb*.55+eHor.rgb*.42; sk=mix(sk,mix(mt,eHor.rgb,.15),k); } fr=max(fr,.30)*(1.-.35*eSun.w); }
 if(surf==1) sk*=.8+.35*vnoise(R.xz*3.+vPositionW.xz*.05); color.rgb=mix(color.rgb,sk,clamp(fr*gloss,0.,1.)); }
 #ifdef K_FACADE
 color.rgb+=facE;
@@ -279,6 +281,8 @@ color.rgb+=sunHaze(-viewDirectionW)*(1.-CalcFogFactor());
 if(surf==9) color.rgb+=baseColor.rgb*eSun.w*.9; else if(surf==10) color.rgb+=vec3(.55,.02,.02)*(.12+eSun.w*.7); else if(surf==12) color.rgb+=vec3(.3,.12,.0)*eSun.w*.4;
 #endif
 color.rgb+=roomE;
+/* morning mist that lies in the low ground */
+if(eMist.x>.01&&eRoom.z<=0.&&vPositionW.y>-.1){ vec3 e=vEyePosition.xyz; float D=length(vPositionW-e),lo=clamp((eMist.y-vPositionW.y)/eMist.y,0.,1.),up=clamp((eMist.y-e.y)/eMist.y,0.,1.),m=1.-exp(-max(D-14.,0.)*eMist.x*(lo*.75+up*.25)*(lo+.0001)); color.rgb=mix(color.rgb,eHor.rgb*1.02+sunHaze(-viewDirectionW)*1.4,m*.88); }
 color.rgb=grade(color.rgb);
 #ifdef CLEAR
 color.a=clamp(clearA,0.,1.); if(surf==15) color=vec4(0.,0.,0.,shadeA);

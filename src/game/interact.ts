@@ -16,6 +16,7 @@ export class Interact {
     const race = (id: string) => ({ name: 'Races', note: 'Pick an event and earn prize money.', run: () => m.raceList(id) }), ok = (o: Option): Option => (busy ? { text: o.text, run: () => g.toast('Finish your mission first', 'bad') } : o);
     const door = (id: string, text: string) => (isOpen(id, g.sky.hour) ? text : `${p.name} is closed. Wait until ${opens(id).slice(-5)}`);
     const sport = { skydive: 'sky', paraglide: 'para', surfshack: 'surf', divecentre: 'dive', jetski: 'ski' }[p.id] as SportId | undefined; if (sport) return v ? null : ok({ text: p.name, run: () => g.sports.menu(sport) });
+    const look = g.scenic.view(p.id); if (look) return v ? null : ok({ text: look.name, run: () => g.scenic.menu(look) }); if (p.id === 'cable') return v ? null : ok({ text: 'Ride the cable car', run: () => g.scenic.board(0) });
     const great = g.homes.find(p.id); if (great) return v ? null : ok({ text: great.name, run: () => g.homes.menu(great) });
     switch (p.id) {
       case 'home': return v ? null : { text: 'Your house', run: () => m.choose('Your house', [{ name: 'Go inside', note: 'Sleep, save or change clothes.', run: () => (hot ? g.toast('Lose the police first', 'bad') : g.enterRoom('home')) }, { name: 'Your garage', note: 'Walk among your cars, and customise them on the turntable.', run: () => (hot ? g.toast('Lose the police first', 'bad') : g.enterRoom('showroom')) }, { name: 'Your vehicles', note: 'Bring one here or sell it.', run: () => m.owned() }]) };

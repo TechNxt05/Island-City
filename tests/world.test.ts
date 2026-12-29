@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { GROUPS, Physics, RAPIER } from '../src/physics/physics';
-import { CELL, COAST, DECKS, GRID, HALF, NODES, PADS, PLACES } from '../src/world/layout';
+import { LAKE, CELL, COAST, DECKS, GRID, HALF, NODES, PADS, PLACES } from '../src/world/layout';
 import { circuitLine, navPath, roads, route } from '../src/world/roads';
 import { buildTerrain, heightAt, rapierHeights } from '../src/world/terrain';
 beforeAll(() => { const t = performance.now(); buildTerrain(); console.log('terrain ms', (performance.now() - t).toFixed(0)); });
@@ -17,7 +17,8 @@ describe('island', () => {
     for (const [id, g] of worst) expect(g, id).toBeLessThan(id.includes('summit') ? 0.45 : 0.24);
   });
   it('keeps pads flat and circuit level', () => {
-    for (const p of PADS) for (const [a, b] of [[0, 0], [0.95, 0.95], [-0.95, 0.9]]) expect(Math.abs(heightAt(p.x + p.hx * a, p.z + p.hz * b) - p.h), p.id).toBeLessThan(0.6);
+    const wet = (x: number, z: number) => Math.hypot((x - LAKE.x) / LAKE.rx, (z - LAKE.z) / LAKE.rz) < 1.2; // the alpine lake is dug into its pad
+    for (const p of PADS) for (const [a, b] of [[0, 0], [0.95, 0.95], [-0.95, 0.9]]) if (!wet(p.x + p.hx * a, p.z + p.hz * b)) expect(Math.abs(heightAt(p.x + p.hx * a, p.z + p.hz * b) - p.h), p.id).toBeLessThan(0.6);
     for (const p of circuitLine) expect(Math.abs(heightAt(p.x, p.z) - 8)).toBeLessThan(0.05);
   });
   it('is an island: sea at the edges, places on land, decks over water', () => {

@@ -1,6 +1,6 @@
 import type { Game } from '../game/game';
 import { ICON } from './icons';
-import { BLOCKS, BRIDGE, CITY_X, CITY_Z, DECKS, HALF, IND_X, IND_Z, PLACES, RUNWAY, SUB_X, SUB_Z, TAXI } from '../world/layout';
+import { LAKE, BLOCKS, BRIDGE, CITY_X, CITY_Z, DECKS, HALF, IND_X, IND_Z, PLACES, RUNWAY, SUB_X, SUB_Z, TAXI } from '../world/layout';
 import { circuitLine, navPath, roads } from '../world/roads';
 import { GRID, CELL } from '../world/layout';
 import { heights } from '../world/terrain';
@@ -15,7 +15,7 @@ export class GameMap {
   base: HTMLCanvasElement; way: V2 | null = null; route: V2[] = []; private routeT = 0; private routeKey = '';
   constructor(private g: Game) {
     const c = (this.base = document.createElement('canvas')); c.width = c.height = S; const x = c.getContext('2d')!, n = 320, t = document.createElement('canvas'); t.width = t.height = n; const q = t.getContext('2d')!, im = q.createImageData(n, n);
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = i * 2, b = j * 2, k = b * GRID + a, h = heights[k], o = (j * n + i) * 4; let r, g2, u; if (h < 0) { const d = Math.max(0, 1 + h / 30); r = 26 + d * 40; g2 = 78 + d * 72; u = 116 + d * 60; } else { const l = heights[k] - heights[Math.min(GRID * GRID - 1, k + GRID + 1)], w = groundColor(a * CELL - HALF, b * CELL - HALF, h, 0), s = 0.86 + Math.max(-0.3, Math.min(0.3, l * 0.06)); r = w[0] * 235 * s; g2 = w[1] * 225 * s; u = w[2] * 225 * s; } im.data.set([r, g2, u, 255], o); }
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = i * 2, b = j * 2, k = b * GRID + a, h = heights[k], o = (j * n + i) * 4; let r, g2, u; if (Math.hypot((a * CELL - HALF - LAKE.x) / LAKE.rx, (b * CELL - HALF - LAKE.z) / LAKE.rz) < 1.04) { r = 58; g2 = 142; u = 170; } else if (h < 0) { const d = Math.max(0, 1 + h / 30); r = 26 + d * 40; g2 = 78 + d * 72; u = 116 + d * 60; } else { const l = heights[k] - heights[Math.min(GRID * GRID - 1, k + GRID + 1)], w = groundColor(a * CELL - HALF, b * CELL - HALF, h, 0), s = 0.86 + Math.max(-0.3, Math.min(0.3, l * 0.06)); r = w[0] * 235 * s; g2 = w[1] * 225 * s; u = w[2] * 225 * s; } im.data.set([r, g2, u, 255], o); }
     q.putImageData(im, 0, 0); x.imageSmoothingEnabled = true; x.drawImage(t, 0, 0, S, S); const P = (v: number) => (v + HALF) * K, rect = (x0: number, z0: number, x1: number, z1: number, col: string) => { x.fillStyle = col; x.fillRect(P(x0), P(z0), (x1 - x0) * K, (z1 - z0) * K); };
     rect(RUNWAY.x - 21, RUNWAY.z0, RUNWAY.x + 21, RUNWAY.z1, '#5a5d68'); rect(TAXI.x - 10, RUNWAY.z0 + 30, -520, 430, '#6d717d'); rect(400, -90, 800, -42, '#6d717d'); for (const d of DECKS) rect(d.x - d.hx, d.z - d.hz, d.x + d.hx, d.z + d.hz, d.wood ? '#a57b52' : '#8f929c');
     for (let i = 0; i < 5; i++) for (let j = 0; j < 4; j++) rect(CITY_X[i] + 6, CITY_Z[j] + 6, CITY_X[i + 1] - 6, CITY_Z[j + 1] - 6, { park: '#6fae5a', police: '#8fa8d8', hospital: '#e4a5a5' }[BLOCKS[`${i},${j}`] as 'park'] ?? '#b9bac2'); for (let i = 0; i < 4; i++) rect(SUB_X[i] + 6, SUB_Z[1] + 6, SUB_X[i + 1] - 6, SUB_Z[0] - 6, '#9cc487'); for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) rect(IND_X[i] + 7, IND_Z[j] + 7, IND_X[i + 1] - 7, IND_Z[j + 1] - 7, '#a9a39b');

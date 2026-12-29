@@ -2,7 +2,7 @@ import type { RGB } from '../gfx/geo';
 import type { Statics } from './statics';
 import { SURF } from '../gfx/surface';
 import { FACE } from '../gfx/facade';
-import { HOMES, HOME_H, HOME_R, homePool, type Home } from './layout';
+import { HOMES, LANES, HOME_H, HOME_R, homePool, type Home } from './layout';
 import { heightAt } from './terrain';
 import { lamps } from './city';
 import { kit } from './furniture';
@@ -34,11 +34,11 @@ function dish(s: Statics, x: number, y: number, z: number, n: number, metal: RGB
 const flute = (s: Statics, x: number, y: number, z: number, c: RGB = [246, 214, 130]) => { const g = s.near(x, z); g.cyl(x, y, z, 0.028, 0.026, 0.006, GLASS, { seg: 8 }); g.cyl(x, y, z, 0.005, 0.005, 0.09, GLASS, { seg: 4 }); g.cyl(x, y + 0.09, z, 0.016, 0.026, 0.09, c, { seg: 8 }); };
 
 // ---- Outside ---------------------------------------------------------------
-export function buildHomes(s: Statics) { for (const h of HOMES) { drive(s, h); house(s, h); grounds(s, h); terrace(s, h); } }
+export function buildHomes(s: Statics) { for (const l of LANES) drive(s, l, [150, 142, 130]); for (const h of HOMES) { drive(s, h.drive, h.id === 'palace' ? [206, 192, 166] : h.id === 'azure' ? [196, 200, 204] : [128, 118, 106]); house(s, h); grounds(s, h); terrace(s, h); } }
 
 /** A paved way to the nearest road, laid on the ground. */
-function drive(s: Statics, h: Home) {
-  const col: RGB = h.id === 'palace' ? [206, 192, 166] : h.id === 'azure' ? [196, 200, 204] : [128, 118, 106]; for (let i = 1; i < h.drive.length; i++) { const [ax, az] = h.drive[i - 1], [bx, bz] = h.drive[i], L = Math.hypot(bx - ax, bz - az), n = Math.ceil(L / 2.5), ux = -(bz - az) / L, uz = (bx - ax) / L, W = 3, P = (k: number, q: number) => { const t = k / n, x = ax + (bx - ax) * t + ux * q, z = az + (bz - az) * t + uz * q; return { x, y: heightAt(x, z) + 0.07, z }; };
+function drive(s: Statics, way: [number, number][], col: RGB) {
+  for (let i = 1; i < way.length; i++) { const [ax, az] = way[i - 1], [bx, bz] = way[i], L = Math.hypot(bx - ax, bz - az), n = Math.ceil(L / 2.5), ux = -(bz - az) / L, uz = (bx - ax) / L, W = 3, P = (k: number, q: number) => { const t = k / n, x = ax + (bx - ax) * t + ux * q, z = az + (bz - az) * t + uz * q; return { x, y: heightAt(x, z) + 0.07, z }; };
     for (let k = 0; k < n; k++) for (const [q0, q1] of [[-W, 0], [0, W]]) { const m = P(k, 0); s.both(m.x, m.z, (g) => { g.surf = SURF.paving; g.quad(P(k, q0), P(k, q1), P(k + 1, q1), P(k + 1, q0), col); g.quad(P(k + 1, q0), P(k + 1, q1), P(k, q1), P(k, q0), col); g.surf = 0; }); } }
 }
 function house(s: Statics, h: Home) {

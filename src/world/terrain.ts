@@ -1,5 +1,5 @@
-import { clamp, fbm, lerp, noise, smooth } from '../core/math';
-import { CELL, CIRCUIT_WIDTH, COAST, GRID, HALF, ISLET, NODES, PADS, PEAK } from './layout';
+import { clamp, eroded, fbm, lerp, noise, smooth } from '../core/math';
+import { ALBA, CELL, CIRCUIT_WIDTH, COAST, GRID, HALF, ISLET, LAKE, NODES, PADS, PEAK } from './layout';
 import { circuitLine, roads } from './roads';
 
 const superR = (x: number, z: number) => Math.sqrt(Math.sqrt(x ** 4 + z ** 4));
@@ -19,15 +19,18 @@ export function baseHeight(x: number, z: number): number {
     const md = Math.hypot(x - PEAK.x, z - PEAK.z) / PEAK.r;
     if (md < 1.25) {
       const ridge = 1 - Math.abs(fbm(x / 90 + 5, z / 90 + 3, 4) * 2 - 1);
-      h += PEAK.h * (1 - smooth(0.03, 1.15, md)) * (0.72 + 0.36 * ridge);
+      h += PEAK.h * (1 - smooth(0.03, 1.15, md)) * (0.6 + 0.24 * ridge + 0.62 * eroded(x / 74 + 5, z / 74 + 3));
     }
+    const ad = Math.hypot(x - ALBA.x, z - ALBA.z), an = Math.atan2(z - ALBA.z, x - ALBA.x), am = (ad / ALBA.r) * (1 - 0.15 * Math.cos(an * 3 + 0.5) * smooth(0.08, 0.5, ad / ALBA.r));
+    if (am < 1.2) h += ALBA.h * Math.pow(Math.max(0, 1 - am / 1.15), 2.05) * (0.62 + 1.05 * eroded(x / 66 + 2, z / 66 + 8)) * lerp(1, 1.1, 1 - am);
     const f = smooth(-250, -480, z) * smooth(-330, -520, x);
     h += f * 16 * fbm(x / 120 + 9, z / 120, 3);
-    h = Math.min(h, 0.2 + coast * (lerp(0.11, 0.052, smooth(420, 600, z)) + 1.1 * (1 - smooth(0.75, 1.25, md))));
+    h = Math.min(h, 0.2 + coast * (lerp(0.11, 0.052, smooth(420, 600, z)) + 1.1 * (1 - smooth(0.75, 1.25, md)) + 2.6 * (1 - smooth(0.6, 1.2, am))));
   } else h = Math.max(-46, coast * 0.17) - smooth(0, -200, coast) * 6 * noise(x / 60, z / 60);
   const id = Math.hypot(x - ISLET.x, z - ISLET.z);
   if (id < ISLET.r * 2.2) h = Math.max(h, lerp(13, -46, smooth(0, ISLET.r * 2.2, id)) + 2 * noise(x / 18, z / 18));
   for (const p of PADS) { const d = padDist(x, z, p); if (d < p.margin) h = lerp(p.h, h, smooth(0, p.margin, d)); }
+  const ld = Math.hypot((x - LAKE.x) / LAKE.rx, (z - LAKE.z) / LAKE.rz); if (ld < 1.2) h -= 4.2 * smooth(1.18, 0.6, ld);
   return h;
 }
 
