@@ -111,6 +111,7 @@ export class Vehicle {
   }
   afterStep() {
     const b = this.phys.body; if (b.isSleeping()) { if (this.p0 !== this.p1) { this.p0 = this.p1; this.q0 = this.q1; } return; }
+    const at = b.translation(); if (!Number.isFinite(at.x + at.y + at.z)) { this.place({ ...this.p1, y: this.p1.y + 0.6 }, 0); return; } // never lose a vehicle to a bad collision
     const v = b.linvel(), ox = this.lastV.x - v.x, oz = this.lastV.z - v.z, dv = Math.hypot(v.x - this.lastV.x, (v.y - this.lastV.y) * (this.phys instanceof CarBody && this.phys.grounded > 0 ? 0.2 : 0.7) /* wheels soak up landings */, v.z - this.lastV.z); this.lastV = { x: v.x, y: v.y, z: v.z };
     this.p0 = this.p1; this.q0 = this.q1; this.p1 = b.translation(); this.q1 = b.rotation();
     if (dv > 3.2) this.onCrash?.(dv, ox, oz);

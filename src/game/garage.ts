@@ -5,6 +5,7 @@ import { AMBIENT } from '../world/layout';
 import { roads } from '../world/roads';
 import { DEFS } from '../entities/vehicleDefs';
 import { dist2 } from '../core/math';
+import { onIsle } from '../dino/layout';
 
 type Kind = 'land' | 'air' | 'sea';
 const SLOTS: Record<'air' | 'sea', { x: number; z: number; yaw: number }[]> = {
@@ -42,7 +43,7 @@ export class Garage {
     if (this.active && !g.fleet.list.includes(this.active)) { this.links.delete(this.active); this.active = null; }
     for (const s of this.slots) {
       const d = dist2(s.x, s.z, f.x, f.z); if (s.v) { if (!g.fleet.list.includes(s.v)) s.v = null; else if (s.v !== g.player.vehicle && !g.reserved.has(s.v) && dist2(s.v.pos.x, s.v.pos.z, f.x, f.z) > 300) { this.links.delete(s.v); g.fleet.remove(s.v); s.v = null; } }
-      if (!s.v && d < 240 && !g.races.active && !g.fleet.list.some((v) => dist2(v.pos.x, v.pos.z, s.x, s.z) < 6)) { s.v = g.fleet.spawnAt(s.def, s.x, s.z, s.yaw, s.paint); if (s.owned) this.bind(s.v, s.owned); }
+      if (!s.v && d < 240 && (g.isle.state === 'ready' || !onIsle(s.x, s.z)) /* there is only sea bed before the island is built */ && !g.races.active && !g.fleet.list.some((v) => dist2(v.pos.x, v.pos.z, s.x, s.z) < 6)) { s.v = g.fleet.spawnAt(s.def, s.x, s.z, s.yaw, s.paint); if (s.owned) this.bind(s.v, s.owned); }
     }
   }
 }

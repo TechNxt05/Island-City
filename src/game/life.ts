@@ -8,7 +8,7 @@ import { DEFS } from '../entities/vehicleDefs';
 import { roads } from '../world/roads';
 import { heightAt } from '../world/terrain';
 import { ATMS, PARTY, TREASURE, placeById, ROOF } from '../world/layout';
-import { GANGS, GANG_IDS, LOOT, PROPS, SKILLS, Timing, boost, chop, favour, hostile, isOpen, opens, ready, train, waitFor, type GangId, type LootKind, type Skill } from './underworld';
+import { GANGS, GANG_IDS, HOURS, LOOT, PROPS, SKILLS, Timing, boost, chop, favour, hostile, isOpen, opens, ready, train, waitFor, type GangId, type LootKind, type Skill } from './underworld';
 import { clamp, dist2, pick, wrapAngle } from '../core/math';
 
 /** Cars the chop shop asks for, all common in traffic. */
@@ -47,7 +47,9 @@ export class Life {
 
   // ---- Rooms -------------------------------------------------------------
   /** Opens the door if the place is open. */
-  door(place: string, room: string) { const g = this.g; if (g.police.wanted.stars) return g.toast('Lose the police first', 'bad'); if (!isOpen(place, g.sky.hour)) return g.toast(opens(place), 'info'); this.place = place; g.enterRoom(room); }
+  /** Passes the time on the pavement until a closed place opens. */
+  private waitOpen(place: string) { const g = this.g; if (g.story.run?.time != null || this.job) return g.toast(opens(place), 'info'); const to = HOURS[place][0]; void g.hud.fade('', 'Waiting', opens(place), () => { this.pass((to - g.sky.hour + 24) % 24); g.sky.hour = to + 0.02; }, 700); }
+  door(place: string, room: string) { const g = this.g; if (g.police.wanted.stars) return g.toast('Lose the police first', 'bad'); if (!isOpen(place, g.sky.hour)) return this.waitOpen(place); this.place = place; g.enterRoom(room); }
   private setRoom(id: string) {
     const g = this.g; for (const p of this.people) p.c.dispose(); this.people = []; for (const f of this.floor) g.bank.release(f); this.floor = []; if (this.timing) this.finish(false); this.hold = null; this.dancing = false; this.room = id; const r = g.inside?.room; if (!r) return;
     for (const e of r.people ?? []) { const c = g.cast.make(e.skin, false, e.v ?? 0); c.place(r.x + e.x, r.y, r.z + e.z, e.yaw); c.lazy = 2; this.people.push({ c, clip: e.clip ?? 'idle', every: e.every, t: rnd() * 6 }); }

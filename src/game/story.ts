@@ -23,8 +23,10 @@ export class Story implements World {
   update(dt: number) {
     const g = this.g, r = this.run; if (!r) return; const v = g.player.vehicle, f = g.focus; r.tick(dt, { x: f.x, y: f.y, z: f.z, speed: v ? v.speed : g.player.speed, vehicle: v?.id ?? null, cls: v?.def.cls ?? null, stars: g.police.wanted.stars, dead: g.player.dead }); const key = r.i * 100 + r.k; if (key !== this.lastK) { if (this.lastK >= 0 && r.phase === 'running') g.audio?.check(); this.lastK = key; }
     const st = r.step; if (st?.t === 'note' && st.kind === 'clear' && dist2(st.near.x, st.near.z, f.x, f.z) < 60 && !g.life.gangs.standing('story')) { r.note('clear', st.ids[0]); } const q = this.fleeing; if (q) { if (q.path.done || q.path.pts.length < 2) { const n = pick(Math.random, Object.values(NODES).filter((m) => dist2(m.x, m.z, q.v.pos.x, q.v.pos.z) > 200 && dist2(m.x, m.z, f.x, f.z) > 150)); q.path.set(navPath(q.v.pos, n, false)); } const d = dist2(q.v.pos.x, q.v.pos.z, f.x, f.z); q.path.drive(q.v, Math.min(d < 40 ? 27 : 19, q.path.cornerSpeed(10, 12)), dt); if (r.step?.t !== 'hunt') { q.v.driver = 'none'; q.v.phys.controls.throttle = 0; q.v.phys.controls.brake = 1; this.fleeing = null; } }
-    this.settle();
+    this.fetch(r); this.settle();
   }
+  /** Brings a mission vehicle back if it was knocked away or sank before the player got in. */
+  private fetch(r: Runner) { const s = r.step, v = r.vehicle != null ? this.cars.get(r.vehicle) : null; if (s?.t !== 'board' || !v || v.dead || v === this.g.player.vehicle) return; const p = v.pos, y = v.kind === 'car' ? this.g.groundAt(s.at.x, s.at.z) + 0.4 : v.kind === 'boat' || v.kind === 'sub' ? 0.2 : null; if (y != null && (!(dist2(p.x, p.z, s.at.x, s.at.z) < 45) || p.y < y - 12)) v.place({ x: s.at.x, y, z: s.at.z }, s.yaw); }
   private settle() {
     const g = this.g, r = this.run; if (!r || r.phase === 'running') return; if (r.phase === 'won') { g.state.d.missionsDone.push(r.m.id); g.state.earn(r.m.reward); g.state.count('missions'); g.life.respect(20); if (r.m.id === 'vault') g.state.d.life.heists++; g.hud?.big('Mission passed', 4, `${r.m.name} · $${r.m.reward}`); g.audio?.win(); this.lastFailed = null; g.save(); } else if (r.phase === 'failed') { g.hud?.big('Mission failed', 4, r.why); g.audio?.lose(); this.lastFailed = r.m.id; } this.end();
   }

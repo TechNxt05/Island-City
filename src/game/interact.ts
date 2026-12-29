@@ -13,7 +13,7 @@ export class Interact {
   private place(p: Place): Option | null {
     const g = this.g, v = g.player.vehicle, m = g.menus, hot = g.police.wanted.stars > 0, enter = (id: string, text: string): Option | null => (v ? null : { text, run: () => (hot ? g.toast('Lose the police first', 'bad') : g.enterRoom(id)) }), busy = !!g.story.run;
     const race = (id: string) => ({ name: 'Races', note: 'Pick an event and earn prize money.', run: () => m.raceList(id) }), ok = (o: Option): Option => (busy ? { text: o.text, run: () => g.toast('Finish your mission first', 'bad') } : o);
-    const door = (id: string, text: string) => (isOpen(id, g.sky.hour) ? text : `${p.name}. ${opens(id)}`);
+    const door = (id: string, text: string) => (isOpen(id, g.sky.hour) ? text : `${p.name} is closed. Wait until ${opens(id).slice(-5)}`);
     switch (p.id) {
       case 'home': return v ? null : { text: 'Your house', run: () => m.choose('Your house', [{ name: 'Go inside', note: 'Sleep, save or change clothes.', run: () => (hot ? g.toast('Lose the police first', 'bad') : g.enterRoom('home')) }, { name: 'Your garage', note: 'Walk among your cars, and customise them on the turntable.', run: () => (hot ? g.toast('Lose the police first', 'bad') : g.enterRoom('showroom')) }, { name: 'Your vehicles', note: 'Bring one here or sell it.', run: () => m.owned() }]) };
       case 'garage': return { text: 'Respray & Mods', run: () => (v ? m.garage() : m.choose('Respray & Mods', [{ name: 'Your garage', note: 'Walk among your cars, and customise them on the turntable.', run: () => (hot ? g.toast('Lose the police first', 'bad') : g.enterRoom('showroom')) }])) };

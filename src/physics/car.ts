@@ -59,6 +59,8 @@ export class CarBody implements Drivable {
     const I = (a: number, b: number) => (s.mass / 3) * (a * a + b * b);
     const h = Math.max(s.half.y, 0.5);
     this.body.setAdditionalMassProperties(s.mass, { x: 0, y: s.wheelR * 0.85, z: 0 }, { x: I(h, s.half.z), y: I(s.half.x, s.half.z), z: I(s.half.x, h) * 1.6 }, { x: 0, y: 0, z: 0, w: 1 }, true);
+    // Without this the body has no weight until the first step, and a wheel already touching a slope divides by zero.
+    this.body.recomputeMassPropertiesFromColliders();
     this.vc = w.createVehicleController(this.body);
     this.vc.indexUpAxis = 1;
     this.vc.setIndexForwardAxis = 2;
@@ -119,6 +121,9 @@ export class CarBody implements Drivable {
       if (this.vc.wheelIsInContact(i)) this.grounded++;
     }
     this.vc.updateVehicle(dt, undefined, GROUPS.hitSolid, (col) => col.parent()?.handle !== b.handle);
+    const after = b.linvel(), turn = b.angvel();
+    if (!Number.isFinite(after.x + after.y + after.z + turn.x + turn.y + turn.z)) { b.setLinvel(vel, true); b.setAngvel({ x: 0, y: 0, z: 0 }, true); }
+    if (!b.isEnabled()) b.setEnabled(true); // the engine switches off a body with an invalid speed
 
     if (this.grounded >= 2) {
       // Downforce plus a yaw assist that settles slides.
