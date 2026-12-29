@@ -10,6 +10,7 @@ import { Engine, Scene, SceneInstrumentation, ShadowGenerator, Vector3, type Abs
 import { freezeMaterials, makeMaterials, type Mats } from '../gfx/materials';
 import { Bank } from '../gfx/bank';
 import { Fx } from '../gfx/fx';
+import { smallPictures } from '../gfx/pictures';
 import { Casters } from '../gfx/casters';
 import { env } from '../gfx/env';
 import { loadSurfaces } from '../gfx/surface';
@@ -98,7 +99,7 @@ export class Game {
   groundAt(x: number, z: number, from?: number) { const h = heightAt(x, z), top = Math.max(h, from ?? 0) + 12, d = this.phys.ray({ x, y: top, z }, { x: 0, y: -1, z: 0 }, 60, from == null ? GROUPS.ground : GROUPS.hitWorld); return d == null ? h : Math.max(h, top - d); }
 
   async load(progress: (f: number, text: string) => void) {
-    const p = this.preset; progress(0.02, 'Downloading models'); env.init(this.scene); const scans = p.detail ? loadSurfaces(this.scene) : null; this.mats = makeMaterials(this.scene); this.cast = new Cast(this.scene);
+    const p = this.preset; progress(0.02, 'Downloading models'); env.init(this.scene); const scans = p.detail ? loadSurfaces(this.scene) : null; this.mats = makeMaterials(this.scene); smallPictures(!p.detail); this.cast = new Cast(this.scene);
     const [phys] = await Promise.all([Physics.create(), loadModels((f) => progress(0.02 + f * 0.4, 'Downloading models')), this.cast.load(), loadPack('guns'), loadPack('cars'), scans]); this.phys = phys;
     progress(0.45, 'Raising the island'); await tick(); buildTerrain(); phys.world.createCollider(RAPIER.ColliderDesc.heightfield(GRID - 1, GRID - 1, rapierHeights(), { x: HALF * 2, y: 1, z: HALF * 2 }).setCollisionGroups(GROUPS.static).setFriction(0.9));
     progress(0.55, 'Paving roads'); await tick(); this.sky = new Sky(this.scene); this.sky.viewDist = p.view; this.sky.setDetail(p.sky); this.water = new Water(this.scene); this.wakes = new Wakes(this.scene, this.water); this.cells = [...buildGround(this.scene, this.mats, p.ground), ...buildRoadMeshes(this.scene, this.mats)];
@@ -112,7 +113,7 @@ export class Game {
   }
   /** Aircraft and boats arrive while the title screen is up, so the first download stays small. Simple shapes stand in if they fail. */
   private craft = Promise.resolve();
-  fetchMore() { void this.cast.want(this.state.d.skin); this.craft = loadPack('craft').catch((e) => console.warn('Detailed aircraft and boats did not load', e)); void this.craft.then(() => loadPack('sealife')).then(() => { this.sealife = new SeaLife(this); }).catch((e) => console.warn('Sea life did not load', e)).then(() => this.cast.more()); }
+  fetchMore() { void this.cast.want(this.state.d.skin).then(() => this.cast.more()); this.craft = loadPack('craft').catch((e) => console.warn('Detailed aircraft and boats did not load', e)); void this.craft.then(() => loadPack('sealife')).then(() => { this.sealife = new SeaLife(this); }).catch((e) => console.warn('Sea life did not load', e)); }
   /** Creates every gameplay system once the world exists. */
   private async wire() {
     const save = await loadSave(); this.hasSave = !!save; this.state = new State(save); const ui = document.getElementById('ui')!; this.audio = new Sound(this); this.traffic = new Traffic(this); this.peds = new Peds(this); this.police = new Police(this); this.races = new Races(this); this.combat = new Combat(this); this.combat.sources.push(() => this.peds.targets(), () => this.police.targets()); this.isle = new Isle(this); this.life = new Life(this); this.story = new Story(this); this.jobs = new Jobs(this); this.garage = new Garage(this); this.interact = new Interact(this); this.rail = new Rail(this, this.line); this.map = new GameMap(this); this.hud = new Hud(this, ui); this.touch = new Touch(this, ui); turnScreen(ui, () => { if (this.started && !this.paused) this.pauseMenu(); }); this.menus = new Menus(this, ui); this.lifeMenus = new LifeMenus(this); this.signals = new Signals(this.scene); this.glow = new Glow(this.scene, lamps); this.markers = new Markers(this.scene); this.wheel = new Wheel(this.bank);
@@ -138,7 +139,7 @@ export class Game {
   applySettings() { this.camera.action = this.settings.action; void this.applyExtras(); this.input.sens = this.settings.sens; this.input.invertY = this.settings.invertY; this.audio.apply(); }
   /** Leaves the title screen and drops the player into the world. */
   async begin(fresh = false, look = '') {
-    await Promise.race([Promise.all([this.craft, this.cast.want(look || (fresh ? START : this.state.d.skin))]), new Promise((r) => setTimeout(r, 15000))]);
+    await Promise.race([Promise.all([this.craft, this.cast.first, this.cast.want(look || (fresh ? START : this.state.d.skin))]), new Promise((r) => setTimeout(r, 15000))]);
     if (fresh) { await eraseSave(); this.state.d = freshSave(); } if (look) this.state.d.skin = look; const d = this.state.d, pl = this.player; this.drops.clear(); this.traffic.clear(); this.peds.clear(); pl.setSkin(d.skin); let { x, z } = d; if (heightAt(x, z) < 0.8 || Math.max(Math.abs(x), Math.abs(z)) > 1200) { x = -240; z = -211; } pl.teleport({ x, y: this.groundAt(x, z) + 0.1, z }, d.yaw); pl.health = 100; this.sky.hour = d.hour; this.camera.yaw = d.yaw; this.camera.cut(); this.started = true; this.startedAt = this.time; this.hud.show(true); this.setPaused(false); this.input.lock(); this.touch.awake(); this.map.setWay(null);
   }
   setPaused(on: boolean) { this.paused = on; this.input.enabled = !on; this.audio.mute(on); if (on) this.input.unlock(); }

@@ -2,6 +2,7 @@ import { weave } from './noise';
 import { download } from '../core/download';
 import { MaterialPluginBase } from '@babylonjs/core/Materials/materialPluginBase';
 import { RawTexture2DArray } from '@babylonjs/core/Materials/Textures/rawTexture2DArray';
+import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture';
 import type { MaterialDefines } from '@babylonjs/core/Materials/materialDefines';
 import type { UniformBuffer } from '@babylonjs/core/Materials/uniformBuffer';
 import type { SubMesh } from '@babylonjs/core/Meshes/subMesh';
@@ -27,20 +28,22 @@ export async function loadSurfaces(scene: Scene) {
 }
 
 let none: RawTexture | null = null;
-export type Kind = 'world' | 'vehicle' | 'glass' | 'ground' | 'road' | 'dirt' | 'skin' | 'scaly' | 'facade' | 'leafy' | 'grass' | 'farleaf';
+export type Kind = 'world' | 'vehicle' | 'glass' | 'ground' | 'road' | 'dirt' | 'skin' | /** People with photographs. */ 'person' | 'scaly' | 'facade' | 'leafy' | 'grass' | 'farleaf';
 /** Shared shading for everything solid: scanned detail, sky reflections, wet ground, sun haze and colour grading, all in one pass. */
 export class Surface extends MaterialPluginBase {
-  constructor(m: StandardMaterial, private kind: Kind, /** Scales per metre, for 'scaly'. */ private cells = 12) { super(m, 'Surface', 200, { SURFACE: false, TONED: false, CLEAR: false, SCANNED: false, K_WORLD: false, K_GROUND: false, K_ROAD: false, K_SKIN: false, K_SCALY: false, K_PERSON: false, SCALES: 0, K_FACADE: false, K_LEAF: false, K_GRASS: false, K_FARLEAF: false }); this.registerForExtraEvents = true; this._enable(true); }
+  constructor(m: StandardMaterial, private kind: Kind, /** Scales per metre, for 'scaly'. */ private cells = 12) { super(m, 'Surface', 200, { SURFACE: false, TONED: false, CLEAR: false, SCANNED: false, K_WORLD: false, K_GROUND: false, K_ROAD: false, K_SKIN: false, K_SCALY: false, K_PERSON: false, SCALES: 0, K_FACADE: false, K_LEAF: false, K_GRASS: false, K_FARLEAF: false, K_PICS: false }); this.registerForExtraEvents = true; this._enable(true); }
+  /** Skin, head, clothes and relief, for people. */ pics: BaseTexture[] | null = null;
   override getClassName() { return 'Surface'; }
   private get floors() { return this.kind === 'world' || this.kind === 'ground' || this.kind === 'road'; }
   private get toned() { return this.kind === 'vehicle' || this.kind === 'glass'; }
   private get tagged() { return this.kind === 'world' || this.toned; }
-  private get scanned() { return this.kind !== 'leafy' && this.kind !== 'grass' && this.kind !== 'farleaf' && !!detail && !!relief && this.kind !== 'skin' && this.kind !== 'scaly' && !this.toned; }
-  override prepareDefinesBeforeAttributes(d: MaterialDefines) { if (this.tagged) d._needUVs = true; d.SURFACE = true; d.TONED = this.toned; d.CLEAR = this.kind === 'glass'; d.SCANNED = this.scanned; d.K_WORLD = this.tagged; d.K_GROUND = this.kind === 'ground'; d.K_ROAD = this.kind === 'road'; d.K_SKIN = this.kind === 'skin' || this.kind === 'scaly'; d.K_SCALY = this.kind === 'scaly'; d.K_PERSON = this.kind === 'skin'; d.SCALES = this.cells; d.K_FACADE = this.kind === 'facade'; d.K_FARLEAF = this.kind === 'farleaf'; d.K_LEAF = this.kind === 'leafy' || this.kind === 'grass' || this.kind === 'farleaf'; d.K_GRASS = this.kind === 'grass'; }
-  override getAttributes(a: string[]) { if (this.toned) a.push('tone', 'wear'); if (this.kind === 'facade') a.push('fa', 'fb'); if (this.kind === 'skin') a.push('canon'); if (this.kind === 'leafy' || this.kind === 'farleaf') a.push('root'); }
+  private get scanned() { return this.kind !== 'leafy' && this.kind !== 'grass' && this.kind !== 'farleaf' && !!detail && !!relief && !this.people && this.kind !== 'scaly' && !this.toned; }
+  private get people() { return this.kind === 'skin' || this.kind === 'person'; }
+  override prepareDefinesBeforeAttributes(d: MaterialDefines) { if (this.tagged) d._needUVs = true; d.SURFACE = true; d.TONED = this.toned; d.CLEAR = this.kind === 'glass'; d.SCANNED = this.scanned; d.K_WORLD = this.tagged; d.K_GROUND = this.kind === 'ground'; d.K_ROAD = this.kind === 'road'; d.K_PICS = this.kind === 'person'; d.K_SKIN = this.people || this.kind === 'scaly'; d.K_SCALY = this.kind === 'scaly'; d.K_PERSON = this.people; d.SCALES = this.cells; d.K_FACADE = this.kind === 'facade'; d.K_FARLEAF = this.kind === 'farleaf'; d.K_LEAF = this.kind === 'leafy' || this.kind === 'grass' || this.kind === 'farleaf'; d.K_GRASS = this.kind === 'grass'; }
+  override getAttributes(a: string[]) { if (this.toned) a.push('tone', 'wear'); if (this.kind === 'facade') a.push('fa', 'fb'); if (this.people) a.push('canon'); if (this.kind === 'leafy' || this.kind === 'farleaf') a.push('root'); }
   override getUniformBuffersNames(u: string[]) { u.push('Env'); }
-  override getSamplers(s: string[]) { s.push('scanA', 'scanB', 'signs', 'cloudT', 'mirT'); }
-  override hardBindForSubMesh(_u: UniformBuffer, _s: Scene, _e: AbstractEngine, sub: SubMesh) { const e = sub.effect; env.bind(e); if (e) e.setTexture('cloudT', weave(_s)); if (e && this.kind === 'facade') e.setTexture('signs', (signs ??= signTexture(_s))); if (e && this.floors) e.setTexture('mirT', env.mirror && !env.drawing ? env.mirror : (none ??= RawTexture.CreateRGBATexture(new Uint8Array(4), 1, 1, _s, false, false, 1))); if (e && this.scanned) { e.setTexture('scanA', detail); e.setTexture('scanB', relief); } }
+  override getSamplers(s: string[]) { s.push('scanA', 'scanB', 'signs', 'cloudT', 'mirT', 'skinP', 'headP', 'wearP', 'foldP'); }
+  override hardBindForSubMesh(_u: UniformBuffer, _s: Scene, _e: AbstractEngine, sub: SubMesh) { const e = sub.effect; env.bind(e); if (e) e.setTexture('cloudT', weave(_s)); if (e && this.pics) (['skinP', 'headP', 'wearP', 'foldP'] as const).forEach((n, i) => e.setTexture(n, this.pics![i])); if (e && this.kind === 'facade') e.setTexture('signs', (signs ??= signTexture(_s))); if (e && this.floors) e.setTexture('mirT', env.mirror && !env.drawing ? env.mirror : (none ??= RawTexture.CreateRGBATexture(new Uint8Array(4), 1, 1, _s, false, false, 1))); if (e && this.scanned) { e.setTexture('scanA', detail); e.setTexture('scanB', relief); } }
   override getCustomCode(type: string): Record<string, string> | null {
     if (type === 'vertex') return {
       CUSTOM_VERTEX_DEFINITIONS: `#ifdef K_PERSON\nattribute vec4 canon; varying vec3 vCan; varying float vTag;\n#endif\n#ifdef K_LEAF\n${ENV_GLSL}\n#ifndef K_GRASS\nattribute vec2 root;\n#endif\n#endif\n#ifdef K_FACADE\nattribute vec4 fa; attribute vec4 fb; varying vec4 vFa; varying vec4 vFb;\n#endif\n#ifdef K_SCALY\nvarying vec3 vRest; varying vec3 vRestN; varying float vSkin;\n#endif\n#ifdef K_WORLD\nvarying float vSurf;\n#endif\n#ifdef TONED\nattribute vec4 tone; attribute vec4 wear; varying vec4 vTone; varying vec3 vLocal; varying float vDent;
@@ -56,7 +59,11 @@ float crush(vec3 p){ return wear.x*smoothstep(1.,2.3,p.z)+wear.y*smoothstep(1.,2
 #define MIRRORS
 uniform sampler2D mirT;
 #endif
-#ifdef K_PERSON\nvarying vec3 vCan; varying float vTag;\n#endif\n#ifdef K_FACADE\nvarying vec4 vFa; varying vec4 vFb; uniform sampler2D signs;\n#endif
+#ifdef K_PERSON\nvarying vec3 vCan; varying float vTag;\n#endif
+#ifdef K_PICS
+uniform sampler2D skinP; uniform sampler2D headP; uniform sampler2D wearP; uniform sampler2D foldP; float pic=-1.; /* kind of a point that shows a photograph */
+#endif
+#ifdef K_FACADE\nvarying vec4 vFa; varying vec4 vFb; uniform sampler2D signs;\n#endif
 #ifdef K_WORLD\nvarying float vSurf;\n#endif
 #ifdef K_SCALY\nvarying vec3 vRest; varying vec3 vRestN; varying float vSkin;\n#endif
 #ifdef TONED\nvarying vec4 vTone; varying vec3 vLocal; varying float vDent;\n#endif
@@ -118,6 +125,21 @@ ${FACADE_GLSL}
  float big=vnoise(q*.13)*.6+vnoise(q*.41)*.4; baseColor.rgb*=mix(1.,.8+.4*big,mid);
  if(near>.0){ vec2 c=scales(q); float h=c.x; baseColor.rgb*=mix(1.,(.80+.22*h)*(.9+.2*c.y),near); vec3 dx=dFdx(vPositionW),dy=dFdy(vPositionW),r1=cross(dy,normalW),r2=cross(normalW,dx); float det=dot(dx,r1); vec3 g=sign(det)*(dFdx(h)*r1+dFdy(h)*r2); normalW=normalize(abs(det)*normalW-g*near*.11/float(SCALES)); }
 } }
+#endif
+#ifdef K_PICS
+{ float tg=floor(vTag*255.+.5); if(tg>127.5){ float m=mod(tg,16.); bool dye=m>7.5; pic=mod(m,8.); vec2 uv=vCan.xy,gx=dFdx(uv),gy=dFdy(uv); if(!gl_FrontFacing) normalW=-normalW;
+ vec4 t=pic<.5?textureGrad(skinP,uv,gx,gy):pic==1.||pic==4.||pic==5.?textureGrad(headP,uv,gx,gy):textureGrad(wearP,uv,gx,gy);
+ bool brow=pic==5.&&tg>223.; float cut=brow?.06:pic==5.?.30:pic==1.?mix(.42,.22,smoothstep(2.,12.,eyeD)):.4; if(pic!=4.&&pic>.5&&t.a<cut) discard;
+ vec3 a=t.rgb; float lum=dot(a,vec3(.3,.59,.11)); if(dye){ float k=lum/max(vCan.z,.03); a=mix(clamp(k,.22,1.9)*baseColor.rgb,a,pic==1.||pic==5.?0.:smoothstep(2.4,3.6,k)*step(.55,lum)); } else a*=baseColor.rgb; if(brow){ a=mix(textureGrad(skinP,vec2(.815,.517),vec2(.004,0.),vec2(0.,.004)).rgb,a,min(1.,t.a*.92)); } float near=1.-smoothstep(3.,9.,eyeD);
+ vec3 dp1=dFdx(vPositionW),dp2=dFdy(vPositionW),r1=cross(dp2,normalW),r2=cross(normalW,dp1); vec3 T=r1*gx.x+r2*gy.x,B=r1*gx.y+r2*gy.y; float inv=1./max(sqrt(max(dot(T,T),dot(B,B))),1e-9);
+ if(pic<.5){ gloss=.55; rough=.46; f0=.03; float l0=dot(textureGrad(skinP,uv,gx*4.,gy*4.).rgb,vec3(.3,.59,.11)),dh=(lum-l0)*.0014*near; vec3 g=sign(dot(dp1,r1))*(dFdx(dh)*r1+dFdy(dh)*r2); normalW=normalize(abs(dot(dp1,r1))*normalW-g); }
+ else if(pic==1.){ gloss=.35; rough=.5; f0=.04; hairT=normalize(B*inv*sign(gx.x*gy.y-gy.x*gx.y)+vec3(1e-4)); a*=mix(.72,1.,smoothstep(.1,.8,t.a)); }
+ else if(pic==4.){ a=mix(vec3(lum),a,.72); gloss=1.; rough=.05; f0=.04; }
+ else if(pic==5.){ gloss=0.; rough=.7; }
+ else { vec3 n=textureGrad(foldP,uv,gx,gy).xyz*2.-1.; normalW=normalize(normalW*max(n.z,.25)+(T*n.x-B*n.y)*inv*1.25*(1.-.7*smoothstep(6.,30.,eyeD))); gloss=.08; rough=.86; f0=.035;
+  if(pic==3.){ gloss=.45; rough=.47; f0=.04; } else if(pic==6.){ gloss=1.; rough=.20; f0=.16; pTint=min(a*1.5+.2,vec3(1.)); } else if(pic==7.){ float nv=max(dot(normalW,viewDirectionW),0.); a*=.62+1.2*pow(1.-nv,2.); } }
+ baseColor.rgb=a; } }
+if(pic<-.5)
 #endif
 #ifdef K_PERSON
 { float tg=floor(vTag*255.+.5),kind=mod(tg,16.),slot=floor(tg/16.); vec3 c=vCan*8.9; float ax=abs(c.x),near=1.-smoothstep(3.5,8.,eyeD),fine=1.-smoothstep(1.6,4.,eyeD),h=0.,foldK=0.; vec3 albedo=baseColor.rgb;
@@ -231,7 +253,7 @@ if(eRoom.z>0.){ vec2 rel=vPositionW.xz-eRoom.xy,d=max(eRoom.zw-abs(rel),0.),c=(f
  else color.rgb+=baseColor.rgb*eHor.rgb*rm*.28;
  if(dot(hairT,hairT)>.01){ vec3 T3=normalize(hairT),L3=eKey.w>0.?eKey.xyz:eRoom.z>0.?normalize(vec3(.2,1.,.1)+V*.3):eSun.xyz,hh=normalize(V+L3); float a1=dot(normalize(T3+normalW*.10),hh),a2=dot(normalize(T3-normalW*.22),hh); color.rgb+=lit*(vec3(.11)*pow(sqrt(max(1.-a1*a1,0.)),110.)+baseColor.rgb*.42*pow(sqrt(max(1.-a2*a2,0.)),26.))*smoothstep(-.1,.4,dot(normalW,L3)); }
 }
-{ float tk=mod(floor(vTag*255.+.5),16.); if(tk==1.){ float nl=dot(normalW,eSun.xyz); color.rgb+=baseColor.rgb*vec3(.42,.12,.07)*eSunC.rgb*exp(-pow((nl-.02)*4.2,2.))*(1.-eSun.w)*.55; } }
+{ float tk=floor(vTag*255.+.5); tk=tk>127.5?(mod(tk,16.)<.5?1.:0.):mod(tk,16.); if(tk==1.){ float nl=dot(normalW,eSun.xyz); color.rgb+=baseColor.rgb*vec3(.42,.12,.07)*eSunC.rgb*exp(-pow((nl-.02)*4.2,2.))*(1.-eSun.w)*.55; } }
 #endif
 color.rgb+=baseColor.rgb*eSunC.rgb*vec3(.55,.50,.42)*(.5-.5*normalW.y)*max(eSun.y,0.)*(1.-eSun.w)*(1.-eSunC.w*.6)*.24; /* sunlight bounced up off the ground */
 #if !defined(K_SKIN) || defined(K_SCALY) || defined(K_PERSON)

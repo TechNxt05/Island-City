@@ -17,7 +17,15 @@ class PosedSkeleton extends Skeleton {
 /** Downloads and unpacks a rig file: moves plus ready-to-draw bodies. */
 export class RigSet {
   data!: RigData; private src = new Map<string, Mesh>();
-  constructor(private scene: Scene, private mat: StandardMaterial) {}
+  constructor(private scene: Scene, private mat: StandardMaterial, /** Gets the pictures for a body and makes the material that shows them. */ private dress?: { fetch(tex: string[]): Promise<void>; make(tex: string[]): StandardMaterial | null; drop(tex: string[]): void }) {}
+  private skins = new Map<string, StandardMaterial>();
+  /** Pictures a body normally uses. */ pictures(id: string) { return this.extra.get(id)?.o.tex; }
+/** The material showing a set of pictures, once they have all arrived. */ private shown(tex: string[]) { const k = tex.join(); let m = this.skins.get(k) ?? null; if (!m && this.dress) { m = this.dress.make(tex); if (m) this.skins.set(k, m); } return m; }
+  /** Frees a body nobody shows any more, with the pictures only it used. False while somebody still wears it. */
+  drop(id: string) {
+    const o = this.extra.get(id)?.o; if (!o?.tex) return false; const mine = (k: string) => k.startsWith(id + '|') || k.startsWith(id + '#far|'), srcs = [...this.src].filter(([k]) => mine(k)), geo = new Set(srcs.map(([, m]) => m.geometry)); if (this.scene.meshes.some((m) => m.name === 'person' && geo.has((m as Mesh).geometry))) return false;
+    for (const [k, m] of srcs) { m.dispose(); this.src.delete(k); } this.extra.delete(id); this.extra.delete(id + '#far'); const kept = new Set([...this.extra.values()].flatMap((e) => e.o.tex ?? [])), gone = o.tex.filter((x) => !kept.has(x)); for (const [k, m] of this.skins) if (k.split(',').some((x) => gone.includes(x))) { m.dispose(); this.skins.delete(k); } this.dress?.drop(gone); return true;
+  }
   /** The colour's fourth value says what the skin is made of (dinosaurs). */ keepAlpha = false;
   async load(name: string) { const [j, b] = await Promise.all([downloadJson<RigFile>(name + '.json'), download(name + '.bin').then(unzip)]); this.data = new RigData(j, b); }
   private extra = new Map<string, { o: Outfit; bin: ArrayBuffer }>();
@@ -25,9 +33,10 @@ export class RigSet {
   /** Height of the heels of a body, in metres. */
   heels(id: string) { return (this.extra.get(id)?.o ?? this.data.file.outfits[id])?.up ?? 0; }
   /** Adds bodies from a small file of their own: length of the list, the list, then the points. */
-  async add(file: string, as: string) { const all = await download(file).then(unzip), n = new DataView(all).getUint32(0, true), list = JSON.parse(new TextDecoder().decode(new Uint8Array(all, 4, n))) as Record<string, Outfit>, bin = all.slice(4 + n); for (const [k, o] of Object.entries(list)) this.extra.set(k.includes('#') ? as + '#far' : as, { o, bin }); }
+  async add(file: string, as: string) { const all = await download(file).then(unzip), n = new DataView(all).getUint32(0, true), list = JSON.parse(new TextDecoder().decode(new Uint8Array(all, 4, n))) as Record<string, Outfit>, bin = all.slice(4 + n); const t = Object.values(list)[0]?.tex; if (t) await this.dress?.fetch(t); for (const [k, m] of this.src) if (k.startsWith(as + '|') || k.startsWith(as + '#far|')) { m.dispose(); this.src.delete(k); } for (const [k, o] of Object.entries(list)) this.extra.set(k.includes('#') ? as + '#far' : as, { o, bin }); }
   /** Colours as stored: red, green, blue and what it is made of (people: kind + 16 * slot). */
-  body(id: string, key: string, recolor?: (c: Uint8Array) => void, material = this.mat): Mesh {
+  body(id: string, key: string, recolor?: (c: Uint8Array) => void, tex: string[] | StandardMaterial | undefined = this.pictures(id)): Mesh {
+    const material = Array.isArray(tex) ? this.shown(tex) ?? this.mat : tex ?? this.mat;
     const k = id + '|' + key; let m = this.src.get(k); if (!m) {
       const own = this.extra.get(id), o: Outfit = own?.o ?? this.data.file.outfits[id], bin = own?.bin ?? this.data.bin, e = this.scene.getEngine(), P = new Float32Array(o.v * 3), raw = o.packed ? unpack(bin, o.pos, o.v, 3) : new Int16Array(bin, o.pos, o.v * 3); for (let i = 0; i < raw.length; i++) P[i] = raw[i] * (o.scale ?? 1 / 8192); const N = new Int8Array(o.v * 4), rn = new Int8Array(bin, o.nor, o.v * 3); for (let i = 0; i < o.v; i++) { N[i * 4] = rn[i * 3]; N[i * 4 + 1] = rn[i * 3 + 1]; N[i * 4 + 2] = rn[i * 3 + 2]; } const C = new Uint8Array(bin.slice(o.col, o.col + o.v * 4)); recolor?.(C); if (!this.keepAlpha) for (let i = 3; i < C.length; i += 4) C[i] = 255;
       m = new Mesh('body:' + k, this.scene); const vb = (d: Int8Array | Uint8Array, kind: string, size: number, type: number, norm: boolean) => m!.setVerticesBuffer(new VertexBuffer(e, d, kind, false, false, 4, false, 0, size, type, norm, true), false);
