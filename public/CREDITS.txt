@@ -13,6 +13,9 @@ ISLAND CITY - CREDITS AND LICENCES
   Credit is not required by the licence. It is given with thanks.
 
 People, moves and animals (CC0 1.0 except where marked)
+  Hook, front kick, roundhouse, backflip, backward fall and getting up: motion capture from the Carnegie Mellon University
+  Graphics Lab Motion Capture Database, mocap.cs.cmu.edu (free for any use), recordings 14_01, 135_04, 135_07, 88_01, 90_18
+  and 140_08, in Bruce Hahne's BVH conversion. The database was created with funding from NSF EIA-0196217.
   Bodies and faces: MakeHuman base mesh and shapes, makehumancommunity.org (CC0 assets). Refitted for this game.
   The nine characters the player can choose and the people of the streets are original people, made for this game
   from the same shapes, and so are the parts of the character creator. Their skins, eyes, hair and clothes come from the MakeHuman community asset packs

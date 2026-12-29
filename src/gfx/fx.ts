@@ -28,7 +28,7 @@ export class Fx {
   flash(p: V3) { this.burst('flash', (s) => { s.minSize = 0.1; s.maxSize = 0.28; s.minLifeTime = 0.03; s.maxLifeTime = 0.07; s.color1 = new Color4(1, 0.92, 0.6, 1); s.color2 = new Color4(1, 0.7, 0.3, 1); s.colorDead = new Color4(1, 0.4, 0.1, 0); s.direction1 = new Vector3(-0.4, -0.2, -0.4); s.direction2 = new Vector3(0.4, 0.4, 0.4); s.blendMode = ParticleSystem.BLENDMODE_ADD; s.minEmitBox = s.maxEmitBox = Vector3.Zero(); }, 40, p, 5, 0.05); }
   explosion(p: V3) { this.burst('boom', (s) => { s.minSize = 1.2; s.maxSize = 4; s.minLifeTime = 0.3; s.maxLifeTime = 0.9; s.color1 = new Color4(1, 0.85, 0.4, 1); s.color2 = new Color4(1, 0.4, 0.1, 0.9); s.colorDead = new Color4(0.15, 0.08, 0.05, 0); s.direction1 = new Vector3(-6, 1, -6); s.direction2 = new Vector3(6, 9, 6); s.gravity = new Vector3(0, -2, 0); s.blendMode = ParticleSystem.BLENDMODE_ADD; }, 200, p, 110, 1); this.smoke(p, 1, 26); this.sparks(p, 60); }
   /** Creates one of each effect far below the map, so the first crash or splash does not stall the game. */
-  warm() { const p = { x: 0, y: -400, z: 0 }; this.smoke(p, 0.9, 1); this.smoke(p, 0.5, 1); this.smoke(p, 0.1, 1); this.sparks(p, 1); this.fire(p, 1); this.splash(p, 1); this.spray(p, 0, 9); this.spout(p); this.flash(p); this.dust(p, { x: 0, y: 1, z: 0 }); this.hole(p, { x: 0, y: 1, z: 0 }, 0.05); this.explosion(p); }
+  warm() { const p = { x: 0, y: -400, z: 0 }; this.smoke(p, 0.9, 1); this.smoke(p, 0.5, 1); this.smoke(p, 0.1, 1); this.sparks(p, 1); this.fire(p, 1); this.splash(p, 1); this.spray(p, 0, 9); this.spout(p); this.flash(p); this.dust(p, { x: 0, y: 1, z: 0 }); this.hole(p, { x: 0, y: 1, z: 0 }, 0.05); this.impact(p, true); this.swipe(p, { x: 0, y: -399, z: 0 }); this.swipe({ x: 1, y: -400, z: 0 }, { x: 1, y: -399, z: 0 }); this.streaks(); this.explosion(p); }
   /** Lays a tyre mark from the last point for this wheel. */
   mark(id: string, x: number, y: number, z: number, w = 0.11) {
     const a = this.last.get(id); this.last.set(id, { x, y, z }); if (!a) return; const dx = x - a.x, dz = z - a.z, L = Math.hypot(dx, dz); if (L < 0.25) { this.last.set(id, a); return; } if (L > 3) return;
@@ -45,9 +45,19 @@ export class Fx {
   }
   /** Puff of plaster or dirt where a shot lands. */
   dust(p: V3, n: V3) { this.burst('dust', (s) => { s.minSize = 0.06; s.maxSize = 0.22; s.minLifeTime = 0.2; s.maxLifeTime = 0.6; s.color1 = new Color4(0.62, 0.58, 0.52, 0.7); s.color2 = new Color4(0.5, 0.47, 0.42, 0.5); s.colorDead = new Color4(0.55, 0.52, 0.48, 0); s.direction1 = new Vector3(-0.9, -0.2, -0.9); s.direction2 = new Vector3(0.9, 1.6, 0.9); s.gravity = new Vector3(0, -2.5, 0); s.blendMode = ParticleSystem.BLENDMODE_STANDARD; s.minEmitBox = s.maxEmitBox = Vector3.Zero(); }, 60, { x: p.x + n.x * 0.05, y: p.y + n.y * 0.05, z: p.z + n.z * 0.05 }, 6, 0.1); }
+  /** The jolt of a blow: a quick pale burst and a little dust. No blood. */
+  impact(p: V3, big: boolean) { this.burst('impact', (s) => { s.minSize = 0.05; s.maxSize = 0.16; s.minLifeTime = 0.08; s.maxLifeTime = 0.24; s.color1 = new Color4(1, 0.97, 0.88, 0.95); s.color2 = new Color4(1, 0.86, 0.62, 0.8); s.colorDead = new Color4(0.8, 0.6, 0.4, 0); s.direction1 = new Vector3(-3.4, -1.6, -3.4); s.direction2 = new Vector3(3.4, 3, 3.4); s.gravity = new Vector3(0, -6, 0); s.blendMode = ParticleSystem.BLENDMODE_ADD; s.minEmitBox = s.maxEmitBox = Vector3.Zero(); }, 60, p, big ? 18 : 9, 0.1); if (big) this.dust(p, { x: 0, y: 1, z: 0 }); }
+  private streak: Mesh | null = null; private kp = new Float32Array(18 * 6); private kc = new Float32Array(18 * 8); private edge: { a: V3; b: V3; t: number }[] = [];
+  /** The trail behind a fist, foot or blade: call every frame of the swing with the two ends of what is moving. */
+  swipe(a: V3, b: V3) { this.edge.unshift({ a, b, t: this.t }); if (this.edge.length > 18) this.edge.pop(); }
+  private streaks() {
+    while (this.edge.length && this.t - this.edge[this.edge.length - 1].t > 0.14) this.edge.pop(); const n = this.edge.length; if (n < 2) { this.streak?.setEnabled(false); return; }
+    if (!this.streak) { const m = new StandardMaterial('streak', this.scene); m.disableLighting = true; m.emissiveColor = new Color3(1, 1, 1); m.specularColor = Color3.Black(); m.backFaceCulling = false; m.disableDepthWrite = true; const v = new VertexData(), idx: number[] = []; for (let i = 0; i < 17; i++) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); v.positions = this.kp; v.colors = this.kc; v.indices = idx; v.normals = new Float32Array(18 * 6).fill(0.577); this.streak = new Mesh('streak', this.scene); v.applyToMesh(this.streak, true); this.streak.hasVertexAlpha = true; this.streak.material = m; this.streak.alwaysSelectAsActiveMesh = true; this.streak.isPickable = false; }
+    for (let i = 0; i < 18; i++) { const e = this.edge[Math.min(i, n - 1)], k = i < n ? Math.max(0, 1 - (this.t - e.t) / 0.14) : 0; this.kp.set([e.a.x, e.a.y, e.a.z, e.b.x, e.b.y, e.b.z], i * 6); this.kc.set([1, 0.96, 0.88, k * 0.05, 1, 0.96, 0.88, k * 0.42], i * 8); } this.streak.updateVerticesData(VertexBuffer.PositionKind, this.kp); this.streak.updateVerticesData(VertexBuffer.ColorKind, this.kc); this.streak.setEnabled(true);
+  }
   lift(id: string) { this.last.delete(id); }
   update(dt: number, eye: V3, wet: number) {
-    this.t += dt; if (this.skidDirty) { this.skid.updateVerticesData(VertexBuffer.PositionKind, this.sp); this.skidDirty = false; }
+    this.t += dt; this.streaks(); if (this.skidDirty) { this.skid.updateVerticesData(VertexBuffer.PositionKind, this.sp); this.skidDirty = false; }
     if (this.holeDirty && this.holes) { this.holes.updateVerticesData(VertexBuffer.PositionKind, this.hp); this.holes.updateVerticesData(VertexBuffer.NormalKind, this.hn); this.holeDirty = false; }
     (this.rain.emitter as Vector3) = new Vector3(eye.x, eye.y - 4, eye.z); this.rain.emitRate = wet > 0.15 && eye.y > 0 ? wet * 1900 : 0;
   }

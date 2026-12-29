@@ -56,6 +56,7 @@ import { Police } from './police';
 import { State, freshSave } from './state';
 import { Races } from './races';
 import { Combat } from './combat';
+import { freshWeapon } from './weapons';
 import { Isle } from '../dino/isle';
 import { Life } from './life';
 import { Drops } from './drops';
@@ -141,6 +142,7 @@ export class Game {
   async begin(fresh = false, look = '') {
     await Promise.race([Promise.all([this.craft, Promise.race([this.cast.first, new Promise((r) => setTimeout(r, 1000))]), this.cast.want(look || (fresh ? START : this.state.d.skin))]), new Promise((r) => setTimeout(r, 15000))]);
     if (fresh) { await eraseSave(); this.state.d = freshSave(); } if (look) { this.state.d.skin = look; if (this.newcomer?.look === look) this.state.d.made = [this.newcomer]; } const d = this.state.d, pl = this.player; this.drops.clear(); this.traffic.clear(); this.peds.clear(); pl.setSkin(d.skin); let { x, z } = d; if (heightAt(x, z) < 0.8 || Math.max(Math.abs(x), Math.abs(z)) > 1200) { x = -240; z = -211; } pl.teleport({ x, y: this.groundAt(x, z) + 0.1, z }, d.yaw); pl.health = 100; this.sky.hour = d.hour; this.camera.yaw = d.yaw; this.camera.cut(); this.started = true; this.startedAt = this.time; this.hud.show(true); this.setPaused(false); this.input.lock(); this.touch.awake(); this.map.setWay(null);
+    if (!d.seenHelp.includes('kit')) { d.seenHelp.push('kit'); d.weapons.bat ??= freshWeapon('bat'); d.weapons.pistol ??= freshWeapon('pistol'); this.toast('You carry a bat and a pistol. Keys 2 and 3 take them out.', 'good'); }
   }
   setPaused(on: boolean) { this.paused = on; this.input.enabled = !on; this.audio.mute(on); if (on) this.input.unlock(); }
   private menuAt = 0; private pauseMenu(tab?: string) { this.menuAt = performance.now(); this.menus.pause(tab); }
@@ -238,7 +240,7 @@ export class Game {
   }
 
   frame() {
-    const raw = this.engine.getDeltaTime() / 1000, dt = Math.min(0.1, raw) * (this.paused ? 1 : this.scenic.ramp(Math.min(0.1, raw))), i = this.input; this.frameMs += (raw * 1000 - this.frameMs) * 0.05; this.fps = 1000 / this.frameMs; i.poll(dt); this.menus.nav(dt);
+    const raw = this.engine.getDeltaTime() / 1000, dt = Math.min(0.1, raw) * (this.paused ? 1 : this.scenic.ramp(Math.min(0.1, raw)) * (this.started ? this.combat.ramp(Math.min(0.1, raw)) : 1)), i = this.input; this.frameMs += (raw * 1000 - this.frameMs) * 0.05; this.fps = 1000 / this.frameMs; i.poll(dt); this.menus.nav(dt);
     if (this.started) { const esc = i.hitAny('pause'), map = i.hitAny('map'); if (esc || map) { if (this.menus.isOpen) { if (performance.now() - this.menuAt > 250) this.menus.close(); } else if (!this.busy) this.pauseMenu(map ? 'map' : undefined); } }
     if (!this.paused) {
       this.time += dt; if (this.started) this.play(dt); this.storeys(); if (!this.inside) { this.traffic.update(dt); this.peds.update(dt); if (this.started) { this.police.update(dt); this.life.gangs.update(dt); this.drops.update(dt); } this.isle.update(dt); }

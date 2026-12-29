@@ -1,3 +1,4 @@
+import { Reel, type Outcome } from './brawl';
 import type { InstancedMesh } from '../gfx/babylon';
 import type { Game } from './game';
 import type { Vehicle } from '../entities/vehicle';
@@ -12,7 +13,7 @@ import { Wanted, evadeTime, policeUnits } from './wanted';
 import { clamp, damp, dist2, pick, wrapAngle } from '../core/math';
 
 interface Unit { v: Vehicle; path: PathFollower; nav: number; sees: boolean; look: number; cop: Cop | null; idle: number }
-interface Cop { c: Character; x: number; y: number; z: number; yaw: number; vx: number; vz: number; down: number; hp: number; cd: number; armed: boolean; shot: number; clear?: boolean; held?: InstancedMesh; lost?: boolean }
+interface Cop { c: Character; x: number; y: number; z: number; yaw: number; vx: number; vz: number; down: number; hp: number; cd: number; armed: boolean; shot: number; clear?: boolean; held?: InstancedMesh; lost?: boolean; r: Reel }
 export class Police {
   wanted = new Wanted(); units: Unit[] = []; heli: Vehicle | null = null; arrest = 0; visible = false; enabled = true; private spawnT = 0;
   constructor(private g: Game) {
@@ -47,25 +48,25 @@ export class Police {
     }
     const ps = pv ? Math.abs(pv.speed) : g.player.speed; this.arrest = near && ps < (pv ? 2 : 9) && !g.player.dead ? this.arrest + dt / (pv ? 2.6 : 1.5) : Math.max(0, this.arrest - dt * 0.8); if (this.arrest >= 1) { this.arrest = 0; g.bus.emit('busted', undefined); }
   }
-  private deploy(u: Unit) { const g = this.g, d = u.v.door(1), c = g.cast.make('male-b', true); u.cop = { c, x: d.x, y: d.y, z: d.z, yaw: u.v.yaw, vx: 0, vz: 0, down: 0, hp: 60, cd: 0, armed: false, shot: 1.2 }; }
+  private deploy(u: Unit) { const g = this.g, d = u.v.door(1), c = g.cast.make('male-b', true); u.cop = { c, x: d.x, y: d.y, z: d.z, yaw: u.v.yaw, vx: 0, vz: 0, down: 0, hp: 60, cd: 0, armed: false, shot: 1.2, r: new Reel() }; }
   private dropCop(u: Unit) { u.cop?.c.dispose(); u.cop = null; }
   private move(c: Cop, tx: number, tz: number, sp: number, dt: number) {
     const g = this.g; let a = Math.atan2(tx - c.x, tz - c.z); if (sp > 0) { const h = g.phys.ray({ x: c.x, y: c.y + 1, z: c.z }, { x: Math.sin(a), y: 0, z: Math.cos(a) }, 1.4); if (h != null) a += 1.1; } c.yaw += wrapAngle(a - c.yaw) * damp(10, dt); const k = damp(9, dt); c.vx += (Math.sin(c.yaw) * sp - c.vx) * k; c.vz += (Math.cos(c.yaw) * sp - c.vz) * k; c.x += c.vx * dt; c.z += c.vz * dt; c.y += clamp(g.groundY(c) - c.y, -9 * dt, 7 * dt); if (!c.c.acting) c.c.play(sp > 4.4 ? 'sprint' : sp > 2.4 ? 'jog' : sp > 0.3 ? 'walk' : 'idle', sp > 4.4 ? sp / 6.6 : sp > 2.4 ? sp / 3.4 : 1); c.c.update(dt); c.c.place(c.x, c.y, c.z, c.yaw);
   }
   /** Officer on foot runs the player down. Returns true while in arresting range. */
   private chase(u: Unit, dt: number) {
-    const g = this.g, c = u.cop!, f = g.focus; if (c.down > 0) { c.down -= dt; c.c.update(dt); if (c.down <= 0 && c.hp > 0) c.hp = 60; return false; }
-    for (const v of g.fleet.list) if (v.driver === 'player' && Math.abs(v.speed) > 4 && dist2(v.pos.x, v.pos.z, c.x, c.z) < 2.2) { c.down = 9; c.c.act('die', 1.4); this.disarm(c); g.audio?.thud(c, v.speed); g.bus.emit('crime', { type: 'hitCop', at: c, seen: true }); return false; }
+    const g = this.g, c = u.cop!, f = g.focus; if (c.down > 0) { c.down -= dt; c.c.update(dt); if (c.down <= 0) { c.hp = 60; c.r.floor(0.01); } return false; } if (c.r.step(dt, c, () => g.groundY(c))) return false;
+    for (const v of g.fleet.list) if (v.driver === 'player' && Math.abs(v.speed) > 4 && dist2(v.pos.x, v.pos.z, c.x, c.z) < 2.2) { c.down = 9; c.c.act('fall_back', 1.4); this.disarm(c); g.audio?.thud(c, v.speed); g.bus.emit('crime', { type: 'hitCop', at: c, seen: true }); return false; }
     // From three stars officers draw a pistol, keep their distance and fire when they have a clear line.
     const stars = this.wanted.stars, gap = dist2(c.x, c.z, f.x, f.z); if (stars >= 3 && !c.armed && !c.lost) { c.armed = true; const m = g.combat.model('pistol')!; m.parent = c.c.grip('Hand.R'); m.position.set(-0.1, -0.02, 0.02); c.held = m; }
     if (c.armed && stars >= 3 && gap > 5 && gap < 34) { c.shot -= dt; const clear = c.shot > 0 ? c.clear !== false : (c.clear = g.combat.incoming({ x: c.x + Math.sin(c.yaw) * 0.8, y: c.y + 1.4, z: c.z + Math.cos(c.yaw) * 0.8 }, 6 + stars, stars)); if (c.shot <= 0) c.shot = clear ? 0.75 + Math.random() * 0.8 : 0.5; if (clear) { c.c.upper('aim'); c.yaw += wrapAngle(Math.atan2(f.x - c.x, f.z - c.z) - c.yaw) * damp(10, dt); this.move(c, f.x, f.z, gap > 20 ? 2.2 : 0, dt); return false; } } else if (c.armed) c.c.upper('pistol');
-    const r = gap, pv = g.player.vehicle, stop = pv ? pv.radius + 0.6 : 1.2; this.move(c, f.x, f.z, r > stop ? 6.9 : 0, dt); c.cd -= dt; const same = Math.abs(f.y - c.y) < 2.2; if (r < 1.9 && same && !pv && c.cd <= 0 && this.wanted.stars >= 2) { c.cd = 1.2; c.c.act('cross', 1.5); g.hurt(5 + this.wanted.stars * 2, true, true); g.audio?.punch(); } return r < stop + 1.1 && same;
+    const r = gap, pv = g.player.vehicle, stop = pv ? pv.radius + 0.6 : 1.2; this.move(c, f.x, f.z, r > stop && !c.r.winding ? (r > 4 ? 6.9 : 3.4) : 0, dt); c.cd -= dt; if (c.r.lands(dt) && r < 1.9 && !pv && g.combat.struck(c, 5 + this.wanted.stars * 2, false) === 'parry') { c.r.poise = 5; c.r.stun = 0.9; c.c.flinch(0, -1, 1, true); } const same = Math.abs(f.y - c.y) < 2.2; if (r < 1.9 && same && !pv && c.cd <= 0 && this.wanted.stars >= 2 && g.combat.turn()) { c.cd = 1.4 + Math.random() * 0.6; c.c.upper(''); c.c.act('cross', 1.1); c.r.windUp(0.26); } return r < stop + 1.1 && same;
   }
   /** A drawn pistol falls when an officer goes down. They do not get another. */
   private disarm(c: Cop) { if (!c.armed) return; c.armed = false; c.lost = true; c.c.upper(''); if (c.held) { c.held.parent = null; this.g.bank.release(c.held); c.held = undefined; } this.g.drops.add('pistol', c, 12); }
-  private recall(u: Unit, dt: number) { const c = u.cop!, d = u.v.door(1); if (c.down > 0) { c.down -= dt; c.c.update(dt); return; } this.move(c, d.x, d.z, 6.5, dt); if (dist2(c.x, c.z, d.x, d.z) < 1.8 || this.g.time % 9 < dt) this.dropCop(u); }
+  private recall(u: Unit, dt: number) { const c = u.cop!, d = u.v.door(1); if (c.down > 0) { c.down -= dt; c.c.update(dt); return; } if (c.r.step(dt, c, () => this.g.groundY(c))) return; this.move(c, d.x, d.z, 6.5, dt); if (dist2(c.x, c.z, d.x, d.z) < 1.8 || this.g.time % 9 < dt) this.dropCop(u); }
   /** Officers on foot that combat can hit. */
-  targets() { const g = this.g, l: Target[] = []; for (const u of this.units) { const c = u.cop; if (!c || c.down > 0) continue; l.push({ x: c.x, y: c.y, z: c.z, hurt: (dmg, d, how) => { if (c.down > 0) return; if (how === 'sleep') { c.down = 24; c.c.act('die', 1); this.disarm(c); } else { c.hp -= how === 'melee' ? dmg * 1.3 : dmg; c.vx += d.x; c.vz += d.z; if (c.hp <= 0) { c.down = 12; c.c.act('die', 1.3); this.disarm(c); g.bus.emit('ko', { at: c, cop: true }); } else c.c.act('hit', 1.6); } c.c.upper(''); g.bus.emit('crime', { type: how === 'shot' ? 'shootCop' : 'hitCop', at: c, seen: true }); } }); } return l; }
+  targets() { const g = this.g, l: Target[] = []; for (const u of this.units) { const c = u.cop; if (!c || c.down > 0) continue; l.push({ x: c.x, y: c.y, z: c.z, hurt: (dmg, d, how, _head, m): Outcome | void => { if (c.down > 0) return; let o: Outcome = 'ko'; if (how === 'sleep') { c.down = 24; c.c.act('die', 1); this.disarm(c); } else { c.hp -= how === 'melee' ? dmg * 1.3 : dmg; o = c.r.take(c, c.hp, m?.poise ?? 45, d, m?.high ?? false); c.cd = Math.max(c.cd, 0.4); if (o === 'ko') { c.down = 12; g.audio.thud(c, 6); this.disarm(c); g.bus.emit('ko', { at: c, cop: true }); } else if (o === 'down') g.audio.thud(c, 8); } g.bus.emit('crime', { type: how === 'shot' ? 'shootCop' : 'hitCop', at: c, seen: true }); return o; } }); } return l; }
   get evade() { const s = this.wanted.stars; return s ? clamp(this.wanted.hidden / evadeTime(s), 0, 1) : 0; }
   clear() { this.wanted.clear(); this.arrest = 0; for (const u of this.units) { this.dropCop(u); this.g.fleet.remove(u.v); } this.units = []; if (this.heli) this.g.fleet.remove(this.heli); this.heli = null; }
 }

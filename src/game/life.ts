@@ -1,5 +1,7 @@
 import { STEP } from '../world/floors';
 import type { Game } from './game';
+import { Reel, type Body, type Outcome } from './brawl';
+import type { Target } from './combat';
 import type { Character } from '../entities/character';
 import type { Vehicle } from '../entities/vehicle';
 import type { InstancedMesh } from '../gfx/babylon';
@@ -21,14 +23,21 @@ type Kind = 'boost' | 'smuggle' | 'bounty' | 'turf';
 interface Job { kind: Kind; text: string; goal: Spot | null; r: number; time: number; id?: string; gang?: GangId; stage: number; pay: number }
 interface Happening { kind: 'mugging' | 'wallet' | 'van'; p: Spot; t: number; v?: Vehicle }
 interface Person { c: Character; clip: string; every?: string; t: number }
+/** Staff and visitors indoors, who can be hit and who cower. */
+interface Staff extends Person, Body { r: Reel; hp: number }
 type Option = { text: string; run: () => void };
 const rnd = Math.random;
 
 /** City life: hold-ups, jobs, jail, nights out, businesses, skills and things that happen in the street. */
 export class Life {
   gangs: Gangs; timing: Timing | null = null; private timed: ((ok: boolean) => void) | null = null; hold: { kind: LootKind; key: string; got: number; t: number; at: Spot; loud: boolean } | null = null; job: Job | null = null; event: Happening | null = null; place = ''; unlocked = false; dancing = false; drinks = 0;
-  private people: Person[] = []; private room = ''; private eventT = 60; private blockT = 8; private blocks: Vehicle[] = []; private guests: Person[] = []; private crate: InstancedMesh | null = null; private floor: InstancedMesh[] = []; private wasHit = false;
-  constructor(private g: Game) { this.gangs = new Gangs(g); }
+  private people: Staff[] = []; private room = ''; private eventT = 60; private blockT = 8; private blocks: Vehicle[] = []; private guests: Person[] = []; private crate: InstancedMesh | null = null; private floor: InstancedMesh[] = []; private wasHit = false;
+  constructor(private g: Game) { this.gangs = new Gangs(g); g.combat.sources.push(() => this.staff()); g.bus.on('crime', ({ type }) => { if (type === 'shots' && this.people.length && !this.home) { this.cower(); this.hot(2); } }); }
+  /** Your own rooms and the great houses, where nobody gets hurt. */
+  private get home() { const id = this.g.inside?.room.id; return !id || id === 'home' || id === 'suite' || id === 'jail' || !!this.g.homes.find(id); }
+  /** Everyone in the room gets down. */
+  private cower() { for (const p of this.people) if (p.hp > 0 && p.clip !== 'crouch') { p.clip = 'crouch'; p.every = undefined; } }
+  private staff(): Target[] { if (!this.g.inside || this.home) return []; return this.people.filter((p) => p.hp > 0).map((p) => ({ x: p.x, y: p.y, z: p.z, hurt: (dmg, d, how, _head, m): Outcome | void => { if (how === 'sleep') { p.hp = 0; p.clip = ''; p.c.act('die', 1); return 'ko'; } p.hp -= dmg; const o = p.r.take(p, p.hp, m?.poise ?? 45, { x: d.x * 0.6, z: d.z * 0.6 }, m?.high ?? false); if (o === 'ko') { p.clip = ''; this.g.bus.emit('ko', { at: { x: p.x, y: p.y, z: p.z }, cop: false }); } this.cower(); this.hot(how === 'shot' ? 3 : 1); return o; } })); }
   get l() { return this.g.state.d.life; }
   get busy() { return !!this.g.story.run || !!this.job || !!this.g.jobs.kind || this.g.races.active; }
   get goals() { return this.job?.goal ? [{ p: this.job.goal, r: this.job.r }] : this.event ? [{ p: this.event.v ? { x: this.event.v.pos.x, z: this.event.v.pos.z } : this.event.p, r: 3 }] : []; }
@@ -54,7 +63,7 @@ export class Life {
   door(place: string, room: string) { const g = this.g; if (g.police.wanted.stars) return g.toast('Lose the police first', 'bad'); if (!isOpen(place, g.sky.hour)) return this.waitOpen(place); this.place = place; g.enterRoom(room); }
   private setRoom(id: string) {
     const g = this.g; for (const p of this.people) p.c.dispose(); this.people = []; for (const f of this.floor) g.bank.release(f); this.floor = []; if (this.timing) this.finish(false); this.hold = null; this.dancing = false; this.room = id; const r = g.inside?.room; if (!r) return; const up = r.floors ? g.level * STEP : 0;
-    for (const e of r.people ?? []) { if ((e.f ?? 0) !== g.level) continue; const c = g.cast.make(e.skin, false, e.v ?? 0); c.place(r.x + e.x, r.y + up, r.z + e.z, e.yaw); c.lazy = 2; this.people.push({ c, clip: e.clip ?? 'idle', every: e.every, t: rnd() * 6 }); }
+    for (const e of r.people ?? []) { if ((e.f ?? 0) !== g.level) continue; const c = g.cast.make(e.skin, false, e.v ?? 0); c.place(r.x + e.x, r.y + up, r.z + e.z, e.yaw); c.lazy = 2; this.people.push({ x: r.x + e.x, y: r.y + up, z: r.z + e.z, yaw: e.yaw, vx: 0, vz: 0, r: new Reel(), hp: 45, c, clip: e.clip ?? 'idle', every: e.every, t: rnd() * 6 }); }
     if (id === 'club') for (const k of [0, 1]) this.floor.push(g.bank.instance('floor' + k, (b) => { const C: [number, number, number][] = [[255, 80, 190], [90, 160, 255], [255, 200, 80], [120, 240, 170]]; for (let i = -4; i < 4; i++) for (let j = -3; j < 3; j++) b.box(i + 0.5, 0.03, j + 0.5, 0.47, 0.02, 0.47, (i + j + k) & 1 ? C[(i * 3 + j * 5 + k * 2 + 60) % 4] : [44, 40, 62], { flag: (i + j + k) & 1 ? 254 : undefined }); }));
     for (const f of this.floor) f.position.set(r.x, r.y, r.z);
   }
@@ -86,7 +95,7 @@ export class Life {
 
   // ---- Hold-ups ----------------------------------------------------------
   private holdOption(kind: LootKind, key: string, text: string, at: Spot): Option {
-    const g = this.g, l = this.l; return { text, run: () => { if (this.busy && kind !== 'store') return g.toast('Finish your mission first', 'bad'); if (g.combat.current === 'fists') return g.toast('Hold a weapon first. Press Q to choose one.', 'info'); if (key === 'store1' && 'store' in l.own) return g.toast('You own this shop', 'info'); if (!ready(l, 'rob:' + key)) return g.toast('They have nothing left to take. Try again another day.', 'info'); waitFor(l, 'rob:' + key, LOOT[kind].wait); this.hold = { kind, key, got: 0, t: 0, at: { ...at }, loud: false }; for (const p of this.people) if (!p.every) p.clip = 'crouch'; g.toast('Stay close while the bag fills. Leave when you have enough.', 'info'); } };
+    const g = this.g, l = this.l; return { text, run: () => { if (this.busy && kind !== 'store') return g.toast('Finish your mission first', 'bad'); if (key === 'store1' && 'store' in l.own) return g.toast('You own this shop', 'info'); if (!ready(l, 'rob:' + key)) return g.toast('They have nothing left to take. Try again another day.', 'info'); if (!g.combat.arm()) { g.toast('You need a weapon. Buy one at Harbour Arms.', 'info'); return; } waitFor(l, 'rob:' + key, LOOT[kind].wait); this.hold = { kind, key, got: 0, t: 0, at: { ...at }, loud: false }; this.cower(); g.toast('Stay close while the bag fills. Leave when you have enough.', 'info'); } };
   }
   private rob(dt: number) {
     const g = this.g, h = this.hold!, L = LOOT[h.kind], p = g.player.pos; h.t += dt; h.got = Math.min(L.cap, h.got + L.rate * dt); if (!h.loud && h.t > L.alarm) { h.loud = true; this.hot(L.stars); g.audio.beep(880, 0.6); g.toast('The alarm is ringing', 'bad'); }
@@ -159,8 +168,9 @@ export class Life {
 
   update(dt: number) {
     const g = this.g, pl = g.player, v = pl.vehicle, id = g.inside ? g.inside.room.id + (g.level ? '#' + g.level : '') : ''; this.l.hours += dt / 60; if (id !== this.room) this.setRoom(id); this.timing?.update(dt); if (this.timing && (g.input.hit('jump') || pl.dead)) { if (pl.dead) this.finish(false); else this.press(); }
-    if (this.hold) { this.rob(dt); if (g.combat.def.gun) pl.char.upper('aim'); }
-    for (const p of [...this.people, ...this.guests]) { p.t -= dt; if (p.every && p.t <= 0 && !p.c.acting) { p.t = 3 + rnd() * 5; p.c.act(p.every, 1); } if (!p.c.acting) p.c.play(p.clip); p.c.update(dt); } if (this.floor.length) { const k = Math.floor(g.time * 2) & 1; this.floor.forEach((f, i) => f.setEnabled(i === k)); }
+    if (this.hold) this.rob(dt); if (this.people.length && g.combat.aiming && !this.home) this.cower();
+    for (const p of this.people) { if (p.r.step(dt, p, () => p.y)) continue; if (p.hp <= 0) p.c.update(dt); }
+    for (const p of [...this.people.filter((q) => q.hp > 0 && !q.r.busy), ...this.guests]) { p.t -= dt; if (p.every && p.t <= 0 && !p.c.acting) { p.t = 3 + rnd() * 5; p.c.act(p.every, 1); } if (!p.c.acting) p.c.play(p.clip); p.c.update(dt); } if (this.floor.length) { const k = Math.floor(g.time * 2) & 1; this.floor.forEach((f, i) => f.setEnabled(i === k)); }
     if (this.dancing && (pl.speed > 0.5 || v || pl.dead || (g.sky.hour > 5 && !g.inside && !this.guests.length))) this.dancing = false; pl.dance = this.dancing; pl.fit = this.power('stamina');
     this.drinks = Math.max(0, this.drinks - dt / 45); if (this.drinks > 2) g.camera.yaw += Math.sin(g.time * 1.3) * dt * 0.05 * this.drinks;
     if (!v && pl.speed > 5) this.grow('stamina', dt * 0.05); if (v?.kind === 'car' && Math.abs(v.speed) > 18) this.grow('driving', dt * 0.03); if (pl.crouch && pl.speed > 0.6) this.grow('stealth', dt * 0.07); const hit = g.combat.marked; if (hit && !this.wasHit) this.grow(g.combat.def.gun ? 'shooting' : 'strength', 0.5); this.wasHit = hit;

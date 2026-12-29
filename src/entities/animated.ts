@@ -6,7 +6,7 @@ import { SubMesh } from '@babylonjs/core/Meshes/subMesh';
 import { BoundingInfo } from '@babylonjs/core/Culling/boundingInfo';
 import { Matrix, Mesh, Quaternion, TransformNode, Vector3, VertexBuffer, type Scene, type StandardMaterial } from '../gfx/babylon';
 import type { Casters } from '../gfx/casters';
-import { Pose, RigData, mixPose, palette, pull, ride, sample, shoulder, tilt, strike, sway, unpack, type Face, type Mood, type Outfit, type Ride, type RigFile, type Stance, type Strike } from './rig';
+import { Pose, RigData, mixPose, palette, pull, ride, sample, shoulder, tilt, strike, sway, twist, hipsAt, unpack, type Face, type Mood, type Outfit, type Ride, type RigFile, type Stance, type Strike } from './rig';
 
 /** Hands our own bone matrices to the engine instead of letting it animate bones one by one. */
 /** People and dinosaurs get the same bone count, so they share one shader and nothing has to compile during play. */
@@ -69,13 +69,17 @@ export class Animated {
   /** Set for people whose face can move. */ face: Face | null = null; mood: Mood = { shut: 0, jaw: 0, look: [0, 0], brow: 0 }; private headAt = -2;
   dispose() { if (this.far) { this.casters?.removeShadowCaster(this.far); this.far.dispose(); } this.casters?.removeShadowCaster(this.mesh); for (const h of this.held) h.node.dispose(); this.mesh.dispose(); this.sk.dispose(); this.root.dispose(); }
   get current() { return this.cur; } get acting() { return this.once > 0; } get rigData() { return this.rig.data; }
-  private kickT = 0; /** Draw every nth update only; used for people far away. */ lazy = 1; private skipN = 0;
+  /** Draw every nth update only; used for people far away. */ lazy = 1; private skipN = 0;
   /** Both hands on a long weapon, and how fully the pose applies. */ stance: Stance | null = null; stanceK = 0;
   /** Set while sitting on something with handlebars. */ riding: Ride | null = null; /** Set while a sport decides where hands and feet go. */ posing: Strike | null = null;
-  private legs: Uint8Array | null = null; /** Height of the heels worn. */ heels = 0; private heelK = 1;
+  /** Height of the heels worn. */ heels = 0; private heelK = 1;
   /** Raises the head by this many radians while standing or strolling; the library's own poses look at the floor. */ lift = 0; private heads: [Uint8Array, Uint8Array] | null = null; /** Brings the feet closer together, so people stand at ease. */ private shins: Uint8Array[] | null = null;
-  /** A front kick, laid over whatever is playing. */
-  kick() { this.kickT = 0.42; }
+  /** How far a blow has bent the body, sideways, forwards and round, and how fast. A spring pulls it back. */
+  private bend = [0, 0, 0]; private bendV = [0, 0, 0]; private top = 0; private chain: Uint8Array[] | null = null;
+  /** Jolts the body the way a blow travels, laid over whatever is playing. x is to their left, z is forwards. */
+  flinch(x: number, z: number, power: number, high: boolean) { const v = this.bendV; v[0] += x * power * 9; v[1] += z * power * 9; v[2] += (Math.random() < 0.5 ? -1 : 1) * power * 5; this.top = high ? 1 : 0.35; }
+  /** How far to move the body so that its hips stay put when a clip starts, in its own directions. */
+  shift(clip: string) { const h = hipsAt(this.rig.data, this.skel, clip), k = this.root.scaling.x; return { x: (this.pose.h[0] - h[0]) * k, z: (this.pose.h[2] - h[2]) * k }; }
   play(name: string, speed = 1, loop = true, fade = 0.16) {
     if (!this.rig.data.has(name, this.skel)) return; if (this.cur === name && loop) { this.rate = speed; return; } if (this.once > 0 && loop) return;
     this.from.copy(this.pose); this.blend = this.cur ? 0 : 1; this.fadeT = fade; this.cur = name; this.t = 0; this.rate = speed; this.loop = loop; this.once = loop ? 0 : this.rig.data.length(name, this.skel) / speed;
@@ -85,13 +89,13 @@ export class Animated {
   /** Plays on the upper body only, over whatever the legs are doing. Empty name lowers the arms again. */
   upper(name: string, speed = 1, loop = true) { if (!name) { this.upOn = false; return; } if (!this.rig.data.has(name, this.skel)) return; if (this.upClip !== name || !this.upOn) { this.upClip = name; this.upT = 0; } this.upRate = speed; this.upLoop = loop; this.upOn = true; }
   get upperDone() { return !this.upOn || (!this.upLoop && this.upT >= this.rig.data.length(this.upClip, this.skel)); }
-  update(dt: number) { if (this.heels) this.heelK += ((this.riding || this.posing || /^(sit|drive|swim|die)/.test(this.cur) ? 0 : 1) - this.heelK) * Math.min(1, dt * 8); if (this.once > 0) this.once -= dt; this.t += dt * this.rate; this.upT += dt * this.upRate; this.blend = Math.min(1, this.blend + dt / this.fadeT); this.upW += ((this.upOn ? 1 : 0) - this.upW) * Math.min(1, dt * 14); this.kickT = Math.max(0, this.kickT - dt); if (this.root.isEnabled() && ++this.skipN >= this.lazy) { this.skipN = 0; this.apply(); } }
+  update(dt: number) { if (this.heels) this.heelK += ((this.riding || this.posing || /^(sit|drive|swim|die)/.test(this.cur) ? 0 : 1) - this.heelK) * Math.min(1, dt * 8); if (this.once > 0) this.once -= dt; this.t += dt * this.rate; this.upT += dt * this.upRate; this.blend = Math.min(1, this.blend + dt / this.fadeT); this.upW += ((this.upOn ? 1 : 0) - this.upW) * Math.min(1, dt * 14); for (let i = 0, h = Math.min(dt, 0.03); i < 3; i++) { this.bendV[i] += (-190 * this.bend[i] - 15 * this.bendV[i]) * h; this.bend[i] = Math.max(-0.8, Math.min(0.8, this.bend[i] + this.bendV[i] * h)); } if (this.root.isEnabled() && ++this.skipN >= this.lazy) { this.skipN = 0; this.apply(); } }
   private apply() {
     const d = this.rig.data; sample(d, this.skel, this.cur, this.t, this.loop, this.pose); if (this.riding) ride(d, this.skel, this.pose, this.riding, this.root.scaling.x); if (this.posing) strike(d, this.skel, this.pose, this.posing, this.root.scaling.x); if (this.blend < 1) { const k = this.blend * this.blend * (3 - 2 * this.blend); mixPose(this.pose, this.from, 1 - k); }
     if (this.upW > 0.01 && this.mask && this.upClip) { sample(d, this.skel, this.upClip, this.upT, this.upLoop, this.up); if (this.pitch) tilt(this.up, -this.pitch, this.mask); mixPose(this.pose, this.up, this.upW, this.mask); }
     if (this.lift && !this.posing && (this.cur === 'idle' || this.cur === 'talk' || this.cur === 'walk')) { const m = (this.heads ??= [Uint8Array.from(d.file.bones, (b) => (b === 'Neck' || b === 'Head' ? 1 : 0)), Uint8Array.from(d.file.bones, (b) => (b === 'Head' ? 1 : 0))]), k = this.lift * this.blend * 0.5; tilt(this.pose, -k, m[0]); tilt(this.pose, -k, m[1]); if (this.cur !== 'walk') { const g = (this.shins ??= ['.L', '.R'].map((e) => Uint8Array.from(d.file.bones, (b) => (b === 'UpperLeg' + e || b === 'LowerLeg' + e ? 1 : 0)))); sway(this.pose, -0.1 * this.blend, g[0]); sway(this.pose, 0.1 * this.blend, g[1]); } }
     if (this.stance && this.stanceK > 0.01 && this.once <= 0) shoulder(d, this.skel, this.pose, this.stance, this.pitch, this.stanceK * this.upW);
-    if (this.kickT > 0) { const k = Math.sin((this.kickT / 0.42) * Math.PI), m = (this.legs ??= Uint8Array.from(d.file.bones, (b) => (/(UpperLeg|LowerLeg|Foot)\.R/.test(b) ? 1 : 0))); tilt(this.pose, -1.5 * k, m); if (this.mask) tilt(this.pose, -0.3 * k, this.mask); }
+    const [bx, bz, by] = this.bend; if (this.mask && Math.abs(bx) + Math.abs(bz) + Math.abs(by) > 0.004) { const on = (r: RegExp) => Uint8Array.from(d.file.bones, (b) => (r.test(b) ? 1 : 0)), L = (this.chain ??= [on(/^(?!.*(Leg|Foot|Hips))/), on(/Neck|Head/)]); [0.75, 0.9 * this.top].forEach((k, i) => { tilt(this.pose, bz * k, L[i]); sway(this.pose, -bx * k, L[i]); twist(this.pose, by * k, L[i]); }); }
     const up = this.heels * this.heelK; this.pose.h[1] += up; palette(d, this.skel, this.pose, this.sk.data, this.joints); this.pose.h[1] -= up; if (d.n === 20) { if (this.headAt < -1) this.headAt = d.bone('Head'); if (this.headAt >= 0) pull(this.sk.data, this.headAt, d.n, this.face ?? STILL, this.face ? this.mood : REST); } for (const h of this.held) { const j = h.bone * 3, q = h.bone * 4; h.node.position.set(this.joints[j], this.joints[j + 1], this.joints[j + 2]); h.node.rotationQuaternion!.set(this.pose.q[q], this.pose.q[q + 1], this.pose.q[q + 2], this.pose.q[q + 3]); }
   }
   /** A point that follows a bone, for things held in the hand. */

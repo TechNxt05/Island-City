@@ -17,8 +17,15 @@ export class Player {
     this.ctl = w.createCharacterController(0.03); this.ctl.enableAutostep(0.45, 0.2, true); this.ctl.enableSnapToGround(0.4); this.ctl.setMaxSlopeClimbAngle(0.95); this.ctl.setMinSlopeSlideAngle(1.05); this.ctl.setApplyImpulsesToDynamicBodies(true); this.ctl.setCharacterMass(80);
     this.char = cast.make(skin);
   }
+  /** A step into a blow: speed and seconds left. */ private dash = { x: 0, z: 0, t: 0 }; /** Seconds during which the feet stay planted. */ planted = 0; private flips = false;
+  /** Steps forward while striking. */
+  lunge(x: number, z: number, t: number) { this.dash = { x, z, t }; }
+  /** A backflip away from where the camera looks. */
+  backflip(camYaw: number) { if (this.roll > 0 || !this.grounded || this.stamina < 0.25 || this.swimming || this.stun > 0) return false; this.stamina -= 0.25; this.roll = 0.82; this.flips = true; this.rollYaw = wrapAngle(camYaw + Math.PI); this.yaw = camYaw; this.char.upper(''); this.char.act('flip', 1.65); return true; }
+  /** Thrown back by a blow without losing their feet. */
+  jolt(x: number, z: number) { this.vel.x += x; this.vel.z += z; this.dash.t = 0; }
   /** Short tumble that avoids hits. */
-  dodge(camYaw: number, m: { x: number; y: number }) { if (this.roll > 0 || !this.grounded || this.stamina < 0.2 || this.swimming || this.stun > 0) return; this.stamina -= 0.2; this.roll = 0.62; this.rollYaw = Math.hypot(m.x, m.y) > 0.1 ? Math.atan2(-m.x, m.y) + camYaw : this.yaw; this.char.upper(''); this.char.act('roll', this.char.rigData.length('roll') / 0.66); }
+  dodge(camYaw: number, m: { x: number; y: number }) { if (this.roll > 0 || !this.grounded || this.stamina < 0.2 || this.swimming || this.stun > 0) return; this.stamina -= 0.2; this.flips = false; this.roll = 0.62; this.rollYaw = Math.hypot(m.x, m.y) > 0.1 ? Math.atan2(-m.x, m.y) + camYaw : this.yaw; this.char.upper(''); this.char.act('roll', this.char.rigData.length('roll') / 0.66); }
   get rolling() { return this.roll > 0; }
   /** Changes at once when the look is here, otherwise as soon as it has arrived. */
   setSkin(s: string) { this.skin = s; if (this.cast.ready(s)) this.change(s); else void this.cast.want(s).then((ok) => { if (ok && this.skin === s) this.change(s); }); }
@@ -38,11 +45,11 @@ export class Player {
   step(dt: number, m: Move, water: number) {
     if (this.carried) { this.body.setNextKinematicTranslation({ x: this.pos.x, y: this.pos.y + TALL / 2, z: this.pos.z }); return; } this.prev = { ...this.pos }; if (this.vehicle) return; if (this.hold) { const k = damp(14, dt), h = this.hold; this.pos = { x: lerp(this.pos.x, h.x, k), y: lerp(this.pos.y, h.y, k), z: lerp(this.pos.z, h.z, k) }; this.vel = { x: 0, y: 0, z: 0 }; this.fallFrom = this.pos.y; this.body.setNextKinematicTranslation({ x: this.pos.x, y: this.pos.y + TALL / 2, z: this.pos.z }); return; }
     if (this.mover) { const v = this.mover(dt, m, water); this.vel = { ...v }; this.fallFrom = this.pos.y; this.crouch = this.chute = false; if (this.ghost) this.pos = { x: this.pos.x + v.x * dt, y: this.pos.y + v.y * dt, z: this.pos.z + v.z * dt }; else { this.ctl.computeColliderMovement(this.col, { x: v.x * dt, y: v.y * dt, z: v.z * dt }, undefined, GROUPS.player); const d = this.ctl.computedMovement(); this.grounded = this.ctl.computedGrounded(); this.pos = { x: this.pos.x + d.x, y: this.pos.y + d.y, z: this.pos.z + d.z }; } this.body.setNextKinematicTranslation({ x: this.pos.x, y: this.pos.y + TALL / 2, z: this.pos.z }); return; }
-    const v = this.vel; this.stun = Math.max(0, this.stun - dt); this.roll = Math.max(0, this.roll - dt); if (this.swimming) this.crouch = false;
+    const v = this.vel; this.stun = Math.max(0, this.stun - dt); this.roll = Math.max(0, this.roll - dt); this.planted = Math.max(0, this.planted - dt); this.dash.t -= dt; if (this.swimming) this.crouch = false;
     const mag = this.dead || this.stun > 0 ? 0 : Math.min(1, Math.hypot(m.x, m.y)), deep = water - this.pos.y, was = this.swimming; this.swimming = deep > (was ? 1.15 : 1.35); if (this.swimming && !was && v.y < -4) this.onSplash?.();
     const run = m.sprint && this.aim == null && this.stamina > 0.02 && mag > 0.1; this.stamina = clamp(this.stamina + dt * (run ? -0.07 * this.fit : 0.16), 0, 1);
-    const top = this.swimming ? (run ? 4.2 : 2.6) : run ? 7.6 : this.crouch ? 1.7 : this.aim != null ? 2.5 : 3.4, dir = Math.atan2(-m.x, m.y) + m.camYaw, tx = mag > 0.05 ? Math.sin(dir) * top * mag : 0, tz = mag > 0.05 ? Math.cos(dir) * top * mag : 0, a = damp(this.swimming ? 4 : this.grounded ? 14 : 3, dt);
-    if (run) this.crouch = false; if (this.roll > 0) { v.x = Math.sin(this.rollYaw) * 6.8; v.z = Math.cos(this.rollYaw) * 6.8; this.yaw += wrapAngle(this.rollYaw - this.yaw) * damp(20, dt); } else { v.x += (tx - v.x) * a; v.z += (tz - v.z) * a; }
+    const top = this.swimming ? (run ? 4.2 : 2.6) : run ? 7.6 : this.crouch ? 1.7 : this.aim != null ? 2.5 : 3.4, dir = Math.atan2(-m.x, m.y) + m.camYaw, slow = this.planted > 0 ? 0.12 : 1, tx = mag > 0.05 ? Math.sin(dir) * top * mag * slow : 0, tz = mag > 0.05 ? Math.cos(dir) * top * mag * slow : 0, a = damp(this.swimming ? 4 : this.grounded ? 14 : 3, dt);
+    if (run) this.crouch = false; if (this.roll > 0) { const q = this.flips ? 4.6 : 6.8; v.x = Math.sin(this.rollYaw) * q; v.z = Math.cos(this.rollYaw) * q; if (!this.flips) this.yaw += wrapAngle(this.rollYaw - this.yaw) * damp(20, dt); } else if (this.dash.t > 0) { v.x = this.dash.x; v.z = this.dash.z; } else { v.x += (tx - v.x) * a; v.z += (tz - v.z) * a; }
     if (this.roll > 0) { /* direction is fixed */ } else if (this.aim != null) this.yaw += wrapAngle(this.aim - this.yaw) * damp(18, dt); else if (mag > 0.05) this.yaw += wrapAngle(dir - this.yaw) * damp(13, dt);
     if (this.swimming) this.chute = false; if (this.swimming) { const want = m.up !== 0 ? m.up * 3 : 0, surf = deep - 1.3; v.y = lerp(v.y, want < 0 || surf > 0.4 ? (want || Math.min(1.6, surf * 1.2)) : (surf) * 3, damp(5, dt)); if (surf < 0.05 && v.y > 0.6) v.y = 0.6; if (m.jump && surf < 0.3) v.y = 6.4; this.fallFrom = this.pos.y; }
     else {

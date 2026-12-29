@@ -1,7 +1,7 @@
 """Bakes the people of the game into public/assets/people.bin and people.json, read by src/entities/rig.ts.
 Bodies: MakeHuman base mesh and targets (CC0). Moves: Quaternius Universal Animation Library (CC0). Clothes, hair and fitting: wear.py; who they are: street.py.
 Needs Blender's Python module. Usage: python tools/people/bake.py <makehuman data folder> <animation library .glb> <work folder> [outfit ...]
-Each outfit is kept in the work folder, so naming one or two rebuilds only those, and the word pack rebuilds none."""
+Each outfit is kept in the work folder, so naming one or two rebuilds only those, and the word pack rebuilds none. Run fight.py afterwards: it adds the captured fighting moves back."""
 import gzip, json, os, struct, sys
 import subprocess
 from concurrent.futures import ThreadPoolExecutor

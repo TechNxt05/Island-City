@@ -41,6 +41,10 @@ export function mixPose(a: Pose, b: Pose, k: number, mask?: Uint8Array) {
 export function tilt(p: Pose, angle: number, mask: Uint8Array) { const s = Math.sin(angle / 2), c = Math.cos(angle / 2), q = p.q; for (let i = 0; i < mask.length; i++) if (mask[i]) { const j = i * 4, x = q[j], y = q[j + 1], z = q[j + 2], w = q[j + 3]; q[j] = c * x + s * w; q[j + 1] = c * y - s * z; q[j + 2] = c * z + s * y; q[j + 3] = c * w - s * x; } }
 /** The same, about the front-to-back axis. */
 export function sway(p: Pose, angle: number, mask: Uint8Array) { const s = Math.sin(angle / 2), c = Math.cos(angle / 2), q = p.q; for (let i = 0; i < mask.length; i++) if (mask[i]) { const j = i * 4, x = q[j], y = q[j + 1], z = q[j + 2], w = q[j + 3]; q[j] = c * x - s * y; q[j + 1] = c * y + s * x; q[j + 2] = c * z + s * w; q[j + 3] = c * w - s * z; } }
+/** The same, about the upright axis. */
+export function twist(p: Pose, angle: number, mask: Uint8Array) { const s = Math.sin(angle / 2), c = Math.cos(angle / 2), q = p.q; for (let i = 0; i < mask.length; i++) if (mask[i]) { const j = i * 4, x = q[j], y = q[j + 1], z = q[j + 2], w = q[j + 3]; q[j] = c * x + s * z; q[j + 1] = c * y + s * w; q[j + 2] = c * z - s * x; q[j + 3] = c * w - s * y; } }
+/** Hip place at the start of a clip. */
+export function hipsAt(d: RigData, skel: string, clip: string): [number, number, number] { const s = d.get(skel), i = s.clips[clip][0] * 3; return [s.hips[i], s.hips[i + 1], s.hips[i + 2]]; }
 /** Where a rider's body goes, in metres from the vehicle's origin. Hands and feet are given for the left side and mirrored. */
 export interface Ride { hips: [number, number]; lean: number; hand: [number, number, number]; foot: [number, number, number] }
 type V = [number, number, number]; type Q = [number, number, number, number];
