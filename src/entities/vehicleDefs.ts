@@ -53,7 +53,7 @@ const list: VehicleDef[] = [
   craft('speedboat', 'Marlin', 'boat', 15000, { kind: 'boat', mass: 1500, half: { x: 1.3, y: 0.7, z: 3 }, cy: 0.7, accel: 11, top: 27, turn: 1.15, draft: 0.45 }, 'boat', { model: 'water/boat-speed-a', scale: [1.5, 1.5, 1.8] }),
   craft('raceboat', 'Barracuda', 'boat', 34000, { kind: 'boat', mass: 1300, half: { x: 1.3, y: 0.65, z: 3.6 }, cy: 0.65, accel: 15, top: 38, turn: 1.2, draft: 0.4 }, 'boat', { model: 'water/boat-speed-j', scale: [1.5, 1.5, 1.7] }),
   craft('fishing', 'Old Salt', 'boat', 7000, { kind: 'boat', mass: 2600, half: { x: 1.6, y: 0.9, z: 3.4 }, cy: 0.9, accel: 6, top: 15, turn: 0.9, draft: 0.7 }, 'boat', { model: 'water/boat-fishing-small', scale: [1.9, 1.9, 1.9], health: 150 }),
-  craft('jetski', 'Splash', 'boat', 6000, { kind: 'boat', mass: 380, half: { x: 0.6, y: 0.5, z: 1.5 }, cy: 0.45, accel: 14, top: 26, turn: 1.8, draft: 0.35 }, 'bike', { built: 'jetski', health: 70 }),
+  craft('jetski', 'Splash', 'boat', 6000, { kind: 'boat', mass: 380, half: { x: 0.6, y: 0.5, z: 1.5 }, cy: 0.45, accel: 17, top: 30, turn: 1.8, draft: 0.35 }, 'bike', { built: 'jetski', health: 70 }),
   craft('heli', 'Sparrow', 'air', 60000, { kind: 'heli', mass: 1400, half: { x: 1.1, y: 1.3, z: 2.4 }, cy: 1.3, accel: 14, top: 42, turn: 1.25, climb: 13 }, 'heli', { built: 'heli' }),
   craft('cargoheli', 'Goliath', 'air', 120000, { kind: 'heli', mass: 4200, half: { x: 1.6, y: 1.8, z: 5 }, cy: 1.8, accel: 8, top: 34, turn: 0.8, climb: 9 }, 'heli', { built: 'cargoheli', health: 220 }),
   craft('prop', 'Skylark', 'air', 45000, { kind: 'plane', mass: 1000, half: { x: 1, y: 1, z: 3.2 }, cy: 1, accel: 9, top: 58, turn: 0.85, stall: 25 }, 'prop', { built: 'prop' }),

@@ -5,7 +5,7 @@ import { Bone } from '@babylonjs/core/Bones/bone';
 import { BoundingInfo } from '@babylonjs/core/Culling/boundingInfo';
 import { Matrix, Mesh, Quaternion, TransformNode, Vector3, VertexBuffer, type Scene, type StandardMaterial } from '../gfx/babylon';
 import type { Casters } from '../gfx/casters';
-import { Pose, RigData, mixPose, palette, ride, sample, shoulder, tilt, sway, unpack, type Outfit, type Ride, type RigFile, type Stance } from './rig';
+import { Pose, RigData, mixPose, palette, ride, sample, shoulder, tilt, strike, sway, unpack, type Outfit, type Ride, type RigFile, type Stance, type Strike } from './rig';
 
 /** Hands our own bone matrices to the engine instead of letting it animate bones one by one. */
 /** People and dinosaurs get the same bone count, so they share one shader and nothing has to compile during play. */
@@ -51,7 +51,7 @@ export class Animated {
   get current() { return this.cur; } get acting() { return this.once > 0; } get rigData() { return this.rig.data; }
   private kickT = 0; /** Draw every nth update only; used for people far away. */ lazy = 1; private skipN = 0;
   /** Both hands on a long weapon, and how fully the pose applies. */ stance: Stance | null = null; stanceK = 0;
-  /** Set while sitting on something with handlebars. */ riding: Ride | null = null;
+  /** Set while sitting on something with handlebars. */ riding: Ride | null = null; /** Set while a sport decides where hands and feet go. */ posing: Strike | null = null;
   private legs: Uint8Array | null = null; /** Height of the heels worn. */ heels = 0; private heelK = 1;
   /** Raises the head by this many radians while standing or strolling; the library's own poses look at the floor. */ lift = 0; private heads: [Uint8Array, Uint8Array] | null = null; /** Brings the feet closer together, so people stand at ease. */ private shins: Uint8Array[] | null = null;
   /** A front kick, laid over whatever is playing. */
@@ -65,11 +65,11 @@ export class Animated {
   /** Plays on the upper body only, over whatever the legs are doing. Empty name lowers the arms again. */
   upper(name: string, speed = 1, loop = true) { if (!name) { this.upOn = false; return; } if (!this.rig.data.has(name, this.skel)) return; if (this.upClip !== name || !this.upOn) { this.upClip = name; this.upT = 0; } this.upRate = speed; this.upLoop = loop; this.upOn = true; }
   get upperDone() { return !this.upOn || (!this.upLoop && this.upT >= this.rig.data.length(this.upClip, this.skel)); }
-  update(dt: number) { if (this.heels) this.heelK += ((this.riding || /^(sit|drive|swim|die)/.test(this.cur) ? 0 : 1) - this.heelK) * Math.min(1, dt * 8); if (this.once > 0) this.once -= dt; this.t += dt * this.rate; this.upT += dt * this.upRate; this.blend = Math.min(1, this.blend + dt / this.fadeT); this.upW += ((this.upOn ? 1 : 0) - this.upW) * Math.min(1, dt * 14); this.kickT = Math.max(0, this.kickT - dt); if (this.root.isEnabled() && ++this.skipN >= this.lazy) { this.skipN = 0; this.apply(); } }
+  update(dt: number) { if (this.heels) this.heelK += ((this.riding || this.posing || /^(sit|drive|swim|die)/.test(this.cur) ? 0 : 1) - this.heelK) * Math.min(1, dt * 8); if (this.once > 0) this.once -= dt; this.t += dt * this.rate; this.upT += dt * this.upRate; this.blend = Math.min(1, this.blend + dt / this.fadeT); this.upW += ((this.upOn ? 1 : 0) - this.upW) * Math.min(1, dt * 14); this.kickT = Math.max(0, this.kickT - dt); if (this.root.isEnabled() && ++this.skipN >= this.lazy) { this.skipN = 0; this.apply(); } }
   private apply() {
-    const d = this.rig.data; sample(d, this.skel, this.cur, this.t, this.loop, this.pose); if (this.riding) ride(d, this.skel, this.pose, this.riding, this.root.scaling.x); if (this.blend < 1) { const k = this.blend * this.blend * (3 - 2 * this.blend); mixPose(this.pose, this.from, 1 - k); }
+    const d = this.rig.data; sample(d, this.skel, this.cur, this.t, this.loop, this.pose); if (this.riding) ride(d, this.skel, this.pose, this.riding, this.root.scaling.x); if (this.posing) strike(d, this.skel, this.pose, this.posing, this.root.scaling.x); if (this.blend < 1) { const k = this.blend * this.blend * (3 - 2 * this.blend); mixPose(this.pose, this.from, 1 - k); }
     if (this.upW > 0.01 && this.mask && this.upClip) { sample(d, this.skel, this.upClip, this.upT, this.upLoop, this.up); if (this.pitch) tilt(this.up, -this.pitch, this.mask); mixPose(this.pose, this.up, this.upW, this.mask); }
-    if (this.lift && (this.cur === 'idle' || this.cur === 'talk' || this.cur === 'walk')) { const m = (this.heads ??= [Uint8Array.from(d.file.bones, (b) => (b === 'Neck' || b === 'Head' ? 1 : 0)), Uint8Array.from(d.file.bones, (b) => (b === 'Head' ? 1 : 0))]), k = this.lift * this.blend * 0.5; tilt(this.pose, -k, m[0]); tilt(this.pose, -k, m[1]); if (this.cur !== 'walk') { const g = (this.shins ??= ['.L', '.R'].map((e) => Uint8Array.from(d.file.bones, (b) => (b === 'UpperLeg' + e || b === 'LowerLeg' + e ? 1 : 0)))); sway(this.pose, -0.1 * this.blend, g[0]); sway(this.pose, 0.1 * this.blend, g[1]); } }
+    if (this.lift && !this.posing && (this.cur === 'idle' || this.cur === 'talk' || this.cur === 'walk')) { const m = (this.heads ??= [Uint8Array.from(d.file.bones, (b) => (b === 'Neck' || b === 'Head' ? 1 : 0)), Uint8Array.from(d.file.bones, (b) => (b === 'Head' ? 1 : 0))]), k = this.lift * this.blend * 0.5; tilt(this.pose, -k, m[0]); tilt(this.pose, -k, m[1]); if (this.cur !== 'walk') { const g = (this.shins ??= ['.L', '.R'].map((e) => Uint8Array.from(d.file.bones, (b) => (b === 'UpperLeg' + e || b === 'LowerLeg' + e ? 1 : 0)))); sway(this.pose, -0.1 * this.blend, g[0]); sway(this.pose, 0.1 * this.blend, g[1]); } }
     if (this.stance && this.stanceK > 0.01 && this.once <= 0) shoulder(d, this.skel, this.pose, this.stance, this.pitch, this.stanceK * this.upW);
     if (this.kickT > 0) { const k = Math.sin((this.kickT / 0.42) * Math.PI), m = (this.legs ??= Uint8Array.from(d.file.bones, (b) => (/(UpperLeg|LowerLeg|Foot)\.R/.test(b) ? 1 : 0))); tilt(this.pose, -1.5 * k, m); if (this.mask) tilt(this.pose, -0.3 * k, this.mask); }
     const up = this.heels * this.heelK; this.pose.h[1] += up; palette(d, this.skel, this.pose, this.sk.data, this.joints); this.pose.h[1] -= up; for (const h of this.held) { const j = h.bone * 3, q = h.bone * 4; h.node.position.set(this.joints[j], this.joints[j + 1], this.joints[j + 2]); h.node.rotationQuaternion!.set(this.pose.q[q], this.pose.q[q + 1], this.pose.q[q + 2], this.pose.q[q + 3]); }

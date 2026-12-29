@@ -110,6 +110,7 @@ export const PLACES: Place[] = [
   { id: 'office', name: 'Meridian Tower', x: -49, z: 100, yaw: HP, icon: 'key' }, { id: 'mall', name: 'Palmview Galleria', x: 191, z: 100, yaw: HP, icon: 'clothes' },
   { id: 'gym', name: 'Ironside Gym', x: -71, z: 340, yaw: -HP, icon: 'gym' }, { id: 'estate', name: 'Island Estates', x: 49, z: -20, yaw: -HP, icon: 'key' }, { id: 'chop', name: 'Chop shop', x: 629, z: 400, yaw: -HP, icon: 'wrench' },
   { id: 'skyline', name: 'Skyline rooftop pool', x: 0, z: 291, yaw: Math.PI, icon: 'glass' }, { id: 'rail1', name: 'Foundry Street station', x: 565, z: 190.2, yaw: Math.PI, icon: 'train' }, { id: 'rail2', name: 'Harbour Road station', x: 715, z: 469.8, yaw: 0, icon: 'train' },
+  { id: 'skydive', name: 'Skydive Island City', x: -545, z: 105, yaw: 0, icon: 'chute' }, { id: 'paraglide', name: 'Ember Paragliding', x: -165, z: -722, yaw: 0, icon: 'chute' }, { id: 'surfshack', name: 'Surf Shack', x: -20, z: 838, yaw: 0, icon: 'wave' }, { id: 'divecentre', name: 'Dive Centre', x: -160, z: 838, yaw: 0, icon: 'fish' }, { id: 'jetski', name: 'Jet Ski Hire', x: 262, z: 838, yaw: 0, icon: 'wave' },
 ];
 /** Places on both islands. */
 export const ALL_PLACES: Place[] = [...PLACES, ...DINO_PLACES];

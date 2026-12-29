@@ -3,6 +3,7 @@ import { clamp, damp, wrapAngle, type V3 } from '../core/math';
 import { heightAt } from '../world/terrain';
 import { Herd, type Creature } from '../world/swim';
 import type { Target } from './combat';
+import { Gardens } from './garden';
 
 const R = Math.random, TAU = Math.PI * 2, deep = (x: number, z: number) => -heightAt(x, z);
 /** Splitmix-style hash, so the same coral always grows in the same place. */
@@ -16,7 +17,9 @@ interface Dolphin { x: number; y: number; z: number; yaw: number; pitch: number;
 export class SeaLife {
   private herd = {} as Record<Creature, Herd>; private shoals: Shoal[] = []; private sharks: Shark[] = []; private pod: { x: number; z: number; yaw: number; live: boolean; list: Dolphin[] }; private whale = { x: 0, z: 0, y: -20, yaw: 0, pitch: 0, roll: 0, ph: 0, t: 0, live: false, breach: false, blew: 0, splash: false }; private rays: { x: number; y: number; z: number; yaw: number; ph: number; live: boolean }[] = [];
   private t = 0; private look = 0; private on = false; private reefAt = [1e9, 1e9]; private seen = new Set<string>(); private warned = 0;
+  gardens: Gardens;
   constructor(private g: Game) {
+    this.gardens = new Gardens(g);
     for (const [k, n] of [['shark', 4], ['dolphin', 5], ['whale', 1], ['ray', 3], ['reef', 90], ['silver', 80], ['coral', 90], ['brain', 60], ['kelp', 80]] as [Creature, number][]) this.herd[k] = new Herd(g.scene, k, n);
     for (let i = 0; i < 5; i++) { const kind = i < 3 ? 'reef' : 'silver', tint = [0.1, 0.4, 0.6][i] ?? 0; this.shoals.push({ kind, x: 0, y: 0, z: 0, yaw: 0, t: 0, live: false, scare: 0, fish: Array.from({ length: kind === 'reef' ? 26 : 38 }, () => ({ a: R() * TAU, r: 0.5 + R() * (kind === 'reef' ? 2.4 : 3.4), h: (R() - 0.5) * 2, f: 0.5 + R() * 0.7, tint: i === 2 && R() < 0.3 ? 0.9 : tint, size: 0.8 + R() * 0.6, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, ph: R() * TAU })) }); }
     for (let i = 0; i < 2; i++) this.sharks.push({ x: 0, y: 0, z: 0, yaw: 0, pitch: 0, ph: 0, mood: 'roam', t: 0, health: 140, live: false, turn: 0 }); for (let i = 0; i < 2; i++) this.rays.push({ x: 0, y: 0, z: 0, yaw: 0, ph: 0, live: false });
@@ -30,7 +33,7 @@ export class SeaLife {
   private meet(id: string, text: string, d: number, far: number) { if (d < far && !this.seen.has(id)) { this.seen.add(id); this.g.toast(text, 'info'); } }
 
   update(dt: number, eye: V3) {
-    const g = this.g; this.look -= dt; if (this.look <= 0) { this.look = 0.7; const on = g.started && !g.inside && eye.y < 120 && g.water.near(eye); if (this.on && !on) for (const h of Object.values(this.herd)) h.hide(); this.on = on; } if (!this.on || dt <= 0) return; this.t += dt;
+    const g = this.g; this.look -= dt; if (this.look <= 0) { this.look = 0.7; const on = g.started && !g.inside && eye.y < 120 && g.water.near(eye); if (this.on && !on) { this.gardens.hide(); for (const h of Object.values(this.herd)) h.hide(); } this.on = on; } if (!this.on || dt <= 0) return; this.t += dt; const was = this.gardens.here; this.gardens.update(dt, eye, g.water.glow); if (was !== this.gardens.here) this.reefAt = [1e9, 1e9];
     const light = g.water.glow, H = this.herd; for (const k of ['shark', 'dolphin', 'whale', 'ray', 'reef', 'silver'] as Creature[]) H[k].n = 0;
     if (eye.y < 30) { this.fish(dt, eye); this.glide(dt, eye); } this.hunt(dt, eye); this.play(dt, eye); this.giant(dt, eye); const grown = this.grow(eye);
     for (const k in H) H[k as Creature].draw(eye, this.t, light, k === 'coral' || k === 'brain' || k === 'kelp' ? grown : true);
@@ -44,7 +47,7 @@ export class SeaLife {
   }
   private glide(dt: number, e: V3) { for (const r of this.rays) { if (!r.live || Math.hypot(r.x - e.x, r.z - e.z) > 130) { const q = this.spot(e, 30, 100, 8); r.live = !!q; if (!q) continue; r.x = q.x; r.z = q.z; r.yaw = R() * TAU; r.y = -deep(q.x, q.z) + 2.5; } const k = this.steer(r, r.yaw + Math.sin(this.t * 0.17 + r.ph) * 0.5, 0.45, 6, dt); r.x += Math.sin(r.yaw) * 1.8 * dt; r.z += Math.cos(r.yaw) * 1.8 * dt; r.y += (Math.min(-1.5, -deep(r.x, r.z) + 2.4 + Math.sin(this.t * 0.3) * 0.8) - r.y) * damp(0.5, dt); r.ph += dt * 1.9; this.herd.ray.put(r.x, r.y, r.z, r.yaw, 0, -k * 0.5, 1, r.ph, 1); } }
   private hunt(dt: number, e: V3) {
-    const g = this.g, pl = g.player, p = pl.pos, prey = pl.swimming && !pl.dead && !pl.vehicle && !g.story.run && deep(p.x, p.z) > 7; this.warned = Math.max(0, this.warned - dt);
+    const g = this.g, pl = g.player, p = pl.pos, prey = pl.swimming && !pl.dead && !pl.vehicle && !g.story.run && !g.sports.busy && deep(p.x, p.z) > 7; this.warned = Math.max(0, this.warned - dt);
     for (const s of this.sharks) {
       let d = Math.hypot(s.x - e.x, s.z - e.z); if (!s.live || d > 190 || (s.mood === 'dead' && s.t > 40)) { const q = this.spot(e, 60, 140, 11); s.live = !!q; if (!q) continue; Object.assign(s, { x: q.x, z: q.z, y: -4, yaw: R() * TAU, mood: 'roam', t: 0, health: 140 }); d = 99; }
       s.t += dt; const dx = p.x - s.x, dz = p.z - s.z, pd = Math.hypot(dx, dz), to = Math.atan2(dx, dz); let sp = 2.4, want = s.yaw + Math.sin(this.t * 0.21 + s.x * 0.01) * 0.7, y = -3.2 + Math.sin(this.t * 0.16 + s.z) * 2.6, rate = 0.7; const floor = -deep(s.x, s.z) + 1.4;
@@ -76,7 +79,7 @@ export class SeaLife {
   }
   /** Coral on shallow ground and kelp a little deeper, laid out on a grid round the player. */
   private grow(e: V3) {
-    const C = 5, N = 13, cx = Math.floor(e.x / C), cz = Math.floor(e.z / C); if (cx === this.reefAt[0] && cz === this.reefAt[1]) return false; this.reefAt = [cx, cz]; const H = this.herd; H.coral.n = H.brain.n = H.kelp.n = 0; if (e.y > 25) return true;
+    const C = 5, N = 13, cx = Math.floor(e.x / C), cz = Math.floor(e.z / C); if (cx === this.reefAt[0] && cz === this.reefAt[1]) return false; this.reefAt = [cx, cz]; const H = this.herd; H.coral.n = H.brain.n = H.kelp.n = 0; if (e.y > 25 || this.gardens.here) return true;
     for (let r = 0; r <= N; r++) for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) { if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue; const a = cx + i, b = cz + j, bed = hash(Math.floor(a / 6), Math.floor(b / 6), 9), h = hash(a, b, 1); if (bed < 0.45 || h > 0.62) continue; const x = (a + hash(a, b, 2)) * C, z = (b + hash(a, b, 3)) * C, d = deep(x, z); if (d < 2.6 || d > 34) continue; const s = 0.7 + hash(a, b, 4) * 0.9, tint = hash(a, b, 5), yaw = tint * TAU; if (d > 5.5 && bed > 0.72) H.kelp.put(x, -d - 0.1, z, yaw, 0, 0, Math.min(1.5, (d - 1) / 4) * (0.7 + tint * 0.6), tint * 9, 1, tint); else if (h < 0.3) H.coral.put(x, -d - 0.05, z, yaw, 0, 0, s * 1.3, 0, 0, [0.02, 0.09, 0.86, 0.75, 0.55][Math.floor(tint * 5)]); else H.brain.put(x, -d - 0.12, z, yaw, 0, 0, s * 1.4, 0, 0, tint); }
     return true;
   }

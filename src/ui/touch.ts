@@ -6,12 +6,12 @@ Object.assign(ICON, {
   pause: 'M6 4h4v16H6zM14 4h4v16h-4z', phone: 'M7 1h10l1 1v20l-1 1H7l-1-1V2zM8 4v14h8V4zM11 19.500h2v1.500h-2z',
   view: 'M2 6h14v12H2zM17 10l5-3v10l-5-3z', photo: 'M8 4h8l1.500 3H22v13H2V7h4.500zM12 8.500a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM12 10.500a3 3 0 1 1 0 6 3 3 0 0 1 0-6z',
 });
-type Mode = 'foot' | 'swim' | 'room' | 'car' | 'air';
+type Mode = 'foot' | 'sport' | 'dive' | 'swim' | 'room' | 'car' | 'air';
 /** Name on the button, action it presses or state it holds, and when it is shown. */
 const BUTTONS: [string, string, string, Mode[]][] = [
-  ['pause', svg('pause'), 'Pause', ['foot', 'swim', 'room', 'car', 'air']], ['phone', svg('phone'), 'Phone', ['foot', 'swim', 'car', 'air']], ['camera', svg('view'), 'Camera distance', ['foot', 'swim', 'car', 'air']], ['photo', svg('photo'), 'Take a photo', ['foot']],
-  ['fire', svg('target'), 'Attack or fire', ['foot']], ['jump', 'Jump', 'Jump', ['foot', 'room']], ['aim', 'Aim', 'Aim', ['foot']], ['flip', 'Reload', 'Reload', ['foot']], ['kick', 'Kick', 'Kick', ['foot']], ['crouch', 'Duck', 'Crouch', ['foot']], ['dodge', 'Roll', 'Dodge', ['foot']], ['weapon', '', 'Change weapon', ['foot']],
-  ['gas', 'Go', 'Accelerate', ['car', 'air']], ['brake', 'Brake', 'Brake or reverse', ['car', 'air']], ['drift', 'Drift', 'Handbrake', ['car']], ['enter', 'Exit', 'Leave the vehicle', ['car', 'air']], ['horn', 'Horn', 'Horn or siren', ['car']], ['radio', svg('music'), 'Next radio station', ['car']], ['right', 'Flip', 'Turn the vehicle upright', ['car']], ['up', 'Up', 'Go up', ['air', 'swim']], ['dn', 'Down', 'Go down', ['air', 'swim']],
+  ['pause', svg('pause'), 'Pause', ['foot', 'sport', 'dive', 'swim', 'room', 'car', 'air']], ['phone', svg('phone'), 'Phone', ['foot', 'swim', 'car', 'air']], ['camera', svg('view'), 'Camera distance', ['foot', 'sport', 'dive', 'swim', 'car', 'air']], ['photo', svg('photo'), 'Take a photo', ['foot']],
+  ['fire', svg('target'), 'Attack or fire', ['foot']], ['jump', 'Jump', 'Jump', ['foot', 'sport', 'room']], ['aim', 'Aim', 'Aim', ['foot']], ['flip', 'Reload', 'Reload', ['foot']], ['kick', 'Kick', 'Kick', ['foot']], ['crouch', 'Duck', 'Crouch', ['foot']], ['dodge', 'Roll', 'Dodge', ['foot']], ['weapon', '', 'Change weapon', ['foot']],
+  ['gas', 'Go', 'Accelerate', ['car', 'air']], ['brake', 'Brake', 'Brake or reverse', ['car', 'air']], ['drift', 'Drift', 'Handbrake', ['car']], ['enter', 'Exit', 'Leave the vehicle', ['car', 'air']], ['horn', 'Horn', 'Horn or siren', ['car']], ['radio', svg('music'), 'Next radio station', ['car']], ['right', 'Flip', 'Turn the vehicle upright', ['car']], ['up', 'Up', 'Go up', ['air', 'dive', 'swim']], ['dn', 'Down', 'Go down', ['air', 'dive', 'swim']],
 ];
 const HOLD = new Set(['fire', 'gas', 'brake', 'drift', 'up', 'dn']), DEAD = 0.14;
 /** On a phone the text names the on-screen buttons instead of keys. */
@@ -51,8 +51,8 @@ export class Touch {
   release() { for (const id of [...this.fingers.keys()]) this.up(id); this.rest(); this.aiming = false; this.g.input.touch.aim = false; }
   update() {
     const g = this.g, v = g.player.vehicle, cb = g.combat, on = g.input.touching && !g.input.gamepad && g.started && !g.paused; if (this.root.hidden === on) { this.root.hidden = !on; if (!on) this.release(); } if (!on) return;
-    const k = v?.kind, mode: Mode = v ? (k === 'car' || k === 'boat' ? 'car' : 'air') : g.inside ? 'room' : g.player.swimming ? 'swim' : 'foot', gun = !!cb.def.gun, q = v?.root.rotationQuaternion, over = k === 'car' && !!q && 1 - 2 * (q.x * q.x + q.z * q.z) < 0.5, key = `${mode}|${gun}|${over}|${g.isle.near}|${g.races.active}`;
-    if (key !== this.shown) { const was = this.shown.split('|')[0]; this.shown = key; if (was !== mode) this.release(); for (const [id, , , at] of BUTTONS) this.btn[id].hidden = !at.includes(mode) || (id === 'flip' && !gun) || (id === 'kick' && gun) || (id === 'right' && !over) || (id === 'photo' && !g.isle.near) || (g.races.active && (id === 'phone' || id === 'enter')); this.btn.aim.textContent = gun ? 'Aim' : 'Block'; }
+    const sp = g.sports.busy ? g.sports.label || '-' : '', k = v?.kind, mode: Mode = g.sports.diving ? 'dive' : sp ? 'sport' : v ? (k === 'car' || k === 'boat' ? 'car' : 'air') : g.inside ? 'room' : g.player.swimming ? 'swim' : 'foot', gun = !!cb.def.gun, q = v?.root.rotationQuaternion, over = k === 'car' && !!q && 1 - 2 * (q.x * q.x + q.z * q.z) < 0.5, key = `${mode}|${gun}|${over}|${g.isle.near}|${g.races.active}|${sp}`;
+    if (key !== this.shown) { const was = this.shown.split('|')[0]; this.shown = key; if (was !== mode) this.release(); for (const [id, , , at] of BUTTONS) this.btn[id].hidden = !at.includes(mode) || (id === 'flip' && !gun) || (id === 'kick' && gun) || (id === 'right' && !over) || (id === 'photo' && !g.isle.near) || (g.races.active && (id === 'phone' || id === 'enter')); this.btn.jump.hidden ||= sp === '-'; this.btn.jump.textContent = sp && sp !== '-' ? sp : 'Jump'; this.btn.aim.textContent = gun ? 'Aim' : 'Block'; }
     if (mode !== 'foot') this.aiming = false; g.input.touch.aim = this.aiming; this.btn.aim.classList.toggle('lit', this.aiming); this.btn.crouch.classList.toggle('lit', g.player.crouch); const h = cb.held, t = `${gun && h ? `<b>${cb.reloading ? '…' : h.mag}</b><i>${h.ammo}</i>` : ''}<span>${cb.def.name}</span>`; if (t !== this.gunText) { this.gunText = t; this.btn.weapon.innerHTML = t; }
   }
 }

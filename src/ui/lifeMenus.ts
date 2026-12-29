@@ -14,7 +14,7 @@ export class LifeMenus {
   phone() {
     const g = this.g, l = g.state.d.life, m = g.menus, due = owed(l), busy = g.life.busy; m.choose('Phone', [
       { name: 'Your vehicles', note: 'Bring one here or sell it.', run: () => m.owned() }, { name: 'Call a cab', note: 'Go straight to any place you know.', run: () => this.cab() },
-      { name: 'Rook, fixer', note: 'Car orders, smuggling and bounties.', run: () => this.fixer() }, { name: 'Businesses', note: due ? `${cash(due)} ready to collect.` : 'What you own and what is for sale.', run: () => this.estate() },
+      { name: 'Adventure sports', note: 'Skydive, paraglide, surf, scuba dive or race a jet ski.', run: () => g.sports.app() }, { name: 'Rook, fixer', note: 'Car orders, smuggling and bounties.', run: () => this.fixer() }, { name: 'Businesses', note: due ? `${cash(due)} ready to collect.` : 'What you own and what is for sale.', run: () => this.estate() },
       { name: 'About you', note: `${rank(l.respect)}. Skills and gang standing.`, run: () => this.about() }, { name: 'What is on', note: 'Opening hours around the island.', run: () => this.hours() }, ...(busy && g.life.job ? [{ name: 'Give up this job', note: g.life.job.text, run: () => g.life.endJob(false, 'Job dropped') }] : []),
     ]);
   }

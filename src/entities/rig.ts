@@ -55,6 +55,15 @@ export function ride(d: RigData, skel: string, p: Pose, r: Ride, scale: number) 
   p.h[0] = 0; p.h[1] = r.hips[0] / scale; p.h[2] = r.hips[1] / scale;
   for (const s of ['L', 'R']) { const k = Math.sign(jointAt(d, off, p, d.bone('UpperArm.' + s))[0]) || 1, at = (v: V): V => [(v[0] * k) / scale, v[1] / scale, v[2] / scale]; limb(d, off, p, d.bone('UpperArm.' + s), d.bone('LowerArm.' + s), d.bone('Hand.' + s), at(r.hand), [0.75 * k, -0.65, -0.1]); const f = d.bone('Foot.' + s); limb(d, off, p, d.bone('UpperLeg.' + s), d.bone('LowerLeg.' + s), f, at(r.foot), [0.3 * k, 0.6, 1]); setQ(p, f, tip(0.12)); }
 }
+/** A whole-body pose in metres from the feet, facing +z with the left at +x. Pairs are left, then right. */
+export interface Strike { hips: [number, number]; lean: number; hand: [V, V]; foot: [V, V]; /** Feet pointed, in radians. */ toe: number; /** Head turned to the left, and nodded down. */ look: [number, number]; elbow?: V; knee?: V }
+const mixV = (a: V, b: V, k: number): V => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k], mix = (a: number, b: number, k: number) => a + (b - a) * k;
+export const mixStrike = (a: Strike, b: Strike, k: number): Strike => ({ hips: [mix(a.hips[0], b.hips[0], k), mix(a.hips[1], b.hips[1], k)], lean: mix(a.lean, b.lean, k), hand: [mixV(a.hand[0], b.hand[0], k), mixV(a.hand[1], b.hand[1], k)], foot: [mixV(a.foot[0], b.foot[0], k), mixV(a.foot[1], b.foot[1], k)], toe: mix(a.toe, b.toe, k), look: [mix(a.look[0], b.look[0], k), mix(a.look[1], b.look[1], k)], elbow: k < 0.5 ? a.elbow : b.elbow, knee: k < 0.5 ? a.knee : b.knee });
+export function strike(d: RigData, skel: string, p: Pose, r: Strike, scale: number) {
+  const off = d.get(skel).off, turned: Q = [0, Math.sin(r.look[0] / 2), 0, Math.cos(r.look[0] / 2)], half: Q = [0, Math.sin(r.look[0] / 4), 0, Math.cos(r.look[0] / 4)]; for (let b = 0; b < d.n; b++) { const n = d.file.bones[b]; setQ(p, b, n === 'Hips' ? tip(r.lean * 0.45) : n === 'Abdomen' ? tip(r.lean * 0.8) : n === 'Neck' ? mul(half, tip(r.lean * 0.5 + r.look[1] * 0.5)) : n === 'Head' ? mul(turned, tip(r.look[1])) : tip(r.lean)); }
+  p.h[0] = 0; p.h[1] = r.hips[0] / scale; p.h[2] = r.hips[1] / scale; const at = (v: V): V => [v[0] / scale, v[1] / scale, v[2] / scale], e = r.elbow ?? [0.75, -0.65, -0.1], q = r.knee ?? [0.3, 0.6, 1];
+  (['L', 'R'] as const).forEach((s, i) => { const k = i ? -1 : 1; limb(d, off, p, d.bone('UpperArm.' + s), d.bone('LowerArm.' + s), d.bone('Hand.' + s), at(r.hand[i]), [e[0] * k, e[1], e[2]]); const f = d.bone('Foot.' + s); limb(d, off, p, d.bone('UpperLeg.' + s), d.bone('LowerLeg.' + s), f, at(r.foot[i]), [q[0] * k, q[1], q[2]]); setQ(p, f, tip(r.toe)); });
+}
 /** Two-handed hold. `right` is the right hand from the chest, turned with the aim; `left` is the left hand from the right one, in the right hand's own directions. */
 export interface Stance { right: V; left: V | null }
 export function shoulder(d: RigData, skel: string, p: Pose, s: Stance, pitch: number, k: number) {

@@ -3,6 +3,7 @@ import { ALL_PLACES, ROOF, type Place } from '../world/layout';
 import { MEAL } from './state';
 import { FERRY } from '../dino/park';
 import { isOpen, opens } from './underworld';
+import type { SportId } from './sportRules';
 import { WEAPONS } from './weapons';
 import { dist2 } from '../core/math';
 
@@ -14,6 +15,7 @@ export class Interact {
     const g = this.g, v = g.player.vehicle, m = g.menus, hot = g.police.wanted.stars > 0, enter = (id: string, text: string): Option | null => (v ? null : { text, run: () => (hot ? g.toast('Lose the police first', 'bad') : g.enterRoom(id)) }), busy = !!g.story.run;
     const race = (id: string) => ({ name: 'Races', note: 'Pick an event and earn prize money.', run: () => m.raceList(id) }), ok = (o: Option): Option => (busy ? { text: o.text, run: () => g.toast('Finish your mission first', 'bad') } : o);
     const door = (id: string, text: string) => (isOpen(id, g.sky.hour) ? text : `${p.name} is closed. Wait until ${opens(id).slice(-5)}`);
+    const sport = { skydive: 'sky', paraglide: 'para', surfshack: 'surf', divecentre: 'dive', jetski: 'ski' }[p.id] as SportId | undefined; if (sport) return v ? null : ok({ text: p.name, run: () => g.sports.menu(sport) });
     switch (p.id) {
       case 'home': return v ? null : { text: 'Your house', run: () => m.choose('Your house', [{ name: 'Go inside', note: 'Sleep, save or change clothes.', run: () => (hot ? g.toast('Lose the police first', 'bad') : g.enterRoom('home')) }, { name: 'Your garage', note: 'Walk among your cars, and customise them on the turntable.', run: () => (hot ? g.toast('Lose the police first', 'bad') : g.enterRoom('showroom')) }, { name: 'Your vehicles', note: 'Bring one here or sell it.', run: () => m.owned() }]) };
       case 'garage': return { text: 'Respray & Mods', run: () => (v ? m.garage() : m.choose('Respray & Mods', [{ name: 'Your garage', note: 'Walk among your cars, and customise them on the turntable.', run: () => (hot ? g.toast('Lose the police first', 'bad') : g.enterRoom('showroom')) }])) };
@@ -48,7 +50,7 @@ export class Interact {
   }
   /** The available action, if any. */
   find(): Option | null {
-    const g = this.g, f = g.focus, v = g.player.vehicle; if (g.player.dead || g.races.active || (v && Math.abs(v.speed) > 3)) return null; if (g.inside) return this.room(); const t = g.trainOption() ?? this.roof(); if (t) return t;
+    const g = this.g, f = g.focus, v = g.player.vehicle; if (g.player.dead || g.races.active || (v && Math.abs(v.speed) > 3)) return null; if (g.inside) return this.room(); const t = g.sports.option() ?? g.trainOption() ?? this.roof(); if (t) return t;
     if (v) { const d = g.drops.near(v.radius + 3.5); if (d) return { text: `Pick up the ${WEAPONS[d.id].name.toLowerCase()}`, run: () => g.drops.take(d) }; }
     const r = v ? 7 : 3; if (!g.story.run && !g.police.wanted.stars) for (const m of g.story.open) { const p = g.story.marker(m); if (dist2(p.x, p.z, f.x, f.z) < r) return { text: `Start mission: ${m.name}`, run: () => g.story.begin(m.id) }; }
     for (const p of ALL_PLACES) if (dist2(p.x, p.z, f.x, f.z) < r) { const o = this.place(p); if (o) return o; } return g.isle.here ? g.isle.park.option() : g.life.street();

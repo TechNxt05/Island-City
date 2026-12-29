@@ -40,7 +40,7 @@ export class Water {
   constructor(private scene: Scene) {
     const tex = this.depth(MAIN);
     // Fine rings close by, coarse ones out to the horizon.
-    const R = [0, 8, 16, 26, 38, 52, 68, 88, 112, 142, 180, 230, 300, 400, 560, 800, 1200, 2400], S = 72, pos: number[] = [], idx: number[] = [];
+    const R = [0, 8, 16, 26, 38, 52, 68, 88, 112, 142, 180, 230, 300, 400, 560, 800, 1200, 2400, 5200, 12000], S = 72, pos: number[] = [], idx: number[] = [];
     for (const r of R) for (let i = 0; i <= S; i++) { const a = (i / S) * Math.PI * 2; pos.push(Math.cos(a) * r, 0, Math.sin(a) * r); }
     for (let j = 0; j < R.length - 1; j++) for (let i = 0; i < S; i++) { const a = j * (S + 1) + i, b = a + S + 1; idx.push(a, a + 1, b, b, a + 1, b + 1); }
     const m = (this.mesh = new Mesh('sea', scene)), v = new VertexData(); v.positions = pos; v.indices = idx; v.applyToMesh(m);
