@@ -1,5 +1,5 @@
 import { Color3, Constants } from '../gfx/babylonExtra';
-import { Effect, Mesh, RawTexture, ShaderMaterial, Texture, Vector3, VertexData, type Scene } from '../gfx/babylon';
+import { Effect, Mesh, RawTexture, ShaderMaterial, Texture, Vector3, VertexData, type Scene, type AbstractMesh } from '../gfx/babylon';
 import { type V3 } from '../core/math';
 import { MAIN, fields, heightAt, type Field } from './terrain';
 import type { RenderTargetTexture } from '@babylonjs/core/Materials/Textures/renderTargetTexture';
@@ -47,6 +47,7 @@ export class Water {
     this.mat = new ShaderMaterial('sea', scene, 'sea', { attributes: ['position'], uniforms: ['viewProjection', 'eye', 'time', 'sun', 'sunC', 'sky', 'fogC', 'fogR', 'light', 'mirM', 'mirK', 'area', 'rough'], samplers: ['depthT', 'mirT', 'ripT', 'weaveT'], uniformBuffers: ['Env'], needAlphaBlending: true }); this.mat.onBindObservable.add(() => env.bind(this.mat.getEffect()));
     this.mat.backFaceCulling = false; this.mat.setTexture('depthT', tex); this.mat.setTexture('mirT', tex); this.mat.setTexture('ripT', ripples(scene)); this.mat.setTexture('weaveT', weave(scene)); this.blank = tex; this.mat.setFloat('mirK', 0); m.material = this.mat; m.alwaysSelectAsActiveMesh = true; m.isPickable = false;
   }
+  owns(m: AbstractMesh) { return m === this.mesh; }
   update(dt: number, eye: V3, sky: Sky) {
     this.time += dt; this.survey(eye); const m = this.mat, s = this.scene; this.rough += (1 + sky.wet * 0.6 - this.rough) * Math.min(1, dt * 0.15); m.setFloat('rough', this.rough);
     m.setFloat('time', this.time); m.setVector3('eye', new Vector3(eye.x, eye.y, eye.z)); m.setVector3('sun', sky.dir); m.setColor3('sunC', sky.sun.diffuse.scale(sky.sun.intensity)); m.setColor3('sky', Color3.Lerp(sky.fog, new Color3(0.4, 0.62, 0.85), 0.35 * (1 - sky.night)));

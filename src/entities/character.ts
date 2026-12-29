@@ -48,5 +48,5 @@ export class Cast {
 /** Swaps to a simpler body with distance. Zooming in brings the detail back. */
 export class Character extends Animated {
   override update(dt: number) { const cam = this.mesh.getScene().activeCamera; if (cam && this.root.isEnabled()) { const p = cam.globalPosition, q = this.root.position, d = Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) * (cam.fov / 0.9); this.detail(d < (this.close ? 11.5 : 10)); this.close = d < 11.5; } super.update(dt); }
-  private close = true;
+  private close = true; override lift = 0.2;
 }

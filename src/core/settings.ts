@@ -1,6 +1,6 @@
 export type Quality = 'low' | 'medium' | 'high' | 'ultra';
-export interface Settings { quality: Quality; bloom: boolean; rays: boolean; mirror: boolean; blur: boolean; autoRes: boolean; volume: number; music: number; sens: number; invertY: boolean; metric: boolean; name: string }
-export const DEFAULTS: Settings = { quality: 'medium', bloom: false, rays: false, mirror: false, blur: false, autoRes: true, volume: 0.7, music: 0.4, sens: 1, invertY: false, metric: true, name: '' };
+export interface Settings { quality: Quality; bloom: boolean; rays: boolean; mirror: boolean; clouds: boolean; blur: boolean; autoRes: boolean; volume: number; music: number; sens: number; invertY: boolean; metric: boolean; name: string }
+export const DEFAULTS: Settings = { quality: 'medium', bloom: false, rays: false, mirror: false, clouds: false, blur: false, autoRes: true, volume: 0.7, music: 0.4, sens: 1, invertY: false, metric: true, name: '' };
 export const PRESET = {
   low: { view: 480, near: 105, ground: 180, shadow: 0, trees: 0.45, sky: false, traffic: 7, peds: 8, res: 0.75, detail: false },
   medium: { view: 720, near: 145, ground: 260, shadow: 1024, trees: 0.8, sky: true, traffic: 10, peds: 14, res: 1, detail: true },

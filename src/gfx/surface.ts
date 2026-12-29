@@ -6,7 +6,7 @@ import type { MaterialDefines } from '@babylonjs/core/Materials/materialDefines'
 import type { UniformBuffer } from '@babylonjs/core/Materials/uniformBuffer';
 import type { SubMesh } from '@babylonjs/core/Meshes/subMesh';
 import type { AbstractEngine } from '@babylonjs/core/Engines/abstractEngine';
-import { Texture, type Scene, type StandardMaterial } from './babylon';
+import { RawTexture, Texture, type Scene, type StandardMaterial } from './babylon';
 import { ENV_GLSL, env } from './env';
 import { FACADE_GLSL, signTexture } from './facade';
 
@@ -26,19 +26,21 @@ export async function loadSurfaces(scene: Scene) {
   try { [detail, relief] = await Promise.all([one('detail'), one('relief')]); } catch (e) { console.warn('Detailed surfaces did not load; using plain ones.', e); }
 }
 
+let none: RawTexture | null = null;
 export type Kind = 'world' | 'vehicle' | 'glass' | 'ground' | 'road' | 'dirt' | 'skin' | 'scaly' | 'facade' | 'leafy' | 'grass' | 'farleaf';
 /** Shared shading for everything solid: scanned detail, sky reflections, wet ground, sun haze and colour grading, all in one pass. */
 export class Surface extends MaterialPluginBase {
   constructor(m: StandardMaterial, private kind: Kind, /** Scales per metre, for 'scaly'. */ private cells = 12) { super(m, 'Surface', 200, { SURFACE: false, TONED: false, CLEAR: false, SCANNED: false, K_WORLD: false, K_GROUND: false, K_ROAD: false, K_SKIN: false, K_SCALY: false, K_PERSON: false, SCALES: 0, K_FACADE: false, K_LEAF: false, K_GRASS: false, K_FARLEAF: false }); this.registerForExtraEvents = true; this._enable(true); }
   override getClassName() { return 'Surface'; }
+  private get floors() { return this.kind === 'world' || this.kind === 'ground' || this.kind === 'road'; }
   private get toned() { return this.kind === 'vehicle' || this.kind === 'glass'; }
   private get tagged() { return this.kind === 'world' || this.toned; }
   private get scanned() { return this.kind !== 'leafy' && this.kind !== 'grass' && this.kind !== 'farleaf' && !!detail && !!relief && this.kind !== 'skin' && this.kind !== 'scaly' && !this.toned; }
   override prepareDefinesBeforeAttributes(d: MaterialDefines) { if (this.tagged) d._needUVs = true; d.SURFACE = true; d.TONED = this.toned; d.CLEAR = this.kind === 'glass'; d.SCANNED = this.scanned; d.K_WORLD = this.tagged; d.K_GROUND = this.kind === 'ground'; d.K_ROAD = this.kind === 'road'; d.K_SKIN = this.kind === 'skin' || this.kind === 'scaly'; d.K_SCALY = this.kind === 'scaly'; d.K_PERSON = this.kind === 'skin'; d.SCALES = this.cells; d.K_FACADE = this.kind === 'facade'; d.K_FARLEAF = this.kind === 'farleaf'; d.K_LEAF = this.kind === 'leafy' || this.kind === 'grass' || this.kind === 'farleaf'; d.K_GRASS = this.kind === 'grass'; }
   override getAttributes(a: string[]) { if (this.toned) a.push('tone', 'wear'); if (this.kind === 'facade') a.push('fa', 'fb'); if (this.kind === 'skin') a.push('canon'); if (this.kind === 'leafy' || this.kind === 'farleaf') a.push('root'); }
   override getUniformBuffersNames(u: string[]) { u.push('Env'); }
-  override getSamplers(s: string[]) { s.push('scanA', 'scanB', 'signs', 'cloudT'); }
-  override hardBindForSubMesh(_u: UniformBuffer, _s: Scene, _e: AbstractEngine, sub: SubMesh) { const e = sub.effect; env.bind(e); if (e) e.setTexture('cloudT', weave(_s)); if (e && this.kind === 'facade') e.setTexture('signs', (signs ??= signTexture(_s))); if (e && this.scanned) { e.setTexture('scanA', detail); e.setTexture('scanB', relief); } }
+  override getSamplers(s: string[]) { s.push('scanA', 'scanB', 'signs', 'cloudT', 'mirT'); }
+  override hardBindForSubMesh(_u: UniformBuffer, _s: Scene, _e: AbstractEngine, sub: SubMesh) { const e = sub.effect; env.bind(e); if (e) e.setTexture('cloudT', weave(_s)); if (e && this.kind === 'facade') e.setTexture('signs', (signs ??= signTexture(_s))); if (e && this.floors) e.setTexture('mirT', env.mirror && !env.drawing ? env.mirror : (none ??= RawTexture.CreateRGBATexture(new Uint8Array(4), 1, 1, _s, false, false, 1))); if (e && this.scanned) { e.setTexture('scanA', detail); e.setTexture('scanB', relief); } }
   override getCustomCode(type: string): Record<string, string> | null {
     if (type === 'vertex') return {
       CUSTOM_VERTEX_DEFINITIONS: `#ifdef K_PERSON\nattribute vec4 canon; varying vec3 vCan; varying float vTag;\n#endif\n#ifdef K_LEAF\n${ENV_GLSL}\n#ifndef K_GRASS\nattribute vec2 root;\n#endif\n#endif\n#ifdef K_FACADE\nattribute vec4 fa; attribute vec4 fb; varying vec4 vFa; varying vec4 vFb;\n#endif\n#ifdef K_SCALY\nvarying vec3 vRest; varying vec3 vRestN; varying float vSkin;\n#endif\n#ifdef K_WORLD\nvarying float vSurf;\n#endif\n#ifdef TONED\nattribute vec4 tone; attribute vec4 wear; varying vec4 vTone; varying vec3 vLocal; varying float vDent;
@@ -50,6 +52,10 @@ float crush(vec3 p){ return wear.x*smoothstep(1.,2.3,p.z)+wear.y*smoothstep(1.,2
     };
     return {
       CUSTOM_FRAGMENT_DEFINITIONS: `uniform sampler2D cloudT;
+#if (defined(K_WORLD)||defined(K_GROUND)||defined(K_ROAD))&&!defined(TONED)
+#define MIRRORS
+uniform sampler2D mirT;
+#endif
 #ifdef K_PERSON\nvarying vec3 vCan; varying float vTag;\n#endif\n#ifdef K_FACADE\nvarying vec4 vFa; varying vec4 vFb; uniform sampler2D signs;\n#endif
 #ifdef K_WORLD\nvarying float vSurf;\n#endif
 #ifdef K_SCALY\nvarying vec3 vRest; varying vec3 vRestN; varying float vSkin;\n#endif
@@ -57,6 +63,8 @@ float crush(vec3 p){ return wear.x*smoothstep(1.,2.3,p.z)+wear.y*smoothstep(1.,2
 #ifdef SCANNED\nuniform highp sampler2DArray scanA; uniform highp sampler2DArray scanB;\n#endif
 ${ENV_GLSL}
 float hash2(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
+float vnoise(vec2 p);
+float foldAt(vec3 c){ vec2 q=vec2(abs(c.x)*1.1+c.z*.9,c.y*2.1+abs(c.x)*.9); return vnoise(q*1.25)+.5*vnoise(q*2.7+5.); }
 float vnoise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hash2(i),hash2(i+vec2(1,0)),f.x),mix(hash2(i+vec2(0,1)),hash2(i+vec2(1,1)),f.x),f.y); }
 #ifdef K_SCALY
 /* Rounded scales: x is the height of the skin, y a number per scale. */
@@ -67,7 +75,7 @@ vec3 around(vec3 r,vec3 p,float blur){ vec3 c=skyAt(r); float a=atan(r.x,r.z)*5.
       CUSTOM_FRAGMENT_UPDATE_DIFFUSE: `#ifdef K_LEAF
 if(baseColor.a<.42) discard; baseColor.a=1.;
 #endif
-int surf=0; float gloss=0.,f0=.04,rough=.85,eyeD=length(vEyePosition.xyz-vPositionW);
+int surf=0; vec3 pTint=vec3(1.),hairT=vec3(0.); float gloss=0.,f0=.04,rough=.85,eyeD=length(vEyePosition.xyz-vPositionW);
 #ifdef K_WORLD
 surf=int(vSurf+.5);
 #endif
@@ -111,34 +119,38 @@ ${FACADE_GLSL}
 } }
 #endif
 #ifdef K_PERSON
-{ float tg=floor(vTag*255.+.5),kind=mod(tg,16.),slot=floor(tg/16.); vec3 c=vCan*8.9; float ax=abs(c.x),near=1.-smoothstep(3.5,8.,eyeD),fine=1.-smoothstep(1.6,4.,eyeD),h=0.; vec3 albedo=baseColor.rgb;
+{ float tg=floor(vTag*255.+.5),kind=mod(tg,16.),slot=floor(tg/16.); vec3 c=vCan*8.9; float ax=abs(c.x),near=1.-smoothstep(3.5,8.,eyeD),fine=1.-smoothstep(1.6,4.,eyeD),h=0.,foldK=0.; vec3 albedo=baseColor.rgb;
 if(kind==1.){ gloss=.34; rough=.5; f0=.03;
- if(c.y>5.95){ float face=step(.75,c.z),fem=step(.5,slot)*(1.-step(1.5,slot)),sc=smoothstep(-.10,.10,c.y-(c.z>1.?7.93:c.z>.84?mix(7.45,7.8,(c.z-.84)/.16):c.z>.6?7.12+smoothstep(.76,.84,c.z)*.33:c.z>.3?7.4:6.72))*step(.0,.78-ax);
+ if(c.y>5.95){ float face=step(.75,c.z),glam=step(2.5,slot),fem=max(step(.5,slot)*(1.-step(1.5,slot)),glam),sc=smoothstep(-.10,.10,c.y-(c.z>1.?7.93:c.z>.84?mix(7.45,7.8,(c.z-.84)/.16):c.z>.6?7.12+smoothstep(.76,.84,c.z)*.33:c.z>.3?7.4:6.72))*step(.0,.78-ax);
   float dy=c.y-6.607,lp=1.-smoothstep(.78,1.04,length(vec2(ax/.262,dy/(dy>0.?.088-.022*smoothstep(.07,0.,ax):.108)))); lp*=face*step(1.15,c.z);
-  albedo=mix(albedo,albedo*mix(vec3(.86,.62,.60),vec3(.86,.42,.42),fem),lp*.85); gloss+=lp*.25; albedo*=1.-.55*face*step(1.15,c.z)*smoothstep(.016,.004,abs(dy+.006*cos(ax*9.)))*smoothstep(.27,.2,ax);
-  float yb=7.462+.026*smoothstep(.14,.36,ax)-.06*smoothstep(.36,.56,ax),th=mix(.036,.023,fem)*(1.-.62*smoothstep(.28,.55,ax)),st=vnoise(vec2(ax*46.-c.y*30.,c.y*22.)); float br=smoothstep(th*1.35,th*.45,abs(c.y-yb))*smoothstep(.115,.17,ax)*smoothstep(.57,.47,ax)*face; albedo*=1.-br*mix(.5,.76,st);
-  vec2 ec=vec2((ax-.315)/.142,(c.y-7.282)/.058); float e=length(ec); albedo*=1.-face*step(1.05,c.z)*(smoothstep(1.32,1.02,e)*(ec.y>0.?mix(.45,.78,fem):.22)+smoothstep(2.3,1.1,e)*.14);
+  albedo=mix(albedo,albedo*mix(vec3(.90,.66,.63),mix(vec3(.90,.52,.52),vec3(.80,.10,.13),glam),fem),lp*.85); gloss+=lp*mix(.25,.75,glam); rough=mix(rough,.28,lp*max(fem*.6,glam)); albedo*=1.-.55*face*step(1.15,c.z)*smoothstep(.016,.004,abs(dy+.006*cos(ax*9.)))*smoothstep(.27,.2,ax);
+  float yb=7.462-.022*fem+mix(.026,.062,fem)*smoothstep(.12,.40,ax)-.06*smoothstep(.40,.56,ax),th=mix(.036,.023,fem)*(1.-.62*smoothstep(.28,.55,ax)),st=vnoise(vec2(ax*46.-c.y*30.,c.y*22.)); float br=smoothstep(th*1.35,th*.45,abs(c.y-yb))*smoothstep(.115,.17,ax)*smoothstep(.57,.47,ax)*face; albedo*=1.-br*mix(.5,.76,st);
+  vec2 ec=vec2((ax-.315)/.142,(c.y-7.282)/.058); float e=length(ec); if(glam>.5) albedo=mix(albedo,albedo*vec3(.42,.30,.34),face*step(1.05,c.z)*smoothstep(3.4,1.2,length(vec2(ec.x,ec.y*.62-.45)))*smoothstep(-.2,.5,ec.y)*.55); albedo*=1.-face*step(1.05,c.z)*(smoothstep(1.32,1.02,e)*(ec.y>0.?mix(.45,.86,fem):mix(.22,.34,glam))+smoothstep(2.3,1.1,e)*.14);
   albedo*=1.-.6*face*smoothstep(1.1,.5,length(vec2((ax-.082)/.05,(c.y-6.842)/.03)))*step(1.35,c.z);
   float warm=smoothstep(.34,.08,length(vec2(ax-.44,(c.y-6.98)*1.1)))*.5+smoothstep(.16,.03,length(vec2(ax,c.y-6.95)))*.5; albedo*=mix(vec3(1.),vec3(1.06,.90,.88),warm*face);
   if(slot==2.){ float b=smoothstep(7.05,6.75,c.y)*smoothstep(6.05,6.3,c.y)*smoothstep(.55,.8,c.z)*(1.-lp)*smoothstep(.02,.08,abs(ax-.0)+max(0.,.0)); albedo=mix(albedo,albedo*vec3(.66,.68,.72),b*(.35+.35*vnoise(c.xy*60.))); }
   albedo*=1.-.45*sc; h+=.00012*fine*vnoise(c.xy*30.+c.z*22.); }
  else h+=.00012*fine*vnoise(c.xy*26.+c.z*20.);
  albedo*=.95+.1*vnoise(c.xy*5.+c.z*4.); gloss*=.8+.4*vnoise(c.xy*9.); }
-else if(kind==2.){ float s1=vnoise(vec2(c.x*17.,c.y*.9+c.z*2.)),s2=vnoise(vec2(c.x*52.,c.y*1.6)),s=mix(.5,s1*.55+s2*.45,1.-smoothstep(5.,14.,eyeD)); if(eyeD<14.){ if(c.z<0.){ if(s>-c.z*3.4+.06) discard; } else if(c.z>.62&&s>1.12-(c.z-.62)*1.9) discard; } albedo*=.62+.72*s; gloss=.3; rough=.55; f0=.04; h=.0011*s*near; }
-else if(kind==3.){ float r=length(c.xy),k=smoothstep(.50,.45,r); albedo=mix(vec3(.60,.585,.565)*(1.-.25*smoothstep(.5,.95,r)),baseColor.rgb*(.7+.9*vnoise(vec2(atan(c.y,c.x)*9.,r*4.)))*(1.25-.8*smoothstep(.34,.48,r)),k); albedo*=1.-.96*smoothstep(.22,.18,r); albedo*=.55+.45*smoothstep(.42,.05,c.y); gloss=1.; rough=.06; f0=.035; }
-else { float limb=exp(-pow((ax-3.1)*1.5,2.))*step(2.,ax)+exp(-pow((c.y+3.7)*1.1,2.))+exp(-pow((c.y-1.2)*1.0,2.))*.8+exp(-pow((c.y+.3)*1.2,2.))*.7+exp(-pow((c.y+7.1)*1.6,2.))*.9; vec2 q=vec2(ax*1.1+c.z*.9,c.y*2.1+ax*.9); float fold=vnoise(q*1.25)+.5*vnoise(q*2.7+5.),am=(.35+limb)*near;
+else if(kind==2.){ float s1=vnoise(vec2(c.x*17.,c.y*.9+c.z*2.)),s2=vnoise(vec2(c.x*52.,c.y*1.6)),s=mix(.5,s1*.55+s2*.45,1.-smoothstep(5.,14.,eyeD)); if(eyeD<14.){ if(c.z<0.){ if(s>-c.z*3.4+.06) discard; } else if(c.z>.62&&s>1.12-(c.z-.62)*1.9) discard; } albedo*=.62+.72*s; gloss=.3; rough=.55; f0=.04; h=.0007*s*(1.-smoothstep(1.2,3.,eyeD)); { vec3 dx=dFdx(vPositionW),dy=dFdy(vPositionW),r1=cross(dy,normalW),r2=cross(normalW,dx); hairT=sign(dot(dx,r1))*(dFdx(c.y)*r1+dFdy(c.y)*r2); float hl=length(hairT); hairT=hl>1e-9?hairT/hl:vec3(0.); hairT+=normalW*(s-.5)*.35; } }
+else if(kind==3.){ float r=length(c.xy),k=smoothstep(.50,.45,r); albedo=mix(vec3(.60,.585,.565)*(1.-.25*smoothstep(.5,.95,r)),baseColor.rgb*(.7+.9*vnoise(vec2(atan(c.y,c.x)*9.,r*4.)))*(1.25-.8*smoothstep(.34,.48,r)),k); albedo*=1.-.96*smoothstep(.22,.18,r); albedo*=.6+.4*smoothstep(.42,.05,c.y); albedo+=1.1*smoothstep(.10,.05,length(c.xy-vec2(.13,.15)))+.35*smoothstep(.07,.03,length(c.xy+vec2(.15,.14))); gloss=1.; rough=.06; f0=.035; }
+else { float limb=exp(-pow((ax-3.1)*1.5,2.))*smoothstep(1.6,2.7,ax)+exp(-pow((c.y+3.7)*1.1,2.))+exp(-pow((c.y-1.2)*1.0,2.))*.8+exp(-pow((c.y+.3)*1.2,2.))*.7+exp(-pow((c.y+7.1)*1.6,2.))*.9; vec2 q=vec2(ax*1.1+c.z*.9,c.y*2.1+ax*.9); float fold=foldAt(c),hf=0.,am=(.35+limb)*near;
  gloss=.06; rough=.85; f0=.035;
- if(kind==0.){ h=.0052*fold*am; albedo*=.94+.08*fold+fine*.05*(vnoise(c.xy*90.+c.z*70.)-.5); }
- else if(kind==4.){ h=.0062*fold*am; albedo*=(.80+.34*exp(-pow((c.y+1.9)*.55,2.))*smoothstep(-.2,.9,c.z)+.08*fold)*(1.-.09*(1.-smoothstep(1.2,2.4,eyeD))*smoothstep(-.2,.9,sin((c.x+c.y*.7+c.z)*150.))); float sm=smoothstep(.035,.02,abs(c.y+7.28)); albedo=mix(albedo,vec3(.42,.28,.13),sm*.35*near); }
- else if(kind==5.){ h=.0045*fold*am+.00022*fine*vnoise(c.xy*24.+c.z*20.); gloss=.65; rough=.34; f0=.05; albedo*=.85+.2*fold; }
- else if(kind==6.){ h=.0036*fold*am; albedo*=.93+.09*fold+.05*fine*(vnoise(vec2(c.x*70.,(c.y+c.z)*12.))-.5); }
- else if(kind==7.){ h=.0056*fold*am; albedo*=(.9+.12*fold)*(1.+.06*(1.-smoothstep(.9,1.7,eyeD))*sin((ax+c.z)*44.)); }
- else if(kind==8.){ gloss=1.; rough=.2; f0=max(albedo.r,.05)>.2?.55:.06; }
+ if(kind==0.){ hf=.0052*am; albedo*=.94+.08*fold+fine*.05*(vnoise(c.xy*90.+c.z*70.)-.5); }
+ else if(kind==4.){ hf=.0062*am; albedo*=(.80+.34*exp(-pow((c.y+1.9)*.55,2.))*smoothstep(-.2,.9,c.z)+.08*fold)*(1.-.09*(1.-smoothstep(1.2,2.4,eyeD))*smoothstep(-.2,.9,sin((c.x+c.y*.7+c.z)*150.))); float sm=smoothstep(.035,.02,abs(c.y+7.28)); albedo=mix(albedo,vec3(.42,.28,.13),sm*.35*near); }
+ else if(kind==5.){ hf=.0045*am+.00022*fine*vnoise(c.xy*24.+c.z*20.); gloss=.65; rough=.34; f0=.05; albedo*=.85+.2*fold; }
+ else if(kind==6.){ hf=.0036*am; albedo*=.93+.09*fold+.05*fine*(vnoise(vec2(c.x*70.,(c.y+c.z)*12.))-.5); }
+ else if(kind==7.){ hf=.0056*am; albedo*=(.9+.12*fold)*(.94+.12*fine*vnoise(vec2(c.x*34.+c.z*30.,c.y*58.))); }
+ else if(kind==8.){ gloss=1.; rough=.2; f0=max(albedo.r,.05)>.2?.6:.06; if(f0>.5) pTint=albedo*1.25+.1; }
  else if(kind==9.){ gloss=.45; rough=.4; f0=.045; }
- else if(kind==10.){ h=.005*fold*am; float n=vnoise(c.xy*1.9+c.z*1.7),m=vnoise(c.xy*2.6+c.z*2.1+9.); albedo*=n>.58?.55:m>.60?1.45:.95; }
- else if(kind==11.){ gloss=.9; rough=.3; f0=.3; albedo*=.92+.12*sin((c.x+c.y+c.z)*60.)*near; } }
+ else if(kind==10.){ hf=.005*am; float n=vnoise(c.xy*1.9+c.z*1.7),m=vnoise(c.xy*2.6+c.z*2.1+9.); albedo*=n>.58?.55:m>.60?1.45:.95; }
+ else if(kind==12.){ float fl=vnoise(vec2(q.x*.9,q.y*.45)); hf=(.0042+.0016*fl)*(.45+limb)*near; gloss=.95; rough=.30; f0=.12; pTint=min(albedo*1.3+.16,vec3(1.)); albedo*=.80+.22*fold; }
+ else if(kind==13.){ vec2 u=vec2(c.x-sign(c.x)*c.z*.95,c.y)/.062; u.x+=.5*mod(floor(u.y),2.); float w=length(fwidth(u)),k=1.-smoothstep(.45,1.5,w); vec2 id=floor(u),fr2=fract(u)-.5; float a=hash2(id),b=hash2(id+17.3); vec3 ref=normalize(cross(normalW,vec3(.13,.97,.2))),bi=cross(normalW,ref); vec2 far2=vec2(vnoise(c.xy*9.+c.z*7.),vnoise(c.xy*9.+c.z*7.+31.))-.5; vec2 tl=mix(far2*.5,vec2(a,b)-.5,k); hf=.004*am; normalW=normalize(normalW+(ref*tl.x+bi*tl.y)*.85); albedo*=mix(.9,mix(.40,1.1,smoothstep(.50,.42,length(fr2))),k); gloss=1.; rough=.16; f0=.5; pTint=min(albedo*2.2+.12,vec3(1.)); }
+ else if(kind==14.){ hf=.0040*am; gloss=1.; rough=.13; f0=.075; }
+ else if(kind==15.){ hf=.0050*am; float nv=max(dot(normalW,viewDirectionW),0.); albedo*=.50+.25*fold+1.35*pow(1.-nv,1.8); albedo*=.94+.10*vnoise(c.xy*7.+c.z*5.); }
+ else if(kind==11.){ gloss=.9; rough=.3; f0=.3; albedo*=.92+.12*sin((c.x+c.y+c.z)*60.)*near; }  foldK=hf; }
 baseColor.rgb=albedo;
-if(h!=0.){ vec3 dx=dFdx(vPositionW),dy=dFdy(vPositionW),r1=cross(dy,normalW),r2=cross(normalW,dx); float det=dot(dx,r1); vec3 g=sign(det)*(dFdx(h)*r1+dFdy(h)*r2); normalW=normalize(abs(det)*normalW-g*1.6); }
+if(h!=0.||foldK>0.){ vec3 dx=dFdx(vPositionW),dy=dFdy(vPositionW),r1=cross(dy,normalW),r2=cross(normalW,dx); float det=dot(dx,r1); float hx=dFdx(h),hy=dFdy(h); if(foldK>0.){ float f0_=foldAt(c); vec3 gc=vec3(foldAt(c+vec3(.05,0.,0.)),foldAt(c+vec3(0.,.05,0.)),foldAt(c+vec3(0.,0.,.05)))-f0_; gc*=foldK*20.; hx+=dot(gc,dFdx(c)); hy+=dot(gc,dFdy(c)); } vec3 g=sign(det)*(hx*r1+hy*r2); normalW=normalize(abs(det)*normalW-g*1.6); }
 }
 #endif
 #ifdef TONED
@@ -212,8 +224,15 @@ if(eRoom.z>0.){ vec2 rel=vPositionW.xz-eRoom.xy,d=max(eRoom.zw-abs(rel),0.),c=(f
 #endif
 { vec3 V=viewDirectionW,H=normalize(V+eSun.xyz); float sunV=clamp(aggShadow*2.-1.,0.,1.),floor0=0.,cs=eCloud.z*smoothstep(.5,.68,texture2D(cloudT,(vPositionW.xz+eSun.xz/max(eSun.y,.2)*160.)*eCloud.w+eCloud.xy).r); color.rgb*=1.-cs*sunV; sunV*=1.-cs*1.6; /* shadow of a passing cloud */ float ex=mix(160.,6.,rough*rough);
 #ifdef K_PERSON
+{ float nv=max(dot(normalW,V),0.),rm=pow(1.-nv,3.); vec3 lit=eSunC.rgb*sunV*(1.-eSun.w*.6);
+ if(eRoom.z>0.){ color.rgb*=.78+.40*(normalW.y*.5+.5); lit=eMood.rgb*.55; }
+ if(eKey.w>0.){ float kd=max(dot(normalW,eKey.xyz)*.82+.18,0.); vec3 bk=normalize(vec3(-eKey.x,.35,-eKey.z)); color.rgb=color.rgb*.60+baseColor.rgb*(vec3(1.06,.98,.90)*kd*.52+vec3(.55,.70,1.)*rm*max(dot(normalW,bk)+.35,0.)*.9)*eKey.w; vec3 hk=normalize(V+eKey.xyz); color.rgb+=pTint*pow(max(dot(normalW,hk),0.),mix(120.,8.,rough))*(1.-rough)*gloss*.55*eKey.w; lit=vec3(1.); }
+ else color.rgb+=baseColor.rgb*eHor.rgb*rm*.28;
+ if(dot(hairT,hairT)>.01){ vec3 T3=normalize(hairT),L3=eKey.w>0.?eKey.xyz:eRoom.z>0.?normalize(vec3(.2,1.,.1)+V*.3):eSun.xyz,hh=normalize(V+L3); float a1=dot(normalize(T3+normalW*.10),hh),a2=dot(normalize(T3-normalW*.22),hh); color.rgb+=lit*(vec3(.11)*pow(sqrt(max(1.-a1*a1,0.)),110.)+baseColor.rgb*.42*pow(sqrt(max(1.-a2*a2,0.)),26.))*smoothstep(-.1,.4,dot(normalW,L3)); }
+}
 { float tk=mod(floor(vTag*255.+.5),16.); if(tk==1.){ float nl=dot(normalW,eSun.xyz); color.rgb+=baseColor.rgb*vec3(.42,.12,.07)*eSunC.rgb*exp(-pow((nl-.02)*4.2,2.))*(1.-eSun.w)*.55; } }
 #endif
+color.rgb+=baseColor.rgb*eSunC.rgb*vec3(.55,.50,.42)*(.5-.5*normalW.y)*max(eSun.y,0.)*(1.-eSun.w)*(1.-eSunC.w*.6)*.24; /* sunlight bounced up off the ground */
 #if !defined(K_SKIN) || defined(K_SCALY) || defined(K_PERSON)
  color.rgb+=eSunC.rgb*pow(max(dot(normalW,H),0.),ex)*(1.-rough)*sunV*step(0.,dot(normalW,eSun.xyz))*mix(.35,1.1,gloss);
 
@@ -227,8 +246,17 @@ if(surf==1||facG>0.) sk=around(R,vPositionW,.06);
 #ifdef TONED
 sk=around(R,vPositionW,rough*rough); if(surf==7||surf==13) sk*=baseColor.rgb*1.45;
 #endif
+#ifdef K_PERSON
+if(eRoom.z>0.) sk=roomSoft(R,vPositionW,rough); else
+#endif
 if(eRoom.z>0.) sk=roomSky(R,vPositionW)*(surf==7||surf==13?baseColor.rgb*1.45:vec3(1.));
 sk*=.75+.25*aggShadow;
+#ifdef MIRRORS
+if(eMir.x>0.&&normalW.y>.8&&abs(vPositionW.y-eMir.y)<.35){ vec4 mr=texture2D(mirT,gl_FragCoord.xy*eMir.zw+normalW.xz*vec2(.12,.2)); float k=mr.a*eMir.x*(1.-smoothstep(.2,.35,abs(vPositionW.y-eMir.y)))*(1.-smoothstep(.25,.6,rough)); sk=mix(sk,mr.rgb,k); fr=mix(fr,max(fr,.16),k*step(.5,eRoom.z)); }
+#endif
+#ifdef K_PERSON
+sk*=pTint;
+#endif
 #ifdef CLEAR
 floor0=baseColor.r>.4?.05:.5; if(vDent>.12){ vec2 g=vLocal.xy*9.+vLocal.z*6.; float w1=abs(vnoise(g)-.5),w2=abs(vnoise(g*2.3+4.)-.5); float ck=(1.-smoothstep(.0,.035,min(w1,w2)))*min(1.,vDent*2.); color.rgb=mix(color.rgb,vec3(.75,.8,.82),ck); floor0=max(floor0,ck*.8); } clearA=fr+(1.-fr)*floor0; color.rgb=(sk*fr+color.rgb*(1.-fr)*floor0)/max(clearA,.001); fr=0.;
 #endif

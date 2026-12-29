@@ -8,6 +8,7 @@ void main(){ d=position; vec4 p=viewProjection*vec4(position*900.+eye,1.); gl_Po
 Effect.ShadersStore.skyFragmentShader = `precision highp float; varying vec3 d; uniform vec3 top,hor,sunC,sun; uniform float night,cloud,time,detail,storm; uniform sampler2D weaveT;
 ${ENV_GLSL}
 float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float bulk(vec2 q){ return texture2D(weaveT,q).r*.74+texture2D(weaveT,q*3.3+.37).g*.19+.035; }
 float bank(vec2 q){ return texture2D(weaveT,q).r*.74+texture2D(weaveT,q*3.3+.37).g*.19+texture2D(weaveT,q*9.1-.21).g*.07; }
 void main(){ vec3 r=normalize(d); float y=max(r.y,0.);
  vec3 c=mix(hor,top,1.-pow(1.-y,3.2)); float s=max(dot(r,sun),0.);
@@ -16,10 +17,19 @@ void main(){ vec3 r=normalize(d); float y=max(r.y,0.);
   float mw=1.-abs(dot(r,normalize(vec3(.55,.35,-.75)))); c+=vec3(.07,.08,.13)*pow(max(mw,0.),5.)*texture2D(weaveT,r.xz*.9).g*night; }
  /* the moon: a lit ball with dark seas and a soft halo */
  { vec3 M=-sun,X=normalize(cross(M,vec3(0.,1.,.01))),Y=cross(X,M); float mz=dot(r,M); vec2 u=vec2(dot(r,X),dot(r,Y))/.030; float l=length(u); if(mz>0.&&l<1.){ float z=sqrt(1.-l*l),lit=smoothstep(-.05,.35,dot(vec3(u,z),normalize(vec3(.62,.25,.62)))),sea=smoothstep(.45,.75,texture2D(weaveT,u*.11+.63).r),pit=texture2D(weaveT,u*.42+.2).g; c=mix(c,vec3(.98,.96,.90)*(.10+1.05*lit*(1.-sea*.38)*(.82+.3*pit)),smoothstep(1.,.93,l)*night); } c+=vec3(.55,.65,.9)*(pow(max(mz,0.),420.)*.32+pow(max(mz,0.),30.)*.10)*night; }
+#ifdef VOLUME
+ /* Clouds with real depth: ten steps through the layer, each lit by how much cloud lies between it and the sun. */
+ if(detail>.5&&r.y>.015){ vec2 q0=r.xz/(r.y+.10)*.085,to=sun.xz/(max(sun.y,0.)+.3)*.016; float th=mix(.60,.27,cloud),day=1.-night,T=1.,j=h(gl_FragCoord.xy); vec3 acc=vec3(0.),L=(sunC*.72+hor*.34+.16)*day+vec3(.11,.13,.20)*night,S=mix(hor,top,.4)*mix(.66,.42,storm)*(day*.9+.1)+vec3(.02,.025,.045)*night;
+  float ci=texture2D(weaveT,vec2(q0.x*.21+q0.y*.09,q0.y*.75)+.5).r*texture2D(weaveT,vec2(q0.x*.5,q0.y*1.9)).a; c=mix(c,hor*.55+sunC*.45*day+.08*day,smoothstep(.22,.55,ci)*.42*smoothstep(.05,.35,r.y)*(1.-storm));
+  for(int i=0;i<10;i++){ float u=(float(i)+j)*.1; vec2 q=q0*(1.+u*.15)+eCloud.xy*.5; float b=bulk(q)+(texture2D(weaveT,q*9.1-.21).g-.5)*.17,d=clamp((b-th-.20*u*u)*smoothstep(0.,.10,u)*7.,0.,1.); if(d<.01) continue;
+   float sh=max(bulk(q+to*(1.-u*.5))-th-.20*(u+.15)*(u+.15),0.)*7.,li=(.30+.70*exp(-sh*.75))*(.50+.50*u)+(b-bulk(q+to))*2.2*(1.-night); vec3 cc=mix(S,L*1.12,clamp(li,0.,1.)*(1.-storm*.55))+sunC*pow(s,9.)*(1.-d)*.8*(1.-storm); float a=1.-exp(-d*1.1); acc+=T*a*cc; T*=1.-a; if(T<.03) break; }
+  float o=1.-T,ed=smoothstep(.015,.14,r.y); if(o>.001) c=mix(c,mix(acc/o,hor,smoothstep(.22,.02,r.y)*.6),o*ed); }
+#else
  if(detail>.5&&r.y>.015){ vec2 q=r.xz/(r.y+.10)*.085+eCloud.xy*.5; float th=mix(.595,.24,cloud),b=bank(q),a=smoothstep(th,th+.16,b)*smoothstep(.015,.14,r.y),day=1.-night;
   /* thin high cloud behind */ float ci=texture2D(weaveT,vec2(q.x*.21+q.y*.09,q.y*.75)+.5).r*texture2D(weaveT,vec2(q.x*.5,q.y*1.9)).a; c=mix(c,hor*.55+sunC*.45*day+.08*day,smoothstep(.22,.55,ci)*.42*smoothstep(.05,.35,r.y)*(1.-storm));
   vec2 to=normalize(sun.xz/(max(sun.y,0.)+.25)-r.xz/(r.y+.25)+.0001)*.015; float b2=bank(q+to),thick=clamp((b-th)*3.2,0.,1.),lit=clamp(.64+(b-b2)*6.5,0.,1.)*mix(1.,.55,thick);
   vec3 L=(sunC*.62+hor*.35+.14)*day+vec3(.10,.12,.18)*night,S=mix(hor,top,.35)*mix(.72,.46,storm)*(day*.9+.1)+vec3(.02,.025,.045)*night; vec3 cc=mix(S,L,lit*(1.-storm*.55)); cc+=sunC*pow(s,9.)*(1.-thick)*.7*(1.-storm); cc=mix(cc,hor,smoothstep(.22,.02,r.y)*.6); c=mix(c,cc,a*.95); }
+#endif
  gl_FragColor=vec4(grade(c),1.); }`;
 
 const C = (h: string) => Color3.FromHexString(h);
@@ -52,6 +62,8 @@ export class Sky {
     scene.fogMode = Scene.FOGMODE_LINEAR; scene.clearColor = new Color4(0, 0, 0, 1); this.setDetail(true);
   }
   private detail = true;
+  /** Clouds with real depth, an optional extra. */
+  setVolume(on: boolean) { this.mat.setDefine('VOLUME', on); }
   setDetail(on: boolean) { this.detail = on; this.mat.setFloat('detail', on ? 1 : 0); }
   /** Colour grading for the hour and weather, plus the light every shader reads. */
   private mood(top: Color3, hor: Color3, sun: Color3) {

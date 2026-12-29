@@ -3,8 +3,9 @@ Every point keeps its canonical place C (decimetres on the standard body), so on
 import numpy as np
 import bpy
 from mathutils.bvhtree import BVHTree
+from mathutils.kdtree import KDTree
 from mathutils import Vector
-CLOTH, SKIN, HAIR, EYE, DENIM, LEATHER, WOOL, KNIT, METAL, RUBBER, CAMO, STRIPE = range(12)
+CLOTH, SKIN, HAIR, EYE, DENIM, LEATHER, WOOL, KNIT, METAL, RUBBER, CAMO, STRIPE, SATIN, SEQUIN, PATENT, VELVET = range(16)
 
 def ramp(x, a, b): t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
 def tris(F): return np.array([t for f in F for t in (([f[0], f[1], f[2]], [f[0], f[2], f[3]]) if len(f) == 4 else (f,))])
@@ -48,14 +49,33 @@ class Part:
     def edge(s):
         """Border edges, in the direction of their triangle."""
         e = np.concatenate([s.F[:, [0, 1]], s.F[:, [1, 2]], s.F[:, [2, 0]]]); have = {(a, b) for a, b in e.tolist()}; return np.array([x for x in e.tolist() if (x[1], x[0]) not in have], int).reshape(-1, 2)
-    def shell(s, ease, hem=0.006, lift=None):
+    def shell(s, ease, hem=0.006, lift=None, neat=False):
         """Moves outward and folds the edges in, so cloth has a thickness."""
-        if s.keep < 1: s.tidy(); r = s.simplify(s.keep); s.P, s.C, s.W, s.F, s.N, s.far, s.keep = r.P, r.C, r.W, r.F, r.N, min(1, s.far / s.keep), 1.0
+        if s.keep < 1:
+            s.trim(.013) if neat else s.tidy(); r = s.simplify(s.keep); s.P, s.C, s.W, s.F, s.N, s.far, s.keep = r.P, r.C, r.W, r.F, r.N, min(1, s.far / s.keep), 1.0
+            if neat: s.trim(.007)
         n = s.normals() if s.N is None else s.N; ez = np.broadcast_to(np.asarray(ease, float), len(s.P)); s.P = s.P + n * ez[:, None]
         if hem:
             e = s.edge()
             if len(e): b = np.unique(e); at = {v: i for i, v in enumerate(b.tolist())}; k = len(s.P); m = len(b); g = [[at[x] for x in q] for q in e.tolist()]; s.P = np.vstack([s.P, s.P[b], s.P[b] - n[b] * hem]); s.C = np.vstack([s.C, s.C[b], s.C[b]]); s.W = np.vstack([s.W, s.W[b], s.W[b]]); s.F = np.vstack([s.F, [t for a, d in g for t in ([k + d, k + a, k + m + a], [k + d, k + m + a, k + m + d])]])
         k = len(n); s.N = None; m = s.normals(); m[:k] = n; s.N = m; return s
+    def lined(s, where):
+        """Gives the triangles that pass the test an inside face, for collars and hems one can look into."""
+        F = s.F[where(s.C[s.F].mean(1))]
+        if not len(F): return s
+        u, inv = np.unique(F, return_inverse=True); k = len(s.P); n = s.normals() if s.N is None else s.N; s.P = np.vstack([s.P, s.P[u] - n[u] * .0008]); s.C = np.vstack([s.C, s.C[u]]); s.W = np.vstack([s.W, s.W[u]]); s.N = np.vstack([n, -n[u]]); s.F = np.vstack([s.F, inv.reshape(-1, 3)[:, ::-1] + k]); return s
+    def trim(s, reach):
+        """Smooths every border by distance along it, in metres, however its points are spaced."""
+        e = s.edge(); nxt = dict(e.tolist()); c = np.bincount(e.ravel(), minlength=len(s.P)) if len(e) else []; left = {a for a in nxt if c[a] == 2}; P0 = s.P.copy(); moved = np.zeros(len(s.P), bool)
+        while left:
+            a = left.pop(); loop = [a]; b = nxt[a]
+            while b in left: left.discard(b); loop.append(b); b = nxt[b]
+            if b != a or len(loop) < 5: continue
+            Q = P0[loop]; d = np.linalg.norm(np.roll(Q, -1, 0) - Q, axis=1); at = np.concatenate([[0], np.cumsum(d)[:-1]]); L = d.sum(); m = max(12, int(L / .0025)); t = np.arange(m) * L / m; R = np.stack([np.interp(t, np.append(at, L), np.append(Q[:, k], Q[0, k])) for k in range(3)], 1); r = min(reach, L / 14) / (L / m); w = int(np.ceil(r * 2.5)); g = np.exp(-.5 * (np.arange(-w, w + 1) / max(r, 1e-6)) ** 2); g /= g.sum()
+            S = sum(np.roll(R, k - w, 0) * g[k] for k in range(2 * w + 1)); s.P[loop] = np.stack([np.interp(at, np.append(t, L), np.append(S[:, k], S[0, k])) for k in range(3)], 1); moved[loop] = True
+        ring = np.zeros(len(s.P), bool)
+        for _ in range(2): f = (moved | ring)[s.F].any(1); ring[s.F[f].ravel()] = True
+        return s.smooth(5, .5, (ring & ~moved).astype(float))
     def tidy(s, times=4):
         """Evens out the border line."""
         e = s.edge()
@@ -71,9 +91,9 @@ class Part:
 
 def near(A, B):
     """For each point of A, its nearest point of B and the distance."""
-    I, D = [], []
-    for k in range(0, len(A), 1500): d = ((A[k:k + 1500, None] - B[None]) ** 2).sum(-1); i = d.argmin(1); I.append(i); D.append(np.sqrt(d[np.arange(len(i)), i]))
-    return np.concatenate(I), np.concatenate(D)
+    t = KDTree(len(B))
+    for i, b in enumerate(B.tolist()): t.insert(b, i)
+    t.balance(); r = [t.find(a) for a in A.tolist()]; return np.array([x[1] for x in r], int), np.array([x[2] for x in r])
 
 def join(parts):
     P = np.vstack([p.P for p in parts]); return P, np.vstack([(p.normals() if p.N is None else p.N) for p in parts]), np.vstack([p.C for p in parts]), np.vstack([p.W for p in parts]), np.vstack([np.tile(p.col, (len(p.P), 1)) if p.col.ndim == 1 else p.col for p in parts]), np.concatenate([np.full(len(p.P), p.kind + 16 * p.slot) for p in parts]), np.vstack([p.F + o for p, o in zip(parts, np.cumsum([0] + [len(p.P) for p in parts[:-1]]))])
