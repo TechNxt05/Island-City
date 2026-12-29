@@ -50,7 +50,8 @@ export class Cast {
   private trim(id: string) { this.worn = [...this.worn.filter((w) => w !== id), id]; for (const w of this.worn.slice(0, -5)) if (this.rig.drop(w)) { this.coming.delete(w); this.worn.splice(this.worn.indexOf(w), 1); } }
   private here: string[] = []; private few!: () => void;
   /** Settles once enough street people have arrived to fill a street. */
-  first = new Promise<void>((ok) => { this.few = ok; });
+  first = new Promise<void>((ok) => { this.few = () => { this.arrived = true; ok(); }; });
+  /** False until then: the streets stay empty rather than fill with stand-ins. */ arrived = false;
   /** Fetches the street people: three at a time until there are enough for a street, then one by one with a pause, to keep play smooth. */
   async more() {
     const list = [...ORDER], one = async (lead: boolean) => { for (;;) { if (this.here.length >= 8) { if (!lead) return; await new Promise((r) => setTimeout(r, 250)); } const id = list.shift(); if (!id) return; try { await this.rig.add(`cast/street-${id.replace('/', '-').toLowerCase()}.bin`, id); this.here.push(id); if (this.here.length === 8) this.few(); } catch (e) { console.warn('A street person did not load', id, e); } } };

@@ -2,7 +2,7 @@
 // Usage: node tools/look.mjs tools/smoke.mjs <output folder> [url]
 export default async ({ page, shot, sleep, ev }) => {
   const check = (n, ok, extra = '') => { console.log(ok ? 'ok  ' : 'FAIL', n, extra); if (!ok) process.exitCode = 1; };
-  await page.click('.title .btn.go'); await sleep(1500); check('starts on foot', await ev(() => game.started && game.player.grounded && !game.player.vehicle));
+  await page.click('.title .btn.go'); await page.waitForFunction(() => game.started, null, { timeout: 20000 }); await sleep(1500); check('starts on foot', await ev(() => game.started && game.player.grounded && !game.player.vehicle));
   await page.keyboard.down('KeyW'); await sleep(900); const walk = await ev(() => game.player.speed); await page.keyboard.up('KeyW'); check('walks', walk > 2, walk.toFixed(1) + ' m/s');
   await ev(() => { const v = game.fleet.spawnAt('sports', -190, -203, -Math.PI / 2, '#d8433f'), d = v.door(1); game.player.teleport({ x: d.x, y: v.pos.y + 0.2, z: d.z }); }); await sleep(300); await page.keyboard.press('KeyF'); await sleep(300); check('enters a car', await ev(() => !!game.player.vehicle));
   await page.keyboard.down('KeyW'); await sleep(2200); const sp = await ev(() => game.player.vehicle.speed); await page.keyboard.up('KeyW'); check('drives', sp > 12, (sp * 3.6).toFixed(0) + ' km/h');
