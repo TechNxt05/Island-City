@@ -4,6 +4,7 @@ import { type V3 } from '../core/math';
 import { MAIN, fields, heightAt, type Field } from './terrain';
 import type { RenderTargetTexture } from '@babylonjs/core/Materials/Textures/renderTargetTexture';
 import type { Sky } from './sky';
+import { openSea } from './edge';
 import { ENV_GLSL, env } from '../gfx/env';
 import { DEPTH_GLSL, WAVE_GLSL, packDepth, swellAt, waveHeight } from './waves';
 import { ripples, weave } from '../gfx/noise';
@@ -30,7 +31,7 @@ void main(){ vec3 V=eye-w; float D=length(V); V/=D; vec2 P=w.xz; float depth=sea
  float l1=texture2D(weaveT,P*.055+time*vec2(.004,.003)+a*.02).b,l2=texture2D(weaveT,P*.16-time*vec2(.006,.002)).b,fz=texture2D(weaveT,P*.012).a,lace=l1*.6+l2*.4,d=depth+sw.z*sw.w*.6;
  float wash=smoothstep(1.1,.05,d+.28*sin(time*.8+fz*18.)),roll=smoothstep(.6,1.,sin(d*2.9+time*1.05+fz*9.))*smoothstep(3.4,.5,d),cap=smoothstep(.72,1.,sw.z*.75+a.x*.3)*smoothstep(.95,1.7,rough+sw.w*.25)*.7;
  float want=clamp(wash*1.05+roll*.62+cap,0.,1.),foam=smoothstep(1.-want,1.38-want,lace)*step(.01,want)*clamp(1.4-D/500.,0.,1.); col=mix(col,vec3(.96,.98,.98)*light*(.6+.4*shade),foam*.9);
- float al=mix(.30,.80,1.-exp(-max(depth,0.)*.3)); al=max(al,max(fr,foam*.9)); if(eye.y<0.){ /* from below: a bright round window straight up, a mirror of the deep further out */ float up=smoothstep(.48,.80,-V.y+(a.x+b.y)*.10+c.x*.06); col=mix(fogC*.85,mix(vec3(.42,.86,.92),vec3(.92,1.,1.),pow(max(dot(-V,sun),0.),24.))*light,up)+vec3(.35,.6,.6)*light*pow(max(l1*l2*1.7,0.),4.)*(.25+up*.6); al=.92; }
+ float al=mix(.30,.80,1.-exp(-max(depth,0.)*.3)); al=max(al,max(fr,foam*.9)); al=mix(al,1.,smoothstep(34.,45.,depth)); /* no sea floor is drawn under the open sea, so nothing may show through */ if(eye.y<0.){ /* from below: a bright round window straight up, a mirror of the deep further out */ float up=smoothstep(.48,.80,-V.y+(a.x+b.y)*.10+c.x*.06); col=mix(fogC*.85,mix(vec3(.42,.86,.92),vec3(.92,1.,1.),pow(max(dot(-V,sun),0.),24.))*light,up)+vec3(.35,.6,.6)*light*pow(max(l1*l2*1.7,0.),4.)*(.25+up*.6); al=.92; }
  float fg=clamp((D-fogR.x)/(fogR.y-fogR.x),0.,1.); col=mix(col,fogC,fg)+sunHaze(-V)*fg; gl_FragColor=vec4(grade(col),mix(al,1.,fg)); }`;
 
 export class Water {
@@ -51,7 +52,7 @@ export class Water {
   update(dt: number, eye: V3, sky: Sky) {
     this.time += dt; this.survey(eye); const m = this.mat, s = this.scene; this.rough += (1 + sky.wet * 0.6 - this.rough) * Math.min(1, dt * 0.15); m.setFloat('rough', this.rough);
     m.setFloat('time', this.time); m.setVector3('eye', new Vector3(eye.x, eye.y, eye.z)); m.setVector3('sun', sky.dir); m.setColor3('sunC', sky.sun.diffuse.scale(sky.sun.intensity)); m.setColor3('sky', Color3.Lerp(sky.fog, new Color3(0.4, 0.62, 0.85), 0.35 * (1 - sky.night)));
-    if (this.mirror) m.setMatrix('mirM', this.mirror.getReflectionTextureMatrix()); m.setFloat('mirK', this.mirror && this.mirrorOn ? 1 : 0); m.setColor3('fogC', s.fogColor); m.setArray2('fogR', [s.fogStart, s.fogEnd]); this.light = 0.18 + 0.82 * (1 - sky.night) * (1 - sky.wet * 0.35); m.setFloat('light', this.light); /* seen through deep water where the sea floor is no longer drawn */ s.clearColor.set(0.02 * this.light, 0.15 * this.light, 0.27 * this.light, 1);
+    if (this.mirror) m.setMatrix('mirM', this.mirror.getReflectionTextureMatrix()); m.setFloat('mirK', this.mirror && this.mirrorOn ? 1 : 0); m.setColor3('fogC', s.fogColor); { const k = sky.underwater ? 0 : openSea(eye.x, eye.z) * (1 - sky.wet) * (1 - sky.haze); m.setArray2('fogR', [s.fogStart * (1 + k * 3), s.fogEnd * (1 + k * 5)]); /* far from land the water stays blue up to the horizon */ } this.light = 0.18 + 0.82 * (1 - sky.night) * (1 - sky.wet * 0.35); m.setFloat('light', this.light); /* seen through deep water where the sea floor is no longer drawn */ s.clearColor.set(0.02 * this.light, 0.15 * this.light, 0.27 * this.light, 1);
   }
   /** Gives another shader the same waves, sea floor and light. */
   share(m: ShaderMaterial) { const a = this.area ?? MAIN; m.setFloat('time', this.time); m.setFloat('rough', this.rough); m.setFloat('light', this.light); m.setTexture('depthT', this.depth(a)); m.setVector3('area', new Vector3(a.cx, a.cz, a.half)); }

@@ -97,3 +97,6 @@ table{width:100%;border-collapse:collapse}td,th{padding:8px 6px;text-align:left;
 @media (max-height:540px){.app i{width:48px;height:48px}.apps{gap:9px 8px}.still .panel{padding:0}.still .panel h2{font-size:28px}.still .line{padding-top:3px;font-size:16px}.still .tabs{margin:0 14px 8px;padding:0}.still .tabs .btn{font-size:18px;padding:9px 12px}.still .fullmap canvas,.still .mapkey{height:calc(100dvh - 160px)}.handset .panel{width:334px;height:100dvh;margin:0 20px 0 0;border-width:0 6px}.face b{font-size:40px}.face{margin:0 0 8px}.wheel>svg{width:96dvh;height:96dvh}}
 .touch .gps{padding:4px 8px;font-size:14px}.touch .gps b{font-size:17px}.touch .gps .ico{width:17px;height:17px}
 .hud{transition:opacity .15s}#ui:has(>.still) .hud,#ui:has(>.wheel:not([hidden])) .hud{opacity:0}.gps b,.gps span{white-space:nowrap}.more{margin-top:18px}
+
+/* Shown when the game cannot go on */
+.halt{position:absolute;inset:0;z-index:99;display:grid;place-content:center;justify-items:center;gap:14px;padding:24px;text-align:center;color:#f4f1ea;background:rgba(12,16,24,.9);pointer-events:auto}.halt h2{margin:0;font-size:38px}.halt p{margin:0;font-size:19px;max-width:34ch}

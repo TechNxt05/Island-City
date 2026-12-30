@@ -1,4 +1,6 @@
 import { islePaved } from '../dino/layout';
+import { Trouble } from '../core/trouble';
+import { Border } from '../world/edge';
 import { PADS, onDrive } from '../world/layout';
 import { buildHomes } from '../world/homes';
 import { Homes } from './homes';
@@ -201,8 +203,9 @@ export class Game {
   private jumpHeld = false;
   private fixed(dt: number) {
     const i = this.input.axes, pl = this.player, v = pl.vehicle;
-    if (v) { const c = v.phys.controls, k = v.kind, off = pl.dead || !this.started; c.brake = this.frozen ? 1 : 0; c.steer = off ? 0 : i.x; c.throttle = this.frozen || off ? 0 : i.gas - i.brake; if (k === 'car' || k === 'boat') { c.handbrake = i.hold; c.boost = false; } else c.lift = off ? 0 : i.up; }
-    this.fleet.step(dt); pl.step(dt, this.started ? { x: i.x, y: i.y, camYaw: this.camera.yaw, sprint: i.sprint, jump: this.jumpHeld, up: i.up } : { x: 0, y: 0, camYaw: 0, sprint: false, jump: false, up: 0 }, this.inside ? -99 : poolAt(pl.pos.x, pl.pos.y, pl.pos.z) ?? this.water.heightAt(pl.pos.x, pl.pos.z)); this.jumpHeld = false; if (v) { const p = v.pos; pl.pos = { ...p }; }
+    if (v) { const c = v.phys.controls, k = v.kind, off = pl.dead || !this.started; c.brake = this.frozen ? 1 : 0; c.steer = off ? 0 : i.x; c.throttle = this.frozen || off ? 0 : i.gas - i.brake; if (k === 'car' || k === 'boat') { c.handbrake = i.hold; c.boost = false; } else c.lift = off ? 0 : i.up; if (this.border.home != null && k !== 'car' && !off) { c.steer = this.border.steer(v.yaw); c.throttle = Math.max(0.7, c.throttle); if (v.pos.y < 40) c.lift = Math.max(k === 'sub' ? -1 : 0, c.lift ?? 0); } }
+    const home = this.border.home, lost = home != null && !v && !pl.dead;
+    this.fleet.step(dt); pl.step(dt, this.started ? { x: lost ? 0 : i.x, y: lost ? 1 : i.y, camYaw: lost ? home! : this.camera.yaw, sprint: i.sprint, jump: this.jumpHeld, up: i.up } : { x: 0, y: 0, camYaw: 0, sprint: false, jump: false, up: 0 }, this.inside ? -99 : poolAt(pl.pos.x, pl.pos.y, pl.pos.z) ?? this.water.heightAt(pl.pos.x, pl.pos.z)); this.jumpHeld = false; if (v) { const p = v.pos; pl.pos = { ...p }; }
   }
   /** What the end screen says instead of the usual, set by whatever is about to hurt the player. */ fate: { title: string; text: string } | null = null;
   /** Armour only helps against attacks, not falls or drowning. */
@@ -233,6 +236,7 @@ export class Game {
     } else this.hud.prompt = null;
     if (pl.air <= 0) this.hurt(dt * 18); if (veh?.dead && veh.kind === 'car' && veh.pos.y < 0) this.toggleVehicle(); if (!pl.dead && pl.health < 60 && this.time - this.hurtAt > 7) pl.health = Math.min(60, pl.health + dt * 4);
     st.count('playtime', dt); if (veh) st.count('distance', Math.abs(veh.speed) * dt); this.story.update(dt); this.races.update(dt); this.jobs.update(dt); this.homes.update(dt); this.scenic.cable(dt); this.garage.update(dt); this.showroom.update(dt); this.saveT -= dt; if (this.saveT <= 0) { this.saveT = 30; if (!this.inside) void this.save(); } this.weatherT -= dt; if (this.weatherT <= 0) this.rollWeather();
+    if (this.inside) this.border.home = null; else { const f = this.focus, b = this.border; b.update(f.x, f.z); if (b.home != null) this.hud.warn('Open sea. Turning back to the island'); else if (b.near) this.hud.warn('Nothing but open sea ahead. Turn back'); }
     const goal = this.goals()[0]?.p ?? null; if (this.races.active) this.map.route = this.races.def!.line; else this.map.update(dt, goal); this.beacons(dt);
   }
   /** Trains move on the clock, so they are placed once per frame and carry their passenger with them. */
@@ -290,7 +294,28 @@ export class Game {
   /** Lowers the internal resolution when frames run long, raises it again when there is room. */
   private adapt(raw: number) { this.peak = Math.max(this.peak * (1 - Math.min(1, raw * 0.4)), raw * 1000); if (!this.settings.autoRes || raw > 0.5) return; if (this.running && this.started && !this.paused) { const n = this.eased; this.eased = ease(n, raw, this.fps, this.res > (1.6 / (this.preset.res * sharpness()))); if (this.eased.rest > n.rest) { void this.applyExtras(); this.toast('One extra effect was rested to keep the game smooth. Changing a setting brings it back.', 'info'); } } this.resT += raw; if (this.resT < 1.5) return; this.resT = 0; const base = 1 / (this.preset.res * sharpness()), max = base * 1.75; let r = this.res; if (this.fps < 38) r = Math.min(max, r * 1.12); else if (this.fps > 56) r = Math.max(base, r / 1.08); if (Math.abs(r - this.res) > 0.01) { this.res = r; this.engine.setHardwareScalingLevel(r); } }
   get resolution() { return 1 / this.res; }
-  start() { this.engine.runRenderLoop(() => this.frame()); }
+  /** The border of the sea. */ border = new Border();
+  trouble = new Trouble(typeof localStorage === 'undefined' ? null : localStorage);
+  start() {
+    this.engine.runRenderLoop(() => this.guarded());
+    /* the graphics card can take its memory back, after sleep for example; the engine repairs the picture by itself when it is returned */
+    let gone = 0; this.engine.onContextLostObservable.add(() => { this.trouble.write('Graphics context lost', this.situation()); gone = window.setTimeout(() => this.halt(), 8000); }); this.engine.onContextRestoredObservable.add(() => clearTimeout(gone));
+  }
+  private halted = false;
+  /** Runs a frame so that an error costs one frame, not the whole game. */
+  private guarded() {
+    if (this.halted) return; try { this.frame(); this.trouble.fine(); } catch (e) {
+      console.error(e); const over = this.trouble.failed(e, this.situation(), performance.now() / 1000); this.input.endFrame(); if (over) return this.halt(); try { this.scene.render(); } catch { /* the next frame tries again */ }
+    }
+  }
+  /** Where the player was and what they were doing, for the error report. */
+  private situation() { try { const p = this.focus, v = this.player.vehicle; return `${this.inside ? 'in ' + this.inside.room.id : `at ${Math.round(p.x)}, ${Math.round(p.y)}, ${Math.round(p.z)}`}; ${v ? 'driving ' + v.def.id : 'on foot'}; race ${this.races?.def?.id ?? 'none'}, count ${this.races?.count?.toFixed(1) ?? 0}; mission ${this.story?.run?.m.id ?? 'none'}; ${this.settings.quality}`; } catch { return 'unknown'; } }
+  /** The game cannot go on: saves and offers a fresh start. */
+  halt() {
+    if (this.halted) return; this.halted = true; this.input.enabled = false; this.input.unlock(); try { this.audio.mute(true); } catch { /* silent anyway */ }
+    const box = document.createElement('div'), go = document.createElement('button'); box.className = 'halt'; box.setAttribute('role', 'alertdialog'); box.innerHTML = '<h2>The game ran into a problem</h2><p>Saving your progress.</p>'; go.className = 'btn go'; go.textContent = 'Restart the game'; go.disabled = true; go.onclick = () => location.reload(); box.append(go); document.getElementById('ui')!.append(box);
+    const said = box.querySelector('p')!, ready = (t: string) => { said.textContent = t; go.disabled = false; go.focus(); }; void Promise.race([this.save().catch(() => false), new Promise<boolean>((r) => setTimeout(() => r(false), 4000))]).then((ok) => ready(ok ? 'Your progress is saved. Restarting takes a few seconds.' : 'Restarting takes a few seconds. You continue from your last save.'));
+  }
   /** The longest recent frame, in milliseconds. */ private peak = 0;
   /** Everything the frame monitor shows. */
   meter() { const q = this.report(), m = (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory; return `${Math.round(q.fps)} FPS · ${this.frameMs.toFixed(1)} ms, longest ${Math.round(this.peak)} ms · ${q.draws} draw calls · ${Math.round(q.tris / 1000)}k triangles · resolution ${Math.round(q.res * 100)}%${m ? ` · ${Math.round(m.usedJSHeapSize / 1048576)} MB` : ''}`; }

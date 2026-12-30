@@ -84,7 +84,10 @@ export class CarBody implements Drivable {
   step(dt: number) {
     const s = this.spec, b = this.body, c = this.controls;
     const active = Math.abs(c.throttle) > 0.01 || c.brake > 0.01 || Math.abs(c.steer) > 0.01;
-    if (b.isSleeping() && !active) { this.speed = this.slip = 0; return; }
+    if (b.isSleeping() && !active) {
+      // A resting car that another one moves is given its suspension back at once, or it would sink through its wheels.
+      const m = b.linvel(); if (Math.hypot(m.x, m.y, m.z) < 0.03) { this.speed = this.slip = 0; return; } b.wakeUp(); this.idle = 0;
+    }
     if (active) b.wakeUp();
 
     const q = b.rotation(), vel = b.linvel();
@@ -105,7 +108,7 @@ export class CarBody implements Drivable {
     } else if (c.throttle < 0) {
       if (this.speed > 1) brake = -c.throttle * s.brake;
       else drive = c.throttle * s.accel * 0.6 * Math.max(0, 1 - v / (s.top * 0.28));
-    } else brake = Math.max(brake, 0.9 + v * 0.02);
+    } else brake = Math.max(brake, v < 0.6 ? 6 : 0.9 + v * 0.02); // standing cars hold on a slope
     drive *= this.power * (0.55 + 0.45 * this.surface);
 
     const front = s.drive !== 'rear', rear = s.drive !== 'front', n = (front ? 2 : 0) + (rear ? 2 : 0);
@@ -145,8 +148,10 @@ export class CarBody implements Drivable {
     }
 
     this.idle = !active && v < 0.15 && this.grounded === 4 ? this.idle + dt : 0;
-    if (this.idle > 1.2) { b.sleep(); this.idle = 0; }
+    if (this.idle > 1.2) { this.idle = 0; if (!this.jostled()) b.sleep(); }
   }
+  /** Touching something that is still moving or being driven. Resting then would switch off the suspension while the other one keeps this body awake. */
+  private jostled() { let on = false; this.phys.world.contactPairsWith(this.collider, (c) => { const o = c.parent(); if (o && o.isDynamic() && !o.isSleeping()) on = true; }); return on; }
 
   private flipped = 0;
   /** Puts the car upright where it stands. */
