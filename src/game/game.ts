@@ -18,13 +18,13 @@ import { Candidates } from '../gfx/candidates';
 import { loadModels } from '../gfx/models';
 import { GROUPS, Physics, RAPIER } from '../physics/physics';
 import { GRID, HALF } from '../world/layout';
-import { buildTerrain, heightAt, rapierHeights } from '../world/terrain';
+import { buildTerrain, heightAt, normalAt, rapierHeights, surfaceAt } from '../world/terrain';
 import { buildGround, buildRoadMeshes } from '../world/ground';
 import { Statics, TREE_LOD } from '../world/statics';
 import { buildCity } from '../world/city';
 import { buildLandmarks } from '../world/landmarks';
 import { buildNature } from '../world/nature';
-import { Sky } from '../world/sky';
+import { Sky, forecast } from '../world/sky';
 import { Water } from '../world/water';
 import { Wakes } from '../world/wake';
 import { SeaLife } from './sealife';
@@ -123,7 +123,7 @@ export class Game {
     const save = await loadSave(); this.hasSave = !!save; this.state = new State(save); const ui = document.getElementById('ui')!; this.audio = new Sound(this); this.traffic = new Traffic(this); this.peds = new Peds(this); this.police = new Police(this); this.races = new Races(this); this.combat = new Combat(this); this.combat.sources.push(() => this.peds.targets(), () => this.police.targets()); this.isle = new Isle(this); this.life = new Life(this); this.story = new Story(this); this.jobs = new Jobs(this); this.garage = new Garage(this); this.interact = new Interact(this); this.rail = new Rail(this, this.line); this.map = new GameMap(this); this.hud = new Hud(this, ui); this.touch = new Touch(this, ui); turnScreen(ui, () => { if (this.started && !this.paused) this.pauseMenu(); }); this.menus = new Menus(this, ui); this.lifeMenus = new LifeMenus(this); this.arsenal = new Arsenal(this, ui); this.signals = new Signals(this.scene); this.glow = new Glow(this.scene, lamps); this.markers = new Markers(this.scene); this.wheel = new Wheel(this.bank);
     TREASURE.forEach((t, i) => { const y = t.y != null ? heightAt(t.x, t.z) + 1.5 : this.groundAt(t.x, t.z) + 1.1, m = this.bank.instance('gem', (g) => { g.cyl(0, 0, 0, 0, 0.42, 0.5, [255, 122, 69], { seg: 6 }); g.cyl(0, 0.5, 0, 0.42, 0.2, 0.22, [255, 170, 110], { seg: 6 }); }); m.position.set(t.x, y, t.z); m.setEnabled(false); this.gems[i] = { m, y }; });
     this.chute = this.bank.instance('chute', (g) => { for (let k = -4; k <= 4; k++) g.box(k * 0.5, 4.3 - k * k * 0.075, 0, 0.26, 0.05, 0.95, k % 2 ? [255, 122, 69] : [250, 246, 236]); for (const k of [-1, 1]) for (const e of [-0.8, 0.8]) g.box(k * 0.9, 2.7, e * 0.5, 0.015, 1.3, 0.015, [60, 60, 70]); }); this.chute.setEnabled(false);
-    const b = this.bus, pl = this.player; b.on('busted', () => void this.busted()); b.on('explode', ({ at }) => this.audio.boom(at)); b.on('crash', ({ v, dv }) => this.audio.crash(v.pos, dv)); b.on('ko', () => this.state.count('knockouts')); b.on('crime', ({ type }) => { if (type !== 'theft' && type !== 'restricted') this.lastAggro = this.time; }); let stars = 0; b.on('wanted', (n) => { if (n > stars) { this.audio.beep(740, 0.18); this.hud.wanted(n); } stars = n; });
+    const b = this.bus, pl = this.player; b.on('busted', () => void this.busted()); b.on('explode', ({ at }) => this.audio.boom(at)); b.on('crash', ({ v, dv }) => this.audio.crash(v.pos, dv)); b.on('ko', () => this.state.count('knockouts')); b.on('crime', ({ type }) => { if (type !== 'theft' && type !== 'restricted') this.lastAggro = this.time; }); this.sky.onBolt = (a, d) => this.audio.thunder(a, d); let stars = 0; b.on('wanted', (n) => { if (n > stars) { this.audio.beep(740, 0.18); this.hud.wanted(n); } stars = n; });
     pl.onFall = (d) => { if (pl.chute) return; this.hurt((d - 5) * 7); this.audio.thud(pl.pos, d * 2); }; pl.onSplash = () => { this.audio.splash(); this.fx.splash({ x: pl.pos.x, y: poolAt(pl.pos.x, pl.pos.y, pl.pos.z) ?? 0.2, z: pl.pos.z }, 30); };
     this.onRecord = (race, value) => { if (this.settings.name) void submit(race, this.settings.name, value); };
     this.input.onKey = (c) => { this.audio.unlock(); if (c === 'Enter') this.hud.skip(); }; addEventListener('pointerdown', () => this.audio.unlock()); this.input.onUnlock = () => { if (this.started && !this.paused && !this.menus.isOpen && document.hasFocus()) this.pauseMenu(); };
@@ -193,7 +193,7 @@ export class Game {
   leaveRoom() { const i = this.inside; if (!i) return; void this.hud.fade('', '', '', () => { this.inside = null; this.sky.indoor = false; this.roomLight(null); this.player.teleport(i.back, i.yaw + Math.PI); this.camera.cut(); if (i.room.id === 'jail' && this.life.unlocked) this.life.hot(2); }, 0); }
   holdWeather(s: number) { this.weatherT = s; }
   sleep() { void this.hud.fade('', 'Good night', 'Your progress has been saved.', () => { this.life.pass((32 - this.sky.hour) % 24); this.sky.hour = 8; this.player.health = 100; this.rollWeather(); void this.save(); }, 900); }
-  private rollWeather() { const r = Math.random(); this.sky.weather = r < 0.62 ? 'clear' : r < 0.85 ? 'cloudy' : 'rain'; this.weatherT = 150 + Math.random() * 200; }
+  private rollWeather() { this.sky.weather = forecast(Math.random()); this.weatherT = 150 + Math.random() * 200; }
 
   private jumpHeld = false;
   private fixed(dt: number) {
@@ -255,9 +255,18 @@ export class Game {
       const v = pl.vehicle, t = v ? v.root.position : pl.at(this.phys.alpha);
       this.camera.aim = this.combat.aiming; this.camera.low = pl.crouch; if (this.started) this.camera.update(dt, t, { x: i.lookX, y: i.lookY, zoom: i.zoom }, v, v ? v.yaw : pl.yaw, this.inside ? this.inside.room.y + (this.inside.room.floors ? Math.max(0, pl.pos.y - this.inside.room.y - 0.2) : 0) : poolAt(t.x, t.y, t.z) ?? heightAt(this.camera.eye.x, this.camera.eye.z)); else this.titleShot(dt);
       if (this.started && !v) pl.char.setVisible(this.camera.gap > 0.95);
-      const eye = this.camera.eye; const fd = (f: { x: number; z: number }) => Math.hypot(f.x - eye.x, f.z - eye.z), fn = FLOOD.reduce((a, b) => (fd(b) < fd(a) ? b : a)), fl = fd(fn) < 420 ? fn : null; env.vec('eFlood', fl?.x ?? 0, fl?.z ?? 0, fl?.rx ?? 0, fl?.rz ?? 0); this.sky.underwater = eye.y < this.water.heightAt(eye.x, eye.z) - 0.05; this.cull(dt, eye); if (!this.started) this.sky.rate = 0; else this.sky.rate = 1 / 60; this.sky.update(dt, eye); this.water.update(dt, eye, this.sky); this.wakes.update(dt, eye); this.sealife?.update(this.paused ? 0 : dt, eye); env.vec('eMisc', this.time % 3600, eye.x, eye.z, TREE_LOD(this.preset.near)); this.grass?.update(eye); this.fx.update(dt, eye, this.inside ? 0 : this.sky.wet); const lit = Math.round(this.sky.night * 48) / 50; if (lit !== this.mats.lights.level) { this.mats.lights.level = lit; this.mats.world.markDirty(true); } this.signals.update(this.time); this.wheel.update(this.time, Math.hypot(eye.x - 180, eye.z - 992) > this.sky.viewDist); this.glow.update(dt, eye, this.camera.yaw, this.sky.night, this.fleet.list, this.time); this.shadows(dt, this.started ? t : this.titleAt); if (this.started) this.hud.update(dt); this.audio.update(dt);
+      const eye = this.camera.eye; const fd = (f: { x: number; z: number }) => Math.hypot(f.x - eye.x, f.z - eye.z), fn = FLOOD.reduce((a, b) => (fd(b) < fd(a) ? b : a)), fl = fd(fn) < 420 ? fn : null; env.vec('eFlood', fl?.x ?? 0, fl?.z ?? 0, fl?.rx ?? 0, fl?.rz ?? 0); this.sky.underwater = eye.y < this.water.heightAt(eye.x, eye.z) - 0.05; this.cull(dt, eye); if (!this.started) this.sky.rate = 0; else this.sky.rate = 1 / 60; this.sky.update(dt, eye); this.water.update(dt, eye, this.sky); this.wakes.update(dt, eye); this.sealife?.update(this.paused ? 0 : dt, eye); env.vec('eMisc', this.time % 3600, eye.x, eye.z, TREE_LOD(this.preset.near)); this.grass?.update(eye); this.fx.update(dt, eye, this.inside ? 0 : this.sky.wet, this.sky.gale); this.pushed(eye); const lit = Math.round(this.sky.night * 48) / 50; if (lit !== this.mats.lights.level) { this.mats.lights.level = lit; this.mats.world.markDirty(true); } this.signals.update(this.time); this.wheel.update(this.time, Math.hypot(eye.x - 180, eye.z - 992) > this.sky.viewDist); this.glow.update(dt, eye, this.camera.yaw, this.sky.night, this.fleet.list, this.time); this.shadows(dt, this.started ? t : this.titleAt); if (this.started) this.hud.update(dt); this.audio.update(dt);
     }
     if (this.studio) this.studioShot(dt); if (this.started) this.touch.update(); this.extras?.update(dt, this.player.vehicle && !this.inside && !this.paused ? Math.abs(this.player.vehicle.speed) : 0, heightAt(this.player.pos.x, this.player.pos.z), this.player.pos); this.scene.render(); this.adapt(raw); this.input.endFrame();
+  }
+  private soles = 1;
+  /** Shoe prints on the beach. */
+  footprint() { const p = this.player, y = heightAt(p.pos.x, p.pos.z); if (this.inside || y < 0.1 || y > 3.6 || Math.abs(p.pos.y - y) > 0.5 || surfaceAt(p.pos.x, p.pos.z)) return; const s = (this.soles = -this.soles), x = p.pos.x + Math.cos(p.yaw) * 0.12 * s, z = p.pos.z - Math.sin(p.yaw) * 0.12 * s; this.fx.shoe({ x, y: heightAt(x, z) + 0.02, z }, normalAt(x, z), p.yaw); }
+  /** Plants lean away from the player, their car and the nearest big animals. Specks drift in the air among them. */
+  private pushed(eye: V3) {
+    const pl = this.player, v = pl.vehicle, p = v?.pos ?? pl.pos, wild = this.isle.near && this.isle.here, list: [number, number, number, number][] = this.inside ? [] : [[p.x, p.y + 0.2, p.z, v ? v.length * 0.62 : 0.9]];
+    if (wild) for (const d of this.isle.dinos!.list.filter((d) => d.gone <= 0 && d.def.wide >= 0.5 && dist2(d.x, d.z, eye.x, eye.z) < 70).sort((a, b) => dist2(a.x, a.z, eye.x, eye.z) - dist2(b.x, b.z, eye.x, eye.z)).slice(0, 3)) list.push([d.x, d.y + 0.4, d.z, d.def.wide * d.scale + 1.2]);
+    for (let i = 0; i < 4; i++) env.vec('eT' + i, ...(list[i] ?? ([0, 0, 0, 0] as [number, number, number, number]))); const y = heightAt(eye.x, eye.z), lush = !this.inside && y > 4.4 && y < 70 && eye.y - y < 14 && this.sky.wet < 0.3 && !surfaceAt(eye.x, eye.z); this.fx.air(eye, lush ? (wild ? 1.6 : 0.6) : 0, this.sky.night);
   }
   private titleT = 0;
   /** Slow drift above a downtown junction behind the title. */

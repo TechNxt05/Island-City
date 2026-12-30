@@ -7,6 +7,9 @@ import { heightAt } from '../world/terrain';
 const MAX = 220;
 /** Street lamps, headlights, tail lights and sirens as additive sprites in a single draw call. */
 export class Glow {
+  private turns = new WeakMap<Vehicle, { side: number; until: number }>();
+  /** Which way a car is signalling: -1 right, 1 left, 0 not at all. It keeps signalling for a moment after the wheel straightens. */
+  signal(v: Vehicle, time: number) { const c = v.phys.controls.steer, s = Math.abs(v.speed); let t = this.turns.get(v); if (!t) this.turns.set(v, (t = { side: 0, until: 0 })); if (Math.abs(c) > 0.4 && s > 1 && s < 14) { t.side = -Math.sign(c); t.until = time + 0.9; } return time < t.until ? t.side : 0; }
   private m: Mesh; private p = new Float32Array(MAX * 12); private c = new Float32Array(MAX * 16); private n = 0; private near: V3[] = []; private t = 0; private rx = 1; private rz = 0;
   constructor(scene: Scene, private lamps: { x: number; y: number; z: number }[]) {
     const tex = new DynamicTexture('glow', 64, scene, false), g = tex.getContext(), q = g.createRadialGradient(32, 32, 0, 32, 32, 32); q.addColorStop(0, '#fff'); q.addColorStop(0.35, '#777'); q.addColorStop(1, '#000'); g.fillStyle = q as unknown as string; g.fillRect(0, 0, 64, 64); tex.update();
@@ -22,6 +25,11 @@ export class Glow {
     for (const v of list) {
       const p = v.root.position; if (Math.hypot(p.x - eye.x, p.z - eye.z) > 130) continue; const s = Math.sin(v.yaw), c = Math.cos(v.yaw), h = v.length / 2;
       if (k > 0.05 && v.def.handling && v.driver !== 'none' && !v.dead) { const w = v.def.cls === 'bike' ? 0 : v.radius - 1.95; if (v.phys.grounded > 0) this.pool(p.x + s * (h + 7.5), p.z + c * (h + 7.5), s, c, 9, 4.6, 0.26, 0.62 * k, 0.58 * k, 0.46 * k); const H = v.def.lamps?.head ?? [w, 0.72, h], T = v.def.lamps?.tail ?? [w, 0.8, -h]; for (const e of w ? [-1, 1] : [0]) { this.spot(p.x + s * H[2] + c * H[0] * e, p.y + H[1], p.z + c * H[2] - s * H[0] * e, 0.34, k, 0.95 * k, 0.8 * k); const b = v.phys.controls.brake > 0 || v.phys.controls.throttle < 0 ? 1 : 0.5; this.spot(p.x + s * T[2] + c * T[0] * e, p.y + T[1], p.z + c * T[2] - s * T[0] * e, 0.3, b * k, 0.06 * k, 0.04 * k); } }
+      if (v.def.handling && v.driver !== 'none' && !v.dead && v.def.cls !== 'bike') {
+        const w = v.radius - 1.95, H = v.def.lamps?.head ?? [w, 0.72, h], T = v.def.lamps?.tail ?? [w, 0.8, -h], q = this.signal(v, time); if (q && (time * 1.5) % 1 < 0.55) for (const L of [H, T]) this.spot(p.x + s * L[2] + c * L[0] * q, p.y + L[1], p.z + c * L[2] - s * L[0] * q, 0.26, 0.95, 0.5, 0.06);
+        if (k <= 0.05 && (v.phys.controls.brake > 0 || (v.phys.controls.throttle < 0 && v.speed > 1))) for (const e of [-1, 1]) this.spot(p.x + s * T[2] + c * T[0] * e, p.y + T[1], p.z + c * T[2] - s * T[0] * e, 0.24, 0.8, 0.05, 0.03);
+      }
+      if (k > 0.05 && !v.dead && v.driver !== 'none' && (v.kind === 'plane' || v.kind === 'heli')) { const y = p.y - Math.max(0, heightAt(p.x, p.z)), on = Math.max(0, 1 - y / 60) * k; if (on > 0.02) { const d = v.kind === 'plane' ? h + 9 + y * 1.5 : 3 + y * 0.4; this.pool(p.x + s * d, p.z + c * d, s, c, 8 + y * 0.35, 5 + y * 0.2, 0.3, 0.6 * on, 0.6 * on, 0.55 * on); this.spot(p.x + s * h * 0.9, p.y + 0.2, p.z + c * h * 0.9, 0.55, on, on, 0.92 * on); } }
       const nav = k > 0.05 && !v.dead && v.def.craft ? NAV[v.def.id] : null; if (nav) { const M = v.anchor.getWorldMatrix().m; for (const [x, y, z, hue, beat] of nav) { const on = (beat ? +(Math.sin(time * beat + v.id) > 0.75) : 1) * (v.driver === 'none' ? 0.35 : 1) * k; if (on > 0) this.spot(M[0] * x + M[4] * y + M[8] * z + M[12], M[1] * x + M[5] * y + M[9] * z + M[13], M[2] * x + M[6] * y + M[10] * z + M[14], hue === 'w' ? 0.42 : 0.3, hue === 'g' ? 0.05 * on : on, hue === 'r' ? 0.08 * on : on, hue === 'w' ? 0.85 * on : hue === 'g' ? 0.35 * on : 0.05 * on); } }
       if (v.siren && !v.dead) { const on = Math.sin(time * 14 + v.id) > 0, [bh, bf] = v.def.beacon ?? [1.75, 0]; this.spot(p.x + c * 0.45 + s * bf, p.y + bh, p.z - s * 0.45 + c * bf, on ? 1 : 0.2, on ? 1 : 0.2, 0.1, 0.1); this.spot(p.x - c * 0.45 + s * bf, p.y + bh, p.z + s * 0.45 + c * bf, on ? 0.2 : 1, 0.1, 0.2, on ? 0.2 : 1); }
     }

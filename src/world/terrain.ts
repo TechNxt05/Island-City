@@ -91,6 +91,8 @@ export function heightAt(x: number, z: number): number {
   return u + v <= 1 ? a + (b - a) * u + (c - a) * v : d + (c - d) * (1 - u) + (b - d) * (1 - v);
 }
 export function slopeAt(x: number, z: number) { return Math.hypot(heightAt(x + 3, z) - heightAt(x - 3, z), heightAt(x, z + 3) - heightAt(x, z - 3)) / 6; }
+/** Which way the ground faces. */
+export function normalAt(x: number, z: number, e = 0.6) { const dx = (heightAt(x + e, z) - heightAt(x - e, z)) / (2 * e), dz = (heightAt(x, z + e) - heightAt(x, z - e)) / (2 * e), L = Math.hypot(dx, 1, dz); return { x: -dx / L, y: 1 / L, z: -dz / L }; }
 export function surfaceAt(x: number, z: number) { const F = fieldAt(x, z), i = Math.round((x - F.cx + F.half) / CELL), j = Math.round((z - F.cz + F.half) / CELL); return i < 0 || j < 0 || i >= F.grid || j >= F.grid ? 0 : F.surface[j * F.grid + i]; }
 
 /** Column-major copy for Rapier. */

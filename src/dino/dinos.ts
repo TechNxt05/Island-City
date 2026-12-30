@@ -4,13 +4,13 @@ import { Color3, Quaternion, StandardMaterial, Vector3, type TransformNode } fro
 import { Surface } from '../gfx/surface';
 import { Animated, RigSet } from '../entities/animated';
 import { GROUPS, RAPIER } from '../physics/physics';
-import { heightAt } from '../world/terrain';
+import { heightAt, normalAt } from '../world/terrain';
 import { clamp, damp, dist2, wrapAngle, type V3 } from '../core/math';
 import { DINOS, flank, notice, think, type Def, type Kind, type Mode } from './brain';
 import { PEN, at, isSafe } from './layout';
 import type { Target } from '../game/combat';
 
-export interface Dino { def: Def; a: Animated; x: number; y: number; z: number; yaw: number; v: number; mode: Mode; t: number; hp: number; home: { x: number; z: number; r: number }; goal: { x: number; z: number }; group: number; i: number; n: number; lost: number; loud: number; hurt: number; sense: number; seen: boolean; bend: number; bendT: number; hit: boolean; darts: number; gone: number; penned: boolean; body: RAPIER.RigidBody | null; pitch: number; scale: number; /** Metres walked since the last footfall. */ pace: number; jaw: TransformNode | null }
+export interface Dino { def: Def; a: Animated; x: number; y: number; z: number; yaw: number; v: number; mode: Mode; t: number; hp: number; home: { x: number; z: number; r: number }; goal: { x: number; z: number }; group: number; i: number; n: number; lost: number; loud: number; hurt: number; sense: number; seen: boolean; bend: number; bendT: number; hit: boolean; darts: number; gone: number; penned: boolean; body: RAPIER.RigidBody | null; pitch: number; scale: number; /** Metres walked since the last footfall. */ pace: number; foot?: boolean; jaw: TransformNode | null }
 /** Where each group lives: kind, count, place and roaming distance, relative to the island's centre. */
 const GROUPS_AT: [Kind, number, number, number, number, boolean?][] = [['apato', 4, 40, 170, 80], ['trike', 4, 0, 70, 60], ['para', 6, -20, 265, 70], ['stego', 3, 340, -110, 60], ['raptor', 3, 230, -300, 90], ['raptor', 3, 380, -230, 80], ['raptor', 3, 90, -110, 24, true], ['rex', 1, -340, 40, 130]];
 /** Scales per metre of skin. */
@@ -74,7 +74,7 @@ export class Dinos {
     const hunter = d.def.type === 'pack' || d.def.type === 'apex'; if (hunter) g.fate = { title: 'Eaten', text: `The ${d.def.name} got you` }; g.hurt(d.def.dmg, true, true); if (hunter && pl.dead) { this.set(d, 'eat'); this.prey = d; g.audio.roar(d, d.def.type === 'apex' ? 1 : 0.35); g.camera.kick(0.8); for (const o of this.list) if (o !== d && o.group === d.group && o.mode === 'hunt') this.set(o, 'graze'); return; } g.fate = null; if (!pl.rolling) pl.shove(s * (d.def.dmg > 20 ? 9 : 3), d.def.dmg > 20 ? 5 : 1.5, c * (d.def.dmg > 20 ? 9 : 3), d.def.dmg > 20 ? 0.9 : 0.25); g.camera.kick(0.4);
   }
   /** Heavy feet are heard, and felt close by. */
-  private tread(d: Dino, dt: number, dist: number) { if (d.def.wide < 1 || dist > 60) return; d.pace += d.v * dt; const s = d.def.step * d.scale; if (d.pace < s) return; d.pace %= s; const k = d.def.tall * d.scale; this.g.audio.thud(d, k * 1.6); if (dist < 16 + k * 3) this.g.camera.kick(0.035 * k * (1 - dist / (16 + k * 3))); }
+  private tread(d: Dino, dt: number, dist: number) { if (d.def.wide < 1 || dist > 60) return; d.pace += d.v * dt; const s = d.def.step * d.scale; if (d.pace < s) return; d.pace %= s; const k = d.def.tall * d.scale; this.g.audio.thud(d, k * 1.6); const side = (d.foot = !d.foot) ? 1 : -1, w = d.def.wide * 0.32 * side, x = d.x + Math.cos(d.yaw) * w, z = d.z - Math.sin(d.yaw) * w, y = heightAt(x, z); if (y > 0.2) { this.g.fx.paw({ x, y: y + 0.03, z }, normalAt(x, z), 0.16 + k * 0.085, d.yaw); if (this.g.sky.wet < 0.4) this.g.fx.dirt({ x, y: y + 0.1, z }, 2 + Math.round(k * 0.5), k > 3 ? 1.7 : 1); } if (dist < 16 + k * 3) this.g.camera.kick(0.035 * k * (1 - dist / (16 + k * 3))); }
   /** Where the player hangs while being eaten: from the jaws of the big one, on the ground under the small ones. */
   held(): V3 | null { const d = this.prey; if (!d || d.mode !== 'eat' || !this.g.player.dead) { this.prey = null; return null; } if (d.def.type !== 'apex') return null; const p = (d.jaw ??= d.a.grip('Head')).getAbsolutePosition(), k = 1.1 * d.scale; return { x: p.x + Math.sin(d.yaw) * k, y: p.y - 0.75, z: p.z + Math.cos(d.yaw) * k }; }
   /** Cars hitting small animals, and big animals nudging people aside. */
