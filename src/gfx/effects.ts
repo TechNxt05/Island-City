@@ -13,9 +13,12 @@ import type { Sky } from '../world/sky';
 import type { Water } from '../world/water';
 
 // Bright sky smeared towards the camera from the sun. Only bright pixels contribute, so buildings cut shafts into it.
-Effect.ShadersStore.raysFragmentShader = `precision highp float; varying vec2 vUV; uniform sampler2D textureSampler; uniform vec3 sun; uniform vec3 tint;
+Effect.ShadersStore.raysFragmentShader = `precision highp float; varying vec2 vUV; uniform sampler2D textureSampler; uniform vec3 sun; uniform vec3 tint; uniform float asp;
 void main(){ vec4 c=texture2D(textureSampler,vUV); if(sun.z<.01){ gl_FragColor=c; return; } vec2 d=(vUV-sun.xy)*.055; vec2 p=vUV; float w=1.; vec3 s=vec3(0.); float j=fract(sin(dot(vUV,vec2(12.9898,78.233)))*43758.5453); p-=d*j;
- for(int i=0;i<14;i++){ p-=d; vec3 q=texture2D(textureSampler,clamp(p,.001,.999)).rgb; float l=dot(q,vec3(.3,.59,.11)); s+=q*smoothstep(.72,1.,l)*w; w*=.9; } gl_FragColor=vec4(c.rgb+s*tint*sun.z*.075,c.a); }`;
+ for(int i=0;i<14;i++){ p-=d; vec3 q=texture2D(textureSampler,clamp(p,.001,.999)).rgb; float l=dot(q,vec3(.3,.59,.11)); s+=q*smoothstep(.72,1.,l)*w; w*=.9; }
+ vec3 lay=min(s*tint*sun.z*.045,vec3(.34)); float seen=0.; /* is the sun itself in view, or behind something? */ if(all(greaterThan(sun.xy,vec2(.0)))&&all(lessThan(sun.xy,vec2(1.)))) for(int i=0;i<5;i++){ vec2 q=sun.xy+(i==0?vec2(0.):i==1?vec2(.006,0.):i==2?vec2(-.006,0.):i==3?vec2(0.,.01):vec2(0.,-.01)); seen+=smoothstep(.86,1.,dot(texture2D(textureSampler,q).rgb,vec3(.333)))*.2; }
+ if(seen>.05){ vec2 ax=vec2(.5)-sun.xy,sc=vec2(asp,1.); float f=seen*sun.z*.55; for(int i=0;i<5;i++){ float k=i==0?.45:i==1?.8:i==2?1.25:i==3?1.62:2.05,r=i==0?.022:i==1?.045:i==2?.017:i==3?.075:.034; float l=length((vUV-sun.xy-ax*k)*sc); vec3 hue=.5+.5*cos(float(i)*1.7+vec3(.2,2.3,4.1)); lay+=hue*tint*f*(smoothstep(r,r*.82,l)*.05+smoothstep(r*1.06,r,l)*smoothstep(r*.86,r,l)*.07); } vec2 g=(vUV-sun.xy)*sc; lay+=tint*f*(.16*exp(-length(g)*9.)+.10*exp(-abs(g.y)*90.)*exp(-abs(g.x)*3.2)); }
+ vec3 base=min(c.rgb,1.); gl_FragColor=vec4(1.-(1.-base)*(1.-clamp(lay,0.,.8)),c.a); /* laid over like light on film, so bright skies never burn out */ }`;
 
 // Streaks towards the edges of the picture at speed. The middle, where the vehicle is, stays sharp.
 Effect.ShadersStore.speedFragmentShader = `precision highp float; varying vec2 vUV; uniform sampler2D textureSampler; uniform vec2 k;
@@ -40,22 +43,32 @@ Effect.ShadersStore.nooklayFragmentShader = `precision highp float; varying vec2
 void main(){ vec4 c=textureLod(scene0,vUV,0.); float a=c.a/${DEEP}.; if(a<.25||a>150.){ gl_FragColor=vec4(c.rgb,1.); return; } vec2 s=vec2(0.); float w=0.,z=a/150.; for(int y=0;y<4;y++) for(int x=0;x<4;x++){ vec4 t=texture2D(textureSampler,vUV+(vec2(x,y)-1.5)*q.xy); float k=1./(.02+abs(t.z-z)*60./(z+.02)); s+=t.xy*k; w+=k; } s/=w;
  float m=q.z*(1.-smoothstep(80.,150.,a)),lum=dot(c.rgb,vec3(.3,.59,.11)); float ao=mix(1.,s.x,m*(1.-.45*smoothstep(.75,1.1,lum))); vec3 k=mix(vec3(ao),vec3(1.),(1.-ao)*c.rgb*.45); /* light bounced between coloured surfaces */ gl_FragColor=vec4(min(c.rgb,1.)*k*mix(vec3(1.),vec3(.52,.56,.66),(1.-s.y)*step(.01,m)),1.); }`;
 
+// A camera lens: what is much further away than the subject goes soft. Under water everything sways a little.
+Effect.ShadersStore.lensFragmentShader = `precision highp float; varying vec2 vUV; uniform sampler2D textureSampler,scene0; uniform vec4 k; /* distance in focus, strength, width over height, sway */ uniform float t;
+float far(vec2 u){ float a=textureLod(scene0,u,0.).a/${DEEP}.; return a<.25?400.:a; }
+void main(){ vec2 u=vUV; if(k.w>0.) u=clamp(u+vec2(sin(u.y*17.+t*1.7)+.5*sin(u.y*41.-t*2.3),cos(u.x*15.+t*1.4))*.0016*k.w,.001,.999); vec3 c=textureLod(textureSampler,u,0.).rgb; float d=far(u),b=clamp((d-k.x*1.6)/(d+k.x*3.),0.,1.)*k.y*.0085; if(b<.0006){ gl_FragColor=vec4(c,1.); return; }
+ vec3 s=c; float w=1.,j=fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584))))*6.283; for(int i=0;i<16;i++){ float f=(float(i)+.5)/16.,a=float(i)*2.39996+j; vec2 q=u+vec2(cos(a)/k.z,sin(a))*b*sqrt(f); float dq=far(q),m=dq>d*.72?1.:.0; /* never smear the subject into the background */ s+=textureLod(textureSampler,q,0.).rgb*m; w+=m; } gl_FragColor=vec4(s/w,1.); }`;
+
 export class Effects {
+  private lens: PostProcess | null = null; private clock = 0;
+  /** How far away the subject is, and whether this is a portrait. */ private subject = 5; private portrait = false; private shade = false;
   private nook: PostProcess[] = []; private probe: ReflectionProbe | null = null; private side = 0; private spot = new Vector3(); private probeT = 0; private seen: AbstractMesh[] = [];
   private pipe: DefaultRenderingPipeline | null = null; private rays: PostProcess | null = null; private mirror: MirrorTexture | null = null; private speed: PostProcess | null = null; private rush = 0; private sun = new Vector3(); private t = 0; private inside = false;
   constructor(private scene: Scene, private cam: TargetCamera, private sky: Sky, private water: Water, private cells: AbstractMesh[]) {}
-  set(o: { bloom: boolean; rays: boolean; mirror: boolean; blur: boolean; shade: boolean; fine: boolean }) {
-    if (o.shade && !this.nook.length) {
+  set(o: { bloom: boolean; rays: boolean; mirror: boolean; blur: boolean; shade: boolean; focus: boolean; fine: boolean }) {
+    const deep = o.shade || o.focus; this.shade = o.shade;
+    if (deep && !this.nook.length) {
       const a = new PostProcess('nook', 'nook', ['lens', 'sunV', 'px'], null, 1, null, Constants.TEXTURE_BILINEAR_SAMPLINGMODE, this.scene.getEngine(), false, null, Constants.TEXTURETYPE_HALF_FLOAT), b = new PostProcess('nooklay', 'nooklay', ['q'], ['scene0'], 0.5, null, Constants.TEXTURE_BILINEAR_SAMPLINGMODE, this.scene.getEngine()); a.samples = 4;
       a.onApply = (e) => { const h = Math.tan(this.cam.fov / 2), r = a.width / Math.max(1, a.height), s = this.sky, l = Vector3.TransformNormal(new Vector3(s.dir.x, s.dir.y, s.dir.z), this.cam.getViewMatrix()); e.setFloat4('lens', h * r, h, s.indoor ? 0.7 : 0.85, s.indoor || s.underwater ? 0 : (1 - s.night) * (1 - s.wet)); l.z *= -1; /* the pass measures depth forwards, the view backwards */ e.setVector3('sunV', l); e.setFloat2('px', 1 / a.width, 1 / a.height); };
-      b.onApply = (e) => { e.setTextureFromPostProcess('scene0', a); e.setFloat4('q', 1 / b.width, 1 / b.height, this.sky.underwater ? 0.4 : 0.85, 0); }; this.nook = [a, b]; env.deep = DEEP;
-    } else if (!o.shade && this.nook.length) { for (const p of this.nook) p.dispose(this.cam); this.nook = []; env.deep = 0; }
+      b.onApply = (e) => { e.setTextureFromPostProcess('scene0', a); e.setFloat4('q', 1 / b.width, 1 / b.height, !this.shade ? 0 : this.sky.underwater ? 0.4 : 0.85, 0); }; this.nook = [a, b]; env.deep = DEEP;
+    } else if (!deep && this.nook.length) { for (const p of this.nook) p.dispose(this.cam); this.nook = []; env.deep = 0; }
     if (o.bloom && !this.pipe) { const p = (this.pipe = new DefaultRenderingPipeline('extras', false, this.scene, [this.cam])); p.imageProcessingEnabled = false; p.samples = 4; p.bloomEnabled = true; p.bloomThreshold = 0.8; p.bloomWeight = 0.5; p.bloomKernel = o.fine ? 128 : 96; p.bloomScale = 0.5; } else if (!o.bloom && this.pipe) { this.pipe.dispose(); this.pipe = null; }
-    if (o.rays && !this.rays) { const r = (this.rays = new PostProcess('rays', 'rays', ['sun', 'tint'], null, 1, this.cam)); if (!this.pipe && !this.nook.length) r.samples = 4; r.onApply = (e) => { e.setVector3('sun', this.sun); e.setColor3('tint', this.sky.sun.diffuse); }; } else if (!o.rays && this.rays) { this.rays.dispose(this.cam); this.rays = null; }
+    if (o.rays && !this.rays) { const r = (this.rays = new PostProcess('rays', 'rays', ['sun', 'tint', 'asp'], null, 1, this.cam)); if (!this.pipe && !this.nook.length) r.samples = 4; r.onApply = (e) => { e.setFloat('asp', r.width / Math.max(1, r.height)); e.setVector3('sun', this.sun); e.setColor3('tint', this.sky.sun.diffuse); }; } else if (!o.rays && this.rays) { this.rays.dispose(this.cam); this.rays = null; }
     if (o.blur && !this.speed) { const q = (this.speed = new PostProcess('speed', 'speed', ['k'], null, 1, this.cam)); if (!this.pipe && !this.rays && !this.nook.length) q.samples = 4; q.onApply = (e) => e.setFloat2('k', this.rush, q.width / Math.max(1, q.height)); } else if (!o.blur && this.speed) { this.speed.dispose(this.cam); this.speed = null; }
     if (o.mirror && !this.mirror) { const m = (this.mirror = new MirrorTexture('seaMirror', o.fine ? 1024 : 512, this.scene, true)); m.mirrorPlane = new Plane(0, -1, 0, 0); m.refreshRate = o.fine ? 1 : 2; m.renderList = []; m.onBeforeRenderObservable.add(() => { env.drawing = true; this.flat(true); }); m.onAfterRenderObservable.add(() => { env.drawing = false; this.flat(false); }); env.mirror = m; this.scene.customRenderTargets.push(m); this.water.setMirror(m); } else if (!o.mirror && this.mirror) { this.water.setMirror(null); env.mirror = null; env.vec('eMir', 0, 0, 1, 1); this.scene.customRenderTargets.splice(this.scene.customRenderTargets.indexOf(this.mirror), 1); this.mirror.dispose(); this.mirror = null; }
     if (o.mirror && !this.probe) this.look(o.fine ? 256 : 128); else if (!o.mirror && this.probe) { const t = this.probe.cubeTexture, l = this.scene.customRenderTargets; l.splice(l.indexOf(t), 1); this.probe.dispose(); this.probe = null; env.around = null; env.vec('eNear', 0, 0, 0, 0); }
-    /* the shading reads the picture first, before any glow or streaks are added */ for (const p of this.nook) this.cam.detachPostProcess(p); this.nook.forEach((p, i) => this.cam.attachPostProcess(p, i));
+    if (o.focus && !this.lens) { const l = (this.lens = new PostProcess('lens', 'lens', ['k', 't'], ['scene0'], 1, null, Constants.TEXTURE_BILINEAR_SAMPLINGMODE, this.scene.getEngine())); l.onApply = (e) => { e.setTextureFromPostProcess('scene0', this.nook[0]); const s = this.sky; e.setFloat4('k', this.subject, s.underwater ? 0.5 : this.portrait ? 1 : 0.42, l.width / Math.max(1, l.height), s.underwater ? 1 : 0); e.setFloat('t', this.clock % 1000); }; } else if (!o.focus && this.lens) { this.lens.dispose(this.cam); this.lens = null; }
+    /* the shading reads the picture first, before any glow or streaks are added */ const first = this.lens ? [...this.nook, this.lens] : this.nook; for (const p of first) this.cam.detachPostProcess(p); first.forEach((p, i) => this.cam.attachPostProcess(p, i));
   }
   /** Mirror pictures keep their own meaning for alpha. */
   private flat(on: boolean) { if (!env.deep) return; env.keep('eMist', on ? 0 : env.deep); }
@@ -69,7 +82,8 @@ export class Effects {
     this.side = (this.side + 1) % 6; this.probeT -= dt; if (this.side) return; this.spot.set(at.x, at.y + 1.6, at.z);
     if (this.probeT <= 0) { this.probeT = 0.5; const sky = this.scene.getMeshByName('sky'); this.seen = [...(sky ? [sky] : []), ...this.cells.filter((m) => { if (!m.isEnabled()) return false; const b = m.getBoundingInfo().boundingBox, dx = Math.max(b.minimumWorld.x - at.x, 0, at.x - b.maximumWorld.x), dz = Math.max(b.minimumWorld.z - at.z, 0, at.z - b.maximumWorld.z); return dx * dx + dz * dz < 150 * 150; })]; }
   }
-  update(dt: number, v = 0, ground = 0, at: { x: number; y: number; z: number } = this.cam.position) {
+  update(dt: number, v = 0, ground = 0, at: { x: number; y: number; z: number } = this.cam.position, portrait = false) {
+    this.clock += dt; this.portrait = portrait; const e0 = this.cam.position, far0 = Math.hypot(at.x - e0.x, at.y + 1 - e0.y, at.z - e0.z) * (portrait ? 1 : v > 0 ? 9 : 5); this.subject += (Math.max(1, far0) - this.subject) * Math.min(1, dt * 5);
     if (this.probe) this.around(dt, at);
     // By day only the very brightest spots glow, after dark every neon tube and lit window does.
     if (this.pipe) { const n = this.sky.indoor ? 0.6 : this.sky.night, p = this.pipe; p.bloomThreshold = 0.82 - n * 0.42; p.bloomWeight = 0.4 + n * 0.75; }

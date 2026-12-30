@@ -1,6 +1,6 @@
 export type Quality = 'low' | 'medium' | 'high' | 'ultra';
-export interface Settings { quality: Quality; bloom: boolean; rays: boolean; mirror: boolean; clouds: boolean; blur: boolean; shade: boolean; action: boolean; autoRes: boolean; volume: number; music: number; sens: number; invertY: boolean; metric: boolean; name: string }
-export const DEFAULTS: Settings = { quality: 'medium', bloom: false, rays: false, mirror: false, clouds: false, blur: false, shade: false, action: true, autoRes: true, volume: 0.7, music: 0.4, sens: 1, invertY: false, metric: true, name: '' };
+export interface Settings { quality: Quality; bloom: boolean; rays: boolean; mirror: boolean; clouds: boolean; blur: boolean; shade: boolean; focus: boolean; meter: boolean; action: boolean; autoRes: boolean; volume: number; music: number; sens: number; invertY: boolean; metric: boolean; name: string }
+export const DEFAULTS: Settings = { quality: 'medium', bloom: false, rays: false, mirror: false, clouds: false, blur: false, shade: false, focus: false, meter: false, action: true, autoRes: true, volume: 0.7, music: 0.4, sens: 1, invertY: false, metric: true, name: '' };
 export const PRESET = {
   low: { view: 480, near: 105, ground: 180, shadow: 0, trees: 0.45, sky: false, traffic: 7, peds: 8, res: 0.75, detail: false },
   medium: { view: 720, near: 145, ground: 260, shadow: 1024, trees: 0.8, sky: true, traffic: 10, peds: 14, res: 1, detail: true },
@@ -8,6 +8,10 @@ export const PRESET = {
   /** For computers with a real graphics card. Never chosen automatically. */
   ultra: { view: 1500, near: 340, ground: 520, shadow: 4096, trees: 1.35, sky: true, traffic: 18, peds: 28, res: 1.25, detail: true },
 } as const;
+/** Extra effects in the order they are rested when the game cannot keep up, dearest first. */
+export const EXTRAS = ['mirror', 'shade', 'bloom', 'rays', 'focus', 'blur'] as const;
+/** How many extras to rest. Slow for a few seconds rests one more; they stay off until the settings are changed, so nothing flips back and forth. */
+export function ease(now: { rest: number; slow: number }, dt: number, fps: number, soft: boolean) { const slow = fps < 34 && soft ? now.slow + dt : Math.max(0, now.slow - dt * 2); return slow > 4 ? { rest: now.rest + 1, slow: 0 } : { rest: now.rest, slow }; }
 const KEY = 'island-city-settings';
 /** Phones start on the lightest graphics. The player can raise them in the settings. */
 const phone = (): Partial<Settings> => (matchMedia('(pointer: coarse)').matches ? { quality: 'low' } : {});

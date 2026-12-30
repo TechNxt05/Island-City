@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { gearOf, nextTurn, spoken } from '../src/ui/gps';
+import { ease } from '../src/core/settings';
 import { gather, type Blip } from '../src/ui/map';
 
 const line = (...p: [number, number][]) => { const out: { x: number; z: number }[] = []; for (let i = 1; i < p.length; i++) { const [a, b] = p[i - 1], [c, d] = p[i], n = Math.round(Math.hypot(c - a, d - b) / 6); for (let k = 0; k < n; k++) out.push({ x: a + ((c - a) * k) / n, z: b + ((d - b) * k) / n }); } const l = p[p.length - 1]; out.push({ x: l[0], z: l[1] }); return out; };
@@ -17,4 +18,9 @@ describe('map symbols', () => {
   it('groups places that would overlap and keeps every one of them', () => { const r = gather(many, 0.35); expect(r).toHaveLength(2); expect(r.find((q) => q.group)!.group).toHaveLength(3); });
   it('takes groups apart when you zoom in, or point at a kind in the key', () => { expect(gather(many, 6).some((q) => q.group)).toBe(false); expect(gather(many, 0.35, 'bank').some((q) => q.id === 'c')).toBe(true); });
   it('never hides you, your goal or the police in a group', () => { const live: Blip[] = [{ x: 1, z: 1, color: '#fff', kind: 'you' }, { x: 2, z: 1, color: '#fff', kind: 'goal' }, { x: 1, z: 2, color: '#fff', kind: 'police' }]; const r = gather([...many, ...live], 0.35); for (const l of live) expect(r).toContain(l); });
+});
+describe('keeping it smooth', () => {
+  const run = (fps: number, secs: number, soft = true) => { let n = { rest: 0, slow: 0 }; for (let t = 0; t < secs; t += 0.05) n = ease(n, 0.05, fps, soft); return n.rest; };
+  it('rests one extra at a time, only when it stays slow and the picture is already softened', () => { expect(run(25, 3)).toBe(0); expect(run(25, 5)).toBe(1); expect(run(25, 9.5)).toBe(2); expect(run(60, 60)).toBe(0); expect(run(25, 60, false)).toBe(0); });
+  it('ignores a short dip', () => { let n = { rest: 0, slow: 0 }; for (let k = 0; k < 20; k++) { for (let t = 0; t < 2; t += 0.05) n = ease(n, 0.05, 20, true); for (let t = 0; t < 2; t += 0.05) n = ease(n, 0.05, 60, true); } expect(n.rest).toBe(0); });
 });

@@ -34,7 +34,7 @@ import { Input } from '../core/input';
 import { Bus } from '../core/events';
 import { CameraRig } from './camera';
 import { Fleet } from './fleet';
-import { sharpness, PRESET, loadSettings, type Settings } from '../core/settings';
+import { EXTRAS, ease, sharpness, PRESET, loadSettings, type Settings } from '../core/settings';
 import { damp, dist2, lerp, wrapAngle, type V3 } from '../core/math';
 import type { Vehicle } from '../entities/vehicle';
 import { START } from './looks';
@@ -139,8 +139,10 @@ export class Game {
   }
   /** Heavy extras are fetched the first time one is switched on. */
   private extras: import('../gfx/effects').Effects | null = null;
-  private async applyExtras() { const q = this.settings, all = q.quality === 'ultra'; this.sky.setVolume(q.clouds || all); const s = { bloom: q.bloom || all, rays: q.rays || all, mirror: q.mirror || all, blur: q.blur || all, shade: q.shade || all || q.quality === 'high', fine: all }; if (!this.extras && (s.bloom || s.rays || s.mirror || s.blur || s.shade)) { const { Effects } = await import('../gfx/effects'); this.extras ??= new Effects(this.scene, this.camera.cam, this.sky, this.water, this.cells); } this.extras?.set(s); }
-  applySettings() { this.camera.action = this.settings.action; void this.applyExtras(); this.input.sens = this.settings.sens; this.input.invertY = this.settings.invertY; this.audio.apply(); }
+  private async applyExtras() { const q = this.settings, all = q.quality === 'ultra'; this.sky.setVolume(q.clouds || all); const s = { bloom: q.bloom || all, rays: q.rays || all, mirror: q.mirror || all, blur: q.blur || all, shade: q.shade || all || q.quality === 'high', focus: q.focus || all, fine: all }; { let n = this.eased.rest; for (const k of EXTRAS) if (n > 0 && s[k]) { s[k] = false; n--; } this.running = EXTRAS.filter((k) => s[k]).length; } if (!this.extras && (s.bloom || s.rays || s.mirror || s.blur || s.shade || s.focus)) { const { Effects } = await import('../gfx/effects'); this.extras ??= new Effects(this.scene, this.camera.cam, this.sky, this.water, this.cells); } this.extras?.set(s); }
+  /** Extras rested because the game was slow, and how many still run. */
+  private eased = { rest: 0, slow: 0 }; private running = 0;
+  applySettings() { this.eased = { rest: 0, slow: 0 }; this.camera.action = this.settings.action; void this.applyExtras(); this.input.sens = this.settings.sens; this.input.invertY = this.settings.invertY; this.audio.apply(); }
   /** Leaves the title screen and drops the player into the world. */
   async begin(fresh = false, look = '') {
     await Promise.race([Promise.all([this.craft, Promise.race([this.cast.first, new Promise((r) => setTimeout(r, 1000))]), this.cast.want(look || (fresh ? START : this.state.d.skin))]), new Promise((r) => setTimeout(r, 15000))]);
@@ -257,7 +259,7 @@ export class Game {
       if (this.started && !v) pl.char.setVisible(this.camera.gap > 0.95);
       const eye = this.camera.eye; const fd = (f: { x: number; z: number }) => Math.hypot(f.x - eye.x, f.z - eye.z), fn = FLOOD.reduce((a, b) => (fd(b) < fd(a) ? b : a)), fl = fd(fn) < 420 ? fn : null; env.vec('eFlood', fl?.x ?? 0, fl?.z ?? 0, fl?.rx ?? 0, fl?.rz ?? 0); this.sky.underwater = eye.y < this.water.heightAt(eye.x, eye.z) - 0.05; this.cull(dt, eye); if (!this.started) this.sky.rate = 0; else this.sky.rate = 1 / 60; this.sky.update(dt, eye); this.water.update(dt, eye, this.sky); this.wakes.update(dt, eye); this.sealife?.update(this.paused ? 0 : dt, eye); env.vec('eMisc', this.time % 3600, eye.x, eye.z, TREE_LOD(this.preset.near)); this.grass?.update(eye); this.fx.update(dt, eye, this.inside ? 0 : this.sky.wet, this.sky.gale); this.pushed(eye); const lit = Math.round(this.sky.night * 48) / 50; if (lit !== this.mats.lights.level) { this.mats.lights.level = lit; this.mats.world.markDirty(true); } this.signals.update(this.time); this.wheel.update(this.time, Math.hypot(eye.x - 180, eye.z - 992) > this.sky.viewDist); this.glow.update(dt, eye, this.camera.yaw, this.sky.night, this.fleet.list, this.time); this.shadows(dt, this.started ? t : this.titleAt); if (this.started) this.hud.update(dt); this.audio.update(dt);
     }
-    if (this.studio) this.studioShot(dt); if (this.started) this.touch.update(); this.extras?.update(dt, this.player.vehicle && !this.inside && !this.paused ? Math.abs(this.player.vehicle.speed) : 0, heightAt(this.player.pos.x, this.player.pos.z), this.player.pos); this.scene.render(); this.adapt(raw); this.input.endFrame();
+    if (this.studio) this.studioShot(dt); if (this.started) this.touch.update(); this.extras?.update(dt, this.player.vehicle && !this.inside && !this.paused ? Math.abs(this.player.vehicle.speed) : 0, heightAt(this.player.pos.x, this.player.pos.z), this.player.pos, !!this.studio); this.scene.render(); this.adapt(raw); this.input.endFrame();
   }
   private soles = 1;
   /** Shoe prints on the beach. */
@@ -285,9 +287,12 @@ export class Game {
     this.shadowT -= dt; if (this.shadowT > 0) return; this.shadowT = 0.2; this.casters!.refresh(t, d);
   }
   /** Lowers the internal resolution when frames run long, raises it again when there is room. */
-  private adapt(raw: number) { if (!this.settings.autoRes || raw > 0.5) return; this.resT += raw; if (this.resT < 1.5) return; this.resT = 0; const base = 1 / (this.preset.res * sharpness()), max = base * 1.75; let r = this.res; if (this.fps < 38) r = Math.min(max, r * 1.12); else if (this.fps > 56) r = Math.max(base, r / 1.08); if (Math.abs(r - this.res) > 0.01) { this.res = r; this.engine.setHardwareScalingLevel(r); } }
+  private adapt(raw: number) { this.peak = Math.max(this.peak * (1 - Math.min(1, raw * 0.4)), raw * 1000); if (!this.settings.autoRes || raw > 0.5) return; if (this.running && this.started && !this.paused) { const n = this.eased; this.eased = ease(n, raw, this.fps, this.res > (1.6 / (this.preset.res * sharpness()))); if (this.eased.rest > n.rest) { void this.applyExtras(); this.toast('One extra effect was rested to keep the game smooth. Changing a setting brings it back.', 'info'); } } this.resT += raw; if (this.resT < 1.5) return; this.resT = 0; const base = 1 / (this.preset.res * sharpness()), max = base * 1.75; let r = this.res; if (this.fps < 38) r = Math.min(max, r * 1.12); else if (this.fps > 56) r = Math.max(base, r / 1.08); if (Math.abs(r - this.res) > 0.01) { this.res = r; this.engine.setHardwareScalingLevel(r); } }
   get resolution() { return 1 / this.res; }
   start() { this.engine.runRenderLoop(() => this.frame()); }
+  /** The longest recent frame, in milliseconds. */ private peak = 0;
+  /** Everything the frame monitor shows. */
+  meter() { const q = this.report(), m = (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory; return `${Math.round(q.fps)} FPS · ${this.frameMs.toFixed(1)} ms, longest ${Math.round(this.peak)} ms · ${q.draws} draw calls · ${Math.round(q.tris / 1000)}k triangles · resolution ${Math.round(q.res * 100)}%${m ? ` · ${Math.round(m.usedJSHeapSize / 1048576)} MB` : ''}`; }
   report() { return { fps: +this.fps.toFixed(1), res: +this.resolution.toFixed(2), draws: this.stats.drawCallsCounter.current, tris: Math.round(this.scene.getActiveIndices() / 3), bodies: this.phys.world.bodies.len(), colliders: this.phys.world.colliders.len(), vehicles: this.fleet.list.length }; }
   static V = Vector3;
 }
