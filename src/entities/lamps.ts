@@ -1,0 +1,2 @@
+/** Whether a lamp still works, read from the dents (front, back, left, right, each 0 to 1), so a repair brings it back. side: 1 left, -1 right. One side of each car is a little weaker, so both rarely go in the same knock. */
+export function lampWorks(dents: readonly number[], front: boolean, side: number, id: number) { return dents[front ? 0 : 1] + 0.3 * dents[side > 0 ? 2 : 3] + ((id % 2 ? 1 : -1) === side ? 0.18 : 0) < 0.82; }

@@ -6,6 +6,8 @@ import type { CraftBody } from '../physics/craft';
 import { dist2, lerp, rotate, type V3 } from '../core/math';
 import { PADS, RUNWAY, TAXI } from '../world/layout';
 import { NAV } from '../entities/craftModels';
+import { lampWorks } from '../entities/lamps';
+import { Color3 } from '../gfx/babylon';
 import { heightAt, surfaceAt } from '../world/terrain';
 
 /** Airfield and raceway yard surfaces, which are drawn over plain ground. */
@@ -18,11 +20,18 @@ export class Fleet {
   spawn(def: string, pos: V3, yaw: number, paint: string | null = null): Vehicle {
     const g = this.g, v = new Vehicle(g.scene, g.bank, g.phys, g.env, def, pos, yaw, paint); this.list.push(v);
     v.onCrash = (dv, hx, hz) => {
-      if (v.dead) return; if (Math.hypot(hx, hz) > 2.6) v.dent(hx, hz, (dv - 2.6) / 14); const p = v.pos, near = dist2(p.x, p.z, g.player.pos.x, g.player.pos.z) < 60; if (g.time - v.lastHit > 0.15 && near && dv > 4) { const f = rotate(v.phys.body.rotation(), { x: 0, y: 0.6, z: Math.sign(v.speed || 1) * v.length * 0.5 }); g.fx.sparks({ x: p.x + f.x, y: p.y + f.y, z: p.z + f.z }, Math.min(40, dv * 2)); }
+      if (v.dead) return; const lamps = this.lamps(v); if (Math.hypot(hx, hz) > 2.6) v.dent(hx, hz, (dv - 2.6) / 14); this.shed(v, dv, hx, hz, lamps); const p = v.pos, near = dist2(p.x, p.z, g.player.pos.x, g.player.pos.z) < 60; if (g.time - v.lastHit > 0.15 && near && dv > 4) { const f = rotate(v.phys.body.rotation(), { x: 0, y: 0.6, z: Math.sign(v.speed || 1) * v.length * 0.5 }); g.fx.sparks({ x: p.x + f.x, y: p.y + f.y, z: p.z + f.z }, Math.min(40, dv * 2)); }
       v.lastHit = g.time; v.damage((dv - 3.2) * (g.races.active ? 0.5 : v.driver === 'player' ? 2 * g.life.power('driving') : 1.5) * (v.def.cls === 'air' ? 1.5 : 1)); g.bus.emit('crash', { v, dv });
       if (v.driver === 'player') { g.camera.kick(dv / 22); if (dv > 11) g.hurt((dv - 11) * (v.def.cls === 'bike' ? 3 : 1.5)); }
     };
     return v;
+  }
+  /** How many lamps still work at the front and at the back. */
+  private lamps(v: Vehicle) { return [true, false].map((front) => [1, -1].filter((s) => lampWorks(v.dents, front, s, v.id)).length); }
+  /** Glass from a lamp that has just broken, and scraps of bodywork after a hard hit. hx and hz point towards the blow. */
+  private shed(v: Vehicle, dv: number, hx: number, hz: number, was: number[]) {
+    const g = this.g, p = v.pos, H = Math.hypot(hx, hz); if (!v.def.handling || H < 0.1 || dist2(p.x, p.z, g.player.pos.x, g.player.pos.z) > 70) return; const now = this.lamps(v), broke = v.def.cls !== 'bike' && now.some((n, i) => n < was[i]), n = dv > 7 ? Math.min(9, Math.round((dv - 5) * 1.1)) : 0; if (!broke && !n) return;
+    const x = hx / H, z = hz / H, r = v.length * 0.5, at = { x: p.x + x * r, y: p.y + 0.6, z: p.z + z * r }, away = { x: x * 1.4, y: 0, z: z * 1.4 }, floor = g.groundAt(at.x, at.z) + v.raise; if (broke) g.fx.bits.toss(at, away, 14, 0.13, [0.85, 0.93, 1], floor); if (n) { const c = Color3.FromHexString(v.paint ?? '#8a8f98'); g.fx.bits.toss(at, away, n, 0.42, [c.r, c.g, c.b], floor); g.fx.bits.toss(at, away, Math.ceil(n / 2), 0.26, [0.07, 0.07, 0.08], floor); }
   }
   /** Drops a vehicle on the ground, or on the sea for boats. */
   spawnAt(def: string, x: number, z: number, yaw: number, paint: string | null = null) { const k = DEFS[def].craft?.kind, y = k === 'boat' || k === 'sub' ? 0.2 : this.g.groundAt(x, z) + 0.25; return this.spawn(def, { x, y, z }, yaw, paint); }

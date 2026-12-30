@@ -1,11 +1,14 @@
 import { Color4, DynamicTexture, Mesh, ParticleSystem, StandardMaterial, Color3, Vector3, VertexBuffer, VertexData, type Scene } from './babylon';
 import type { V3 } from '../core/math';
+import { Bits } from './bits';
 
 /** Pooled smoke, fire, sparks and splashes, tyre marks and rain. */
 export class Fx {
   private tex: DynamicTexture; private pools = new Map<string, { s: ParticleSystem; free: number }[]>(); private t = 0;
   private skid: Mesh; private sp = new Float32Array(3 * 4 * 400); private si = 0; private skidDirty = false; private last = new Map<string, V3>(); rain: ParticleSystem;
+  bits: Bits;
   constructor(private scene: Scene) {
+    this.bits = new Bits(scene);
     this.tex = new DynamicTexture('puff', 64, scene, false); const c = this.tex.getContext(), g = c.createRadialGradient(32, 32, 2, 32, 32, 31); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.5, 'rgba(255,255,255,.5)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g as unknown as string; c.fillRect(0, 0, 64, 64); this.tex.update(); this.tex.hasAlpha = true;
     this.skid = new Mesh('skid', scene); const v = new VertexData(), idx: number[] = []; for (let i = 0; i < 400; i++) idx.push(i * 4, i * 4 + 2, i * 4 + 1, i * 4 + 1, i * 4 + 2, i * 4 + 3); v.positions = this.sp; v.indices = idx; v.normals = new Float32Array(this.sp.length).fill(0).map((_, i) => (i % 3 === 1 ? 1 : 0)); v.applyToMesh(this.skid, true);
     const m = new StandardMaterial('skid', scene); m.diffuseColor = Color3.Black(); m.specularColor = Color3.Black(); m.alpha = 0.42; m.zOffset = -3; m.backFaceCulling = false; this.skid.material = m; this.skid.alwaysSelectAsActiveMesh = true; this.skid.isPickable = false;
@@ -80,6 +83,7 @@ export class Fx {
   }
   lift(id: string) { this.last.delete(id); }
   update(dt: number, eye: V3, wet: number, gale = 0) {
+    this.bits.update(dt);
     this.t += dt; this.streaks(); if (this.skidDirty) { this.skid.updateVerticesData(VertexBuffer.PositionKind, this.sp); this.skidDirty = false; }
     this.holes?.flush(); this.paws?.flush(); this.shoes?.flush();
     (this.rain.emitter as Vector3) = new Vector3(eye.x, eye.y - 4, eye.z); this.rain.emitRate = wet > 0.15 && eye.y > 0 ? wet * (1900 + gale * 700) : 0; this.rain.direction1.x = -1 - gale * 8; this.rain.direction2.x = 1 - gale * 5;
