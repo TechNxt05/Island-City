@@ -9,8 +9,13 @@ import type { V2 } from '../core/math';
 import { DINO, isleGround, onIsle } from '../dino/layout';
 
 const S = 1600, K = S / (HALF * 2); // map pixels per metre
-export interface Blip { x: number; z: number; color: string; icon?: string; letter?: string; edge?: boolean; size?: number; yaw?: number; kind?: string; id?: string; name?: string; note?: string }
+export interface Blip { x: number; z: number; color: string; icon?: string; letter?: string; edge?: boolean; size?: number; yaw?: number; kind?: string; id?: string; name?: string; note?: string; /** Set when this symbol stands for several places close together. */ group?: Blip[] }
 const paths = new Map<string, Path2D>(); const icon = (n: string) => { let p = paths.get(n); if (!p) paths.set(n, (p = new Path2D(ICON[n]))); return p; };
+/** Puts places that would lie on top of each other into one numbered symbol. Zooming in, or pointing at one kind in the key, takes them apart again. */
+export function gather(blips: Blip[], scale: number, focus = ''): Blip[] {
+  const near = 30 / scale, out: Blip[] = [], heaps: { x: number; z: number; list: Blip[] }[] = []; for (const b of blips) { if (!b.id || b.kind === focus) { out.push(b); continue; } const h = heaps.find((q) => Math.hypot(q.x - b.x, q.z - b.z) < near); if (h) { h.list.push(b); h.x += (b.x - h.x) / h.list.length; h.z += (b.z - h.z) / h.list.length; } else heaps.push({ x: b.x, z: b.z, list: [b] }); }
+  const places = heaps.flatMap((h): Blip[] => { if (h.list.length < 3) return h.list; const names = [...new Set(h.list.map((q) => q.name ?? ''))]; return [{ x: h.x, z: h.z, color: '#ffe2b8', size: 11 + Math.min(5, h.list.length * 0.4), kind: 'group', group: h.list, name: `${h.list.length} places here`, note: names.slice(0, 5).join(', ') + (names.length > 5 ? ` and ${names.length - 5} more` : '') + '.' }]; }); return [...places, ...out];
+}
 export class GameMap {
   base: HTMLCanvasElement; way: V2 | null = null; route: V2[] = []; private routeT = 0; private routeKey = '';
   constructor(private g: Game) {
@@ -40,7 +45,8 @@ export class GameMap {
   hidden = new Set<string>(); focusKind = ''; hits: { x: number; y: number; r: number; b: Blip }[] = [];
   places(): Blip[] { return PLACES.map((p) => ({ x: p.x, z: p.z, color: '#f7f7fa', icon: p.icon, size: 9 })); }
   private mark(c: CanvasRenderingContext2D, x: number, y: number, b: Blip) {
-    const s = b.size ?? 8; if (b.yaw != null) { c.save(); c.translate(x, y); c.rotate(-b.yaw + Math.PI); c.fillStyle = b.color; c.strokeStyle = '#10151f'; c.lineWidth = 2; c.beginPath(); c.moveTo(0, -s * 1.25); c.lineTo(s * 0.85, s); c.lineTo(0, s * 0.5); c.lineTo(-s * 0.85, s); c.closePath(); c.stroke(); c.fill(); c.restore(); return; }
+    const s = b.size ?? 8; if (b.group) { c.beginPath(); c.arc(x, y, s, 0, 7); c.fillStyle = '#ffe2b8'; c.fill(); c.lineWidth = 3; c.strokeStyle = '#10151f'; c.stroke(); c.fillStyle = '#10151f'; c.font = `700 ${s * 1.15}px "Barlow Condensed",sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(b.group.length), x, y + 1); return; }
+    if (b.yaw != null) { c.save(); c.translate(x, y); c.rotate(-b.yaw + Math.PI); c.fillStyle = b.color; c.strokeStyle = '#10151f'; c.lineWidth = 2; c.beginPath(); c.moveTo(0, -s * 1.25); c.lineTo(s * 0.85, s); c.lineTo(0, s * 0.5); c.lineTo(-s * 0.85, s); c.closePath(); c.stroke(); c.fill(); c.restore(); return; }
     c.beginPath(); c.arc(x, y, s, 0, 7); c.fillStyle = b.icon ? '#10151f' : b.color; c.fill(); if (b.icon || b.letter) { c.lineWidth = 1.5; c.strokeStyle = b.icon ? b.color : '#10151f'; c.stroke(); } if (b.icon) { c.save(); c.translate(x - s * 0.68, y - s * 0.68); c.scale((s * 1.36) / 24, (s * 1.36) / 24); c.fillStyle = b.color; c.fill(icon(b.icon), 'evenodd'); c.restore(); } if (b.letter) { c.fillStyle = '#10151f'; c.font = `700 ${s * 1.5}px "Barlow Condensed",sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(b.letter, x, y + 0.5); }
   }
   /** Rotating minimap centred on the player. */
@@ -54,10 +60,11 @@ export class GameMap {
   full(c: CanvasRenderingContext2D, w: number, h: number, view: { x: number; z: number; s: number }, blips: Blip[], labels: { x: number; z: number; text: string }[]) {
     c.fillStyle = '#1a4e74'; c.fillRect(0, 0, w, h); const X = (x: number) => w / 2 + (x - view.x) * view.s, Y = (z: number) => h / 2 + (z - view.z) * view.s; c.imageSmoothingEnabled = true; c.drawImage(this.base, X(-HALF), Y(-HALF), HALF * 2 * view.s, HALF * 2 * view.s); c.drawImage(this.isleMap(), X(DINO.x - DINO.half), Y(DINO.z - DINO.half), DINO.half * 2 * view.s, DINO.half * 2 * view.s);
     if (this.route.length > 1) { c.lineWidth = 5; c.strokeStyle = '#ff7a45'; c.lineJoin = c.lineCap = 'round'; c.beginPath(); this.route.forEach((p, i) => (i ? c.lineTo(X(p.x), Y(p.z)) : c.moveTo(X(p.x), Y(p.z)))); c.stroke(); }
-    c.textAlign = 'center'; c.textBaseline = 'middle'; for (const l of labels) { c.font = '600 17px "Barlow Condensed",sans-serif'; c.lineWidth = 4; c.strokeStyle = 'rgba(16,21,31,.75)'; c.fillStyle = '#fff'; c.strokeText(l.text, X(l.x), Y(l.z)); c.fillText(l.text, X(l.x), Y(l.z)); }
-    // Icons that would overlap are nudged apart so each stays readable.
-    blips = blips.filter((b) => !b.kind || !this.hidden.has(b.kind)); const at = blips.map((b) => ({ x: X(b.x), y: Y(b.z), r: (b.size ?? 8) * 1.25, fix: !b.icon && !b.letter }));
-    for (let n = 0; n < 24; n++) for (let i = 0; i < at.length; i++) for (let j = 0; j < i; j++) { const p = at[i], q = at[j]; if (p.fix || q.fix) continue; const dx = p.x - q.x || 0.1, dy = p.y - q.y || 0.1, d = Math.hypot(dx, dy), k = (p.r + q.r + 2 - d) / 2 / d; if (k > 0) { p.x += dx * k; p.y += dy * k; q.x -= dx * k; q.y -= dy * k; } }
+    blips = gather(blips.filter((b) => !b.kind || !this.hidden.has(b.kind)), view.s, this.focusKind); const at = blips.map((b) => ({ x: X(b.x), y: Y(b.z), r: (b.size ?? 8) * 1.25, fix: !b.icon && !b.letter && !b.group }));
+    // Symbols that would overlap are nudged apart so each stays readable.
+    for (let n = 0; n < 24; n++) for (let i = 0; i < at.length; i++) for (let j = 0; j < i; j++) { const p = at[i], q = at[j]; if (p.fix || q.fix) continue; const dx = p.x - q.x || 0.1, dy = p.y - q.y || 0.1, d = Math.hypot(dx, dy), k = (p.r + q.r + 3 - d) / 2 / d; if (k > 0) { p.x += dx * k; p.y += dy * k; q.x -= dx * k; q.y -= dy * k; } }
+    // Names of districts look for a free spot above or below the symbols.
+    c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '600 18px "Barlow Condensed",sans-serif'; for (const l of labels) { const x = X(l.x), w2 = c.measureText(l.text).width / 2 + 4, y0 = Y(l.z), y = [0, -20, 20, -34, 34, -48].map((d) => y0 + d).find((q) => !at.some((p) => Math.abs(p.x - x) < w2 + p.r && Math.abs(p.y - q) < 10 + p.r)); if (y == null) continue; c.lineWidth = 4; c.lineJoin = 'round'; c.strokeStyle = 'rgba(16,21,31,.8)'; c.fillStyle = '#fff'; c.strokeText(l.text, x, y); c.fillText(l.text, x, y); }
     this.hits = blips.map((b, i) => ({ x: at[i].x, y: at[i].y, r: at[i].r, b }));
     blips.forEach((b, i) => { const on = !this.focusKind || b.kind === this.focusKind; c.globalAlpha = on ? 1 : 0.18; this.mark(c, at[i].x, at[i].y, { ...b, size: at[i].r * (this.focusKind && on ? 1.35 : 1) }); }); c.globalAlpha = 1;
   }

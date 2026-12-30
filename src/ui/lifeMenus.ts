@@ -12,11 +12,12 @@ export class LifeMenus {
   constructor(private g: Game) {}
   private poor() { this.g.toast('Not enough money', 'bad'); }
   phone() {
-    const g = this.g, l = g.state.d.life, m = g.menus, due = owed(l), busy = g.life.busy; m.choose('Phone', [
-      { name: 'Your vehicles', note: 'Bring one here or sell it.', run: () => m.owned() }, { name: 'Call a cab', note: 'Go straight to any place you know.', run: () => this.cab() },
-      { name: 'Adventure sports', note: 'Skydive, paraglide, surf, scuba dive or race a jet ski.', run: () => g.sports.app() }, { name: 'Rook, fixer', note: 'Car orders, smuggling and bounties.', run: () => this.fixer() }, { name: 'Businesses', note: due ? `${cash(due)} ready to collect.` : 'What you own and what is for sale.', run: () => this.estate() },
-      { name: 'About you', note: `${rank(l.respect)}. Skills and gang standing.`, run: () => this.about() }, { name: 'What is on', note: 'Opening hours around the island.', run: () => this.hours() }, ...(busy && g.life.job ? [{ name: 'Give up this job', note: g.life.job.text, run: () => g.life.endJob(false, 'Job dropped') }] : []),
-    ]);
+    const g = this.g, l = g.state.d.life, m = g.menus, due = owed(l), job = g.life.busy ? g.life.job : null;
+    m.handset([
+      { icon: 'car', tint: '#2f8f84', name: 'Vehicles', note: 'Bring one here or sell it.', run: () => m.owned() }, { icon: 'taxi', tint: '#c99318', name: 'Cab', note: 'Go straight to any place you know.', run: () => this.cab() }, { icon: 'pin', tint: '#d85a2c', name: 'Map', note: 'Find a place and set a waypoint.', run: () => m.pause('map') },
+      { icon: 'chute', tint: '#3a7fc4', name: 'Sports', note: 'Skydive, paraglide, surf, scuba dive or race a jet ski.', run: () => g.sports.app() }, { icon: 'skull', tint: '#6a4a9c', name: 'Rook', note: 'Car orders, smuggling and bounties.', run: () => this.fixer() }, { icon: 'key', tint: '#4e8a3c', name: 'Business', note: 'What you own and what is for sale.', run: () => this.estate() },
+      { icon: 'star', tint: '#b8415c', name: 'About you', note: `${rank(l.respect)}. Skills and gang standing.`, run: () => this.about() }, { icon: 'music', tint: '#a2458f', name: 'What is on', note: 'Opening hours around the island.', run: () => this.hours() }, { icon: 'flag', tint: '#49566f', name: 'Missions', note: 'What you can do next.', run: () => m.pause('missions') },
+    ], [...(due ? [{ text: `Your businesses have ${cash(due)} ready to collect`, run: () => this.estate() }] : []), ...(job ? [{ text: `Current job: ${job.text}. Tap here to give it up.`, run: () => g.life.endJob(false, 'Job dropped') }] : [])]);
   }
   private cab() {
     const g = this.g, f = g.focus; if (g.life.busy || g.isle.here || g.player.vehicle) return g.toast(g.isle.here ? 'No cabs out here' : g.player.vehicle ? 'Get out of your vehicle first' : 'Finish what you are doing first', 'bad'); g.menus.choose('Call a cab', PLACES.map((p) => { const d = dist2(p.x, p.z, f.x, f.z), c = 8 + Math.round(d * 0.05); return { d, name: p.name, note: `${cash(c)}, ${Math.round(d)} m away`, run: () => { if (!g.state.spend(c)) return this.poor(); g.audio.cash(); void g.hud.fade('', p.name, '', () => { g.player.teleport({ x: p.x, y: g.groundAt(p.x, p.z) + 0.1, z: p.z }, p.yaw); g.camera.cut(); g.life.pass(0.3); g.sky.hour = (g.sky.hour + 0.3) % 24; }, 500); } }; }).filter((q) => q.d > 40).sort((a, b) => a.d - b.d));

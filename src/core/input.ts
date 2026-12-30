@@ -25,6 +25,8 @@ export class Input {
   unlock() { if (document.pointerLockElement) document.exitPointerLock(); }
   key(c: string) { return this.enabled && this.down.has(c); }
   press(a: Action) { this.pressed.add(a); }
+  /** Forgets a press, so nothing else reacts to it. */
+  drop(a: Action) { this.pressed.delete(a); }
   /** True once per press. */
   hit(a: Action) { return this.enabled && this.pressed.has(a); }
   /** Works even while menus are open. */
