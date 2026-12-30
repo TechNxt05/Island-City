@@ -1,6 +1,7 @@
 import { weave } from './noise';
 import { download } from '../core/download';
 import { MaterialPluginBase } from '@babylonjs/core/Materials/materialPluginBase';
+import { RawCubeTexture } from '@babylonjs/core/Materials/Textures/rawCubeTexture';
 import { RawTexture2DArray } from '@babylonjs/core/Materials/Textures/rawTexture2DArray';
 import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture';
 import type { MaterialDefines } from '@babylonjs/core/Materials/materialDefines';
@@ -27,23 +28,26 @@ export async function loadSurfaces(scene: Scene) {
   try { [detail, relief] = await Promise.all([one('detail'), one('relief')]); } catch (e) { console.warn('Detailed surfaces did not load; using plain ones.', e); }
 }
 
-let none: RawTexture | null = null;
+let none: RawTexture | null = null, dark: RawCubeTexture | null = null;
+const darkCube = (s: Scene) => new RawCubeTexture(s, Array.from({ length: 6 }, () => new Uint8Array(4)), 1, undefined, undefined, false);
 export type Kind = 'world' | 'vehicle' | 'glass' | 'ground' | 'road' | 'dirt' | 'skin' | /** People with photographs. */ 'person' | 'scaly' | 'facade' | 'leafy' | 'grass' | 'farleaf' | /** Photographed furniture and finishes indoors, see world/decor.ts. */ 'decor';
 /** Shared shading for everything solid: scanned detail, sky reflections, wet ground, sun haze and colour grading, all in one pass. */
 export class Surface extends MaterialPluginBase {
-  constructor(m: StandardMaterial, private kind: Kind, /** Scales per metre, for 'scaly'. */ private cells = 12) { super(m, 'Surface', 200, { SURFACE: false, TONED: false, CLEAR: false, SCANNED: false, K_WORLD: false, K_GROUND: false, K_ROAD: false, K_SKIN: false, K_SCALY: false, K_PERSON: false, SCALES: 0, K_FACADE: false, K_LEAF: false, K_GRASS: false, K_FARLEAF: false, K_PICS: false, K_DECOR: false }); this.registerForExtraEvents = true; this._enable(true); }
+  constructor(m: StandardMaterial, private kind: Kind, /** Scales per metre, for 'scaly'. */ private cells = 12) { super(m, 'Surface', 200, { SURFACE: false, TONED: false, CLEAR: false, SCANNED: false, K_WORLD: false, K_GROUND: false, K_ROAD: false, K_SKIN: false, K_SCALY: false, K_PERSON: false, SCALES: 0, K_FACADE: false, K_LEAF: false, K_GRASS: false, K_FARLEAF: false, K_PICS: false, K_DECOR: false, DEEP: false, SEES: false }); this.registerForExtraEvents = true; this._enable(true); }
   /** Skin, head, clothes and relief, for people. */ pics: BaseTexture[] | null = null;
   override getClassName() { return 'Surface'; }
   private get floors() { return this.kind === 'decor' || this.kind === 'world' || this.kind === 'ground' || this.kind === 'road'; }
   private get toned() { return this.kind === 'vehicle' || this.kind === 'glass'; }
   private get tagged() { return this.kind === 'world' || this.toned; }
   private get scanned() { return this.kind !== 'leafy' && this.kind !== 'grass' && this.kind !== 'farleaf' && !!detail && !!relief && !this.people && this.kind !== 'scaly' && this.kind !== 'decor' && !this.toned; }
+  /** Car paint, chrome and windows can show the real surroundings. */
+  private get sees() { return this.toned || this.kind === 'facade'; }
   private get people() { return this.kind === 'skin' || this.kind === 'person'; }
-  override prepareDefinesBeforeAttributes(d: MaterialDefines) { if (this.tagged || this.kind === 'decor') d._needUVs = true; d.K_DECOR = this.kind === 'decor'; d.SURFACE = true; d.TONED = this.toned; d.CLEAR = this.kind === 'glass'; d.SCANNED = this.scanned; d.K_WORLD = this.tagged; d.K_GROUND = this.kind === 'ground'; d.K_ROAD = this.kind === 'road'; d.K_PICS = this.kind === 'person'; d.K_SKIN = this.people || this.kind === 'scaly'; d.K_SCALY = this.kind === 'scaly'; d.K_PERSON = this.people; d.SCALES = this.cells; d.K_FACADE = this.kind === 'facade'; d.K_FARLEAF = this.kind === 'farleaf'; d.K_LEAF = this.kind === 'leafy' || this.kind === 'grass' || this.kind === 'farleaf'; d.K_GRASS = this.kind === 'grass'; }
+  override prepareDefinesBeforeAttributes(d: MaterialDefines) { if (this.tagged || this.kind === 'decor') d._needUVs = true; d.K_DECOR = this.kind === 'decor'; d.SURFACE = true; d.DEEP = this.kind !== 'glass'; d.SEES = this.sees; d.TONED = this.toned; d.CLEAR = this.kind === 'glass'; d.SCANNED = this.scanned; d.K_WORLD = this.tagged; d.K_GROUND = this.kind === 'ground'; d.K_ROAD = this.kind === 'road'; d.K_PICS = this.kind === 'person'; d.K_SKIN = this.people || this.kind === 'scaly'; d.K_SCALY = this.kind === 'scaly'; d.K_PERSON = this.people; d.SCALES = this.cells; d.K_FACADE = this.kind === 'facade'; d.K_FARLEAF = this.kind === 'farleaf'; d.K_LEAF = this.kind === 'leafy' || this.kind === 'grass' || this.kind === 'farleaf'; d.K_GRASS = this.kind === 'grass'; }
   override getAttributes(a: string[]) { if (this.toned) a.push('tone', 'wear'); if (this.kind === 'facade') a.push('fa', 'fb'); if (this.people) a.push('canon'); if (this.kind === 'decor') a.push('deco'); if (this.kind === 'leafy' || this.kind === 'farleaf') a.push('root'); }
   override getUniformBuffersNames(u: string[]) { u.push('Env'); }
-  override getSamplers(s: string[]) { s.push('scanA', 'scanB', 'signs', 'cloudT', 'mirT', 'skinP', 'headP', 'wearP', 'foldP', 'decoA', 'decoB'); }
-  override hardBindForSubMesh(_u: UniformBuffer, _s: Scene, _e: AbstractEngine, sub: SubMesh) { const e = sub.effect; env.bind(e); if (e) e.setTexture('cloudT', weave(_s)); if (e && this.pics && this.kind === 'decor') { e.setTexture('decoA', this.pics[0]); e.setTexture('decoB', this.pics[1]); } else if (e && this.pics) (['skinP', 'headP', 'wearP', 'foldP'] as const).forEach((n, i) => e.setTexture(n, this.pics![i])); if (e && this.kind === 'facade') e.setTexture('signs', (signs ??= signTexture(_s))); if (e && this.floors) e.setTexture('mirT', env.mirror && !env.drawing ? env.mirror : (none ??= RawTexture.CreateRGBATexture(new Uint8Array(4), 1, 1, _s, false, false, 1))); if (e && this.scanned) { e.setTexture('scanA', detail); e.setTexture('scanB', relief); } }
+  override getSamplers(s: string[]) { s.push('scanA', 'scanB', 'signs', 'cloudT', 'mirT', 'skinP', 'headP', 'wearP', 'foldP', 'decoA', 'decoB', 'nearT'); }
+  override hardBindForSubMesh(_u: UniformBuffer, _s: Scene, _e: AbstractEngine, sub: SubMesh) { const e = sub.effect; env.bind(e); if (e) e.setTexture('cloudT', weave(_s)); if (e && this.sees) e.setTexture('nearT', env.around && !env.drawing ? env.around : (dark ??= darkCube(_s))); if (e && this.pics && this.kind === 'decor') { e.setTexture('decoA', this.pics[0]); e.setTexture('decoB', this.pics[1]); } else if (e && this.pics) (['skinP', 'headP', 'wearP', 'foldP'] as const).forEach((n, i) => e.setTexture(n, this.pics![i])); if (e && this.kind === 'facade') e.setTexture('signs', (signs ??= signTexture(_s))); if (e && this.floors) e.setTexture('mirT', env.mirror && !env.drawing ? env.mirror : (none ??= RawTexture.CreateRGBATexture(new Uint8Array(4), 1, 1, _s, false, false, 1))); if (e && this.scanned) { e.setTexture('scanA', detail); e.setTexture('scanB', relief); } }
   override getCustomCode(type: string): Record<string, string> | null {
     if (type === 'vertex') return {
       CUSTOM_VERTEX_DEFINITIONS: `#ifdef K_DECOR\n${ENV_GLSL}\nattribute vec4 deco; varying vec4 vDeco; varying vec2 vDuv;\n#endif\n#ifdef K_PERSON\nattribute vec4 canon; varying vec3 vCan; varying float vTag;\n#endif\n#ifdef K_LEAF\n${ENV_GLSL}\n#ifndef K_GRASS\nattribute vec2 root;\n#endif\n#endif\n#ifdef K_FACADE\nattribute vec4 fa; attribute vec4 fb; varying vec4 vFa; varying vec4 vFb;\n#endif\n#ifdef K_SCALY\nvarying vec3 vRest; varying vec3 vRestN; varying float vSkin;\n#endif\n#ifdef K_WORLD\nvarying float vSurf;\n#endif\n#ifdef TONED\nattribute vec4 tone; attribute vec4 wear; varying vec4 vTone; varying vec3 vLocal; varying float vDent;
@@ -55,6 +59,9 @@ float crush(vec3 p){ return wear.x*smoothstep(1.,2.3,p.z)+wear.y*smoothstep(1.,2
     };
     return {
       CUSTOM_FRAGMENT_DEFINITIONS: `uniform sampler2D cloudT;
+#ifdef SEES
+uniform samplerCube nearT;
+#endif
 #ifdef K_DECOR
 varying vec4 vDeco; varying vec2 vDuv; uniform highp sampler2DArray decoA; uniform highp sampler2DArray decoB; float metal=0.; vec3 lampS=vec3(0.);
 #endif
@@ -104,7 +111,11 @@ float vnoise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mi
 vec2 scales(vec2 p){ vec2 i=floor(p),f=fract(p); float a=9.,b=9.,id=0.; for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 o=vec2(x,y),h=vec2(hash2(i+o),hash2(i+o+17.3)); vec2 r=o+.5+(h-.5)*.62-f; float d=dot(r,r); if(d<a){ b=a; a=d; id=h.x; } else if(d<b) b=d; } return vec2(smoothstep(.0,.42,sqrt(b)-sqrt(a)),id); }
 #endif
 /* What a shiny surface sees: sky, a rough skyline, and dark ground below. */
-vec3 around(vec3 r,vec3 p,float blur){ vec3 c=skyAt(r); float a=atan(r.x,r.z)*5.+(p.x+p.z)*.012,h=.05+.2*vnoise(vec2(floor(a*2.)*.73,3.)),b=.015+blur*.25; vec3 far=eHor.rgb*.42,low=eHor.rgb*mix(.2,.34,smoothstep(-.7,0.,r.y)); c=mix(c,far,(1.-smoothstep(h-b,h+b,r.y))*.75); return mix(low,c,smoothstep(-b,b,r.y)); }`,
+vec3 around(vec3 r,vec3 p,float blur){ vec3 c=skyAt(r); float a=atan(r.x,r.z)*5.+(p.x+p.z)*.012,h=.05+.2*vnoise(vec2(floor(a*2.)*.73,3.)),b=.015+blur*.25; vec3 far=eHor.rgb*.42,low=eHor.rgb*mix(.2,.34,smoothstep(-.7,0.,r.y)); c=mix(c,far,(1.-smoothstep(h-b,h+b,r.y))*.75); return mix(low,c,smoothstep(-b,b,r.y)); }
+#ifdef SEES
+/* The real street around the player, seen in paint and windows near them. */
+vec3 street(vec3 c,vec3 r,vec3 p,float blur,float reach){ vec3 o=p-eNear.xyz; float k=eNear.w*(1.-smoothstep(reach*.6,reach,length(o))); if(k<=0.) return c; vec3 q=r+o/70.; vec4 s=textureLod(nearT,vec3(q.x,-q.y,-q.z),blur*7.); /* the way the cube is stored */ return mix(c,s.rgb,k); }
+#endif`,
       CUSTOM_FRAGMENT_UPDATE_DIFFUSE: `#ifdef K_LEAF
 if(baseColor.a<.42) discard; baseColor.a=1.;
 #endif
@@ -301,10 +312,10 @@ color.rgb+=baseColor.rgb*eSunC.rgb*vec3(.55,.50,.42)*(.5-.5*normalW.y)*max(eSun.
 #endif
  if(gloss>.01){ float fr=f0+(1.-f0)*pow(1.-max(dot(normalW,V),0.),5.); vec3 R=reflect(-V,normalW); vec3 sk=skyAt(R);
 #ifdef K_FACADE
-if(surf==1||facG>0.) sk=around(R,vPositionW,.06);
+if(surf==1||facG>0.) { sk=around(R,vPositionW,.06); sk=street(sk,R,vPositionW,.12,110.); }
 #endif
 #ifdef TONED
-sk=around(R,vPositionW,rough*rough); if(surf==7||surf==13) sk*=baseColor.rgb*1.45;
+sk=around(R,vPositionW,rough*rough); if(eRoom.z<=0.) sk=street(sk,R,vPositionW,rough*rough*1.6,60.); if(surf==7||surf==13) sk*=baseColor.rgb*1.45;
 #endif
 #ifdef K_PERSON
 if(eRoom.z>0.) sk=roomSoft(R,vPositionW,rough); else
@@ -357,6 +368,9 @@ color.rgb+=roomE;
 /* morning mist that lies in the low ground */
 if(eMist.x>.01&&eRoom.z<=0.&&vPositionW.y>-.1){ vec3 e=vEyePosition.xyz; float D=length(vPositionW-e),lo=clamp((eMist.y-vPositionW.y)/eMist.y,0.,1.),up=clamp((eMist.y-e.y)/eMist.y,0.,1.),m=1.-exp(-max(D-14.,0.)*eMist.x*(lo*.75+up*.25)*(lo+.0001)); color.rgb=mix(color.rgb,eHor.rgb*1.02+sunHaze(-viewDirectionW)*1.4,m*.88); }
 color.rgb=grade(color.rgb);
+#ifdef DEEP
+if(eMist.w>0.) color.a=eyeD*eMist.w;
+#endif
 #ifdef CLEAR
 color.a=clamp(clearA,0.,1.); if(surf==15) color=vec4(0.,0.,0.,shadeA);
 #endif`,

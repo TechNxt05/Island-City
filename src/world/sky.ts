@@ -94,7 +94,7 @@ export class Sky {
     this.scene.fogColor.copyFrom(this.fog);
     const m = this.mat; m.setVector3('eye', new Vector3(eye.x, eye.y, eye.z)); m.setColor3('top', this.underwater ? this.fog : T); m.setColor3('hor', this.underwater ? this.fog : H);
     m.setColor3('sunC', this.underwater ? Color3.Black() : sc.scale(1 - this.rainT)); m.setVector3('sun', s); m.setFloat('night', this.underwater ? 0 : this.night * (1 - this.rainT)); m.setFloat('cloud', this.underwater ? 0 : this.cloud); m.setFloat('time', this.t); m.setFloat('storm', this.underwater ? 0 : this.rainT);
-    const dawn = smooth(4.6, 5.8, this.hour) * smooth(9, 7.2, this.hour), dusk = smooth(18.6, 20, this.hour) * smooth(23.5, 21.5, this.hour); env.vec('eMist', this.indoor || this.underwater ? 0 : (dawn * 0.0062 + dusk * 0.0016 + this.rainT * 0.003) * (1 - 0.6 * smooth(60, 200, eye.y)), 26, 0); this.range.update(eye, this.rainT, this.indoor || this.underwater);
+    const dawn = smooth(4.6, 5.8, this.hour) * smooth(9, 7.2, this.hour), dusk = smooth(18.6, 20, this.hour) * smooth(23.5, 21.5, this.hour); env.vec('eMist', this.indoor || this.underwater ? 0 : (dawn * 0.0062 + dusk * 0.0016 + this.rainT * 0.003) * (1 - 0.6 * smooth(60, 200, eye.y)), 26, 0, env.deep); this.range.update(eye, this.rainT, this.indoor || this.underwater);
     this.mood(this.underwater ? this.fog : T, this.underwater ? this.fog : H, sc.scale(this.sun.intensity));
   }
 }
