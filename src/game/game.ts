@@ -38,6 +38,7 @@ import { sharpness, PRESET, loadSettings, type Settings } from '../core/settings
 import { damp, dist2, lerp, wrapAngle, type V3 } from '../core/math';
 import type { Vehicle } from '../entities/vehicle';
 import { START } from './looks';
+import { Decor, DRESSED } from '../world/decor';
 import { buildInteriors, MOOD, ROOMS, type Room } from '../world/interiors';
 import { STEP, floorAt } from '../world/floors';
 import { Signals, buildSignals } from '../world/signals';
@@ -114,7 +115,8 @@ export class Game {
   }
   /** Aircraft and boats arrive while the title screen is up, so the first download stays small. Simple shapes stand in if they fail. */
   private craft = Promise.resolve();
-  fetchMore() { void this.cast.want(this.state.d.skin).then((ok) => { if (ok) { this.player.setSkin(this.state.d.skin); /* prepared now, so nobody is missing when the wardrobe opens */ const m = this.player.char.mesh; void m.material?.forceCompilationAsync(m).catch(() => {}); } this.cast.more(); }); this.craft = loadPack('craft').catch((e) => console.warn('Detailed aircraft and boats did not load', e)); void this.craft.then(() => loadPack('sealife')).then(() => { this.sealife = new SeaLife(this); }).catch((e) => console.warn('Sea life did not load', e)); }
+  decor: Decor | null = null;
+  fetchMore() { this.decor = new Decor(this.scene, !this.preset.detail); void this.decor.load().catch((e) => console.warn('Room furnishing did not load', e)); void this.cast.want(this.state.d.skin).then((ok) => { if (ok) { this.player.setSkin(this.state.d.skin); /* prepared now, so nobody is missing when the wardrobe opens */ const m = this.player.char.mesh; void m.material?.forceCompilationAsync(m).catch(() => {}); } this.cast.more(); }); this.craft = loadPack('craft').catch((e) => console.warn('Detailed aircraft and boats did not load', e)); void this.craft.then(() => loadPack('sealife')).then(() => { this.sealife = new SeaLife(this); }).catch((e) => console.warn('Sea life did not load', e)); }
   /** Creates every gameplay system once the world exists. */
   private async wire() {
     const save = await loadSave(); this.hasSave = !!save; this.state = new State(save); const ui = document.getElementById('ui')!; this.audio = new Sound(this); this.traffic = new Traffic(this); this.peds = new Peds(this); this.police = new Police(this); this.races = new Races(this); this.combat = new Combat(this); this.combat.sources.push(() => this.peds.targets(), () => this.police.targets()); this.isle = new Isle(this); this.life = new Life(this); this.story = new Story(this); this.jobs = new Jobs(this); this.garage = new Garage(this); this.interact = new Interact(this); this.rail = new Rail(this, this.line); this.map = new GameMap(this); this.hud = new Hud(this, ui); this.touch = new Touch(this, ui); turnScreen(ui, () => { if (this.started && !this.paused) this.pauseMenu(); }); this.menus = new Menus(this, ui); this.lifeMenus = new LifeMenus(this); this.signals = new Signals(this.scene); this.glow = new Glow(this.scene, lamps); this.markers = new Markers(this.scene); this.wheel = new Wheel(this.bank);
@@ -180,7 +182,7 @@ export class Game {
   private storeys() { const r = this.inside?.room; if (!r?.floors) { this.level = 0; this.sky.storey = 0; return; } const f = floorAt(r, this.player.pos.y); if (f === this.level && this.sky.storey === f * STEP) return; this.level = f; this.sky.storey = f * STEP; this.roomLight(r); this.hud.floor(r.floors[f].name, f); }
   /** Rides the lift to another storey. */
   liftTo(f: number) { const r = this.inside?.room; if (!r) return; this.audio.click(); void this.hud.fade('', r.floors![f].name, r.floors![f].about, () => { this.player.teleport({ x: r.x - 8.6, y: r.y + f * STEP + 0.05, z: r.z - 7.6 }, 0); this.camera.yaw = 0; this.storeys(); this.camera.cut(); }, 350); }
-  private roomLight(r: Room | null) { const m = r ? r.floors?.[this.level].mood ?? MOOD[r.id] ?? [1, 0.93, 0.82, 1] : [1, 1, 1, 1]; env.vec('eRoom', r?.x ?? 0, r?.z ?? 0, r ? r.hx ?? 7 : 0, r ? r.hz ?? 6 : 0); env.vec('eMood', m[0], m[1], m[2], (r?.h ?? 1.9) * 2); this.sky.lamps = m[3]; this.sky.club = r?.id === 'club'; }
+  private roomLight(r: Room | null) { this.decor?.show(r && DRESSED.includes(r.id) ? r.id : '', r ?? undefined); const m = r ? r.floors?.[this.level].mood ?? MOOD[r.id] ?? [1, 0.93, 0.82, 1] : [1, 1, 1, 1]; env.vec('eRoom', r?.x ?? 0, r?.z ?? 0, r ? r.hx ?? 7 : 0, r ? r.hz ?? 6 : 0); env.vec('eMood', m[0], m[1], m[2], (r?.h ?? 1.9) * 2); this.sky.lamps = m[3]; this.sky.club = r?.id === 'club'; }
   /** Puts the player outdoors at a point, from a room or from elsewhere outside. */
   goOut(p: V3, yaw: number) { this.inside = null; this.level = 0; this.sky.storey = 0; this.sky.indoor = false; this.roomLight(null); this.player.teleport(p, yaw); this.camera.yaw = yaw; this.camera.cut(); }
   enterRoom(id: string, out?: V3) { const r = ROOMS[id], pl = this.player, was = this.inside, back = out ?? was?.back ?? { ...pl.pos }, yaw = out ? Math.PI : was?.yaw ?? pl.yaw; void this.hud.fade('', '', '', () => { this.inside = { room: r, back, yaw }; this.level = 0; this.sky.storey = 0; pl.teleport({ x: r.x, y: r.y + 0.05, z: r.hz ? r.exit.z - (id === 'jail' ? 3.8 : 2) : r.z + 1.4 }, Math.PI); this.camera.yaw = Math.PI; this.sky.indoor = true; this.roomLight(r); this.camera.cut(); }, 0); }

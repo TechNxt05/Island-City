@@ -81,6 +81,11 @@ People, moves and animals (CC0 1.0 except where marked)
 
 Surface textures (CC0 1.0, public domain)
   From Poly Haven, polyhaven.com. Resized and packed together.
+
+Furniture and finishes inside buildings (CC0 1.0, public domain). Simplified, recoloured, resized and packed together.
+  Poly Haven: sofa_02, modern_arm_chair_01, coffee_table_round_01, potted_plant_02, vintage_grandfather_clock_01,
+  marble_bust_01, bronze_whale_statue, fancy_picture_frame_01, fancy_picture_frame_02, Chandelier_02, security_camera_01
+  ambientCG, ambientcg.com: Marble014, Marble016, Wood027, Metal009, Carpet012
   - asphalt_02, concrete_floor_02, painted_plaster_wall, red_brick_03,
     leafy_grass, coast_sand_01, rock_face_03, forest_leaves_02
 

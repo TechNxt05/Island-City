@@ -28,34 +28,37 @@ export async function loadSurfaces(scene: Scene) {
 }
 
 let none: RawTexture | null = null;
-export type Kind = 'world' | 'vehicle' | 'glass' | 'ground' | 'road' | 'dirt' | 'skin' | /** People with photographs. */ 'person' | 'scaly' | 'facade' | 'leafy' | 'grass' | 'farleaf';
+export type Kind = 'world' | 'vehicle' | 'glass' | 'ground' | 'road' | 'dirt' | 'skin' | /** People with photographs. */ 'person' | 'scaly' | 'facade' | 'leafy' | 'grass' | 'farleaf' | /** Photographed furniture and finishes indoors, see world/decor.ts. */ 'decor';
 /** Shared shading for everything solid: scanned detail, sky reflections, wet ground, sun haze and colour grading, all in one pass. */
 export class Surface extends MaterialPluginBase {
-  constructor(m: StandardMaterial, private kind: Kind, /** Scales per metre, for 'scaly'. */ private cells = 12) { super(m, 'Surface', 200, { SURFACE: false, TONED: false, CLEAR: false, SCANNED: false, K_WORLD: false, K_GROUND: false, K_ROAD: false, K_SKIN: false, K_SCALY: false, K_PERSON: false, SCALES: 0, K_FACADE: false, K_LEAF: false, K_GRASS: false, K_FARLEAF: false, K_PICS: false }); this.registerForExtraEvents = true; this._enable(true); }
+  constructor(m: StandardMaterial, private kind: Kind, /** Scales per metre, for 'scaly'. */ private cells = 12) { super(m, 'Surface', 200, { SURFACE: false, TONED: false, CLEAR: false, SCANNED: false, K_WORLD: false, K_GROUND: false, K_ROAD: false, K_SKIN: false, K_SCALY: false, K_PERSON: false, SCALES: 0, K_FACADE: false, K_LEAF: false, K_GRASS: false, K_FARLEAF: false, K_PICS: false, K_DECOR: false }); this.registerForExtraEvents = true; this._enable(true); }
   /** Skin, head, clothes and relief, for people. */ pics: BaseTexture[] | null = null;
   override getClassName() { return 'Surface'; }
-  private get floors() { return this.kind === 'world' || this.kind === 'ground' || this.kind === 'road'; }
+  private get floors() { return this.kind === 'decor' || this.kind === 'world' || this.kind === 'ground' || this.kind === 'road'; }
   private get toned() { return this.kind === 'vehicle' || this.kind === 'glass'; }
   private get tagged() { return this.kind === 'world' || this.toned; }
-  private get scanned() { return this.kind !== 'leafy' && this.kind !== 'grass' && this.kind !== 'farleaf' && !!detail && !!relief && !this.people && this.kind !== 'scaly' && !this.toned; }
+  private get scanned() { return this.kind !== 'leafy' && this.kind !== 'grass' && this.kind !== 'farleaf' && !!detail && !!relief && !this.people && this.kind !== 'scaly' && this.kind !== 'decor' && !this.toned; }
   private get people() { return this.kind === 'skin' || this.kind === 'person'; }
-  override prepareDefinesBeforeAttributes(d: MaterialDefines) { if (this.tagged) d._needUVs = true; d.SURFACE = true; d.TONED = this.toned; d.CLEAR = this.kind === 'glass'; d.SCANNED = this.scanned; d.K_WORLD = this.tagged; d.K_GROUND = this.kind === 'ground'; d.K_ROAD = this.kind === 'road'; d.K_PICS = this.kind === 'person'; d.K_SKIN = this.people || this.kind === 'scaly'; d.K_SCALY = this.kind === 'scaly'; d.K_PERSON = this.people; d.SCALES = this.cells; d.K_FACADE = this.kind === 'facade'; d.K_FARLEAF = this.kind === 'farleaf'; d.K_LEAF = this.kind === 'leafy' || this.kind === 'grass' || this.kind === 'farleaf'; d.K_GRASS = this.kind === 'grass'; }
-  override getAttributes(a: string[]) { if (this.toned) a.push('tone', 'wear'); if (this.kind === 'facade') a.push('fa', 'fb'); if (this.people) a.push('canon'); if (this.kind === 'leafy' || this.kind === 'farleaf') a.push('root'); }
+  override prepareDefinesBeforeAttributes(d: MaterialDefines) { if (this.tagged || this.kind === 'decor') d._needUVs = true; d.K_DECOR = this.kind === 'decor'; d.SURFACE = true; d.TONED = this.toned; d.CLEAR = this.kind === 'glass'; d.SCANNED = this.scanned; d.K_WORLD = this.tagged; d.K_GROUND = this.kind === 'ground'; d.K_ROAD = this.kind === 'road'; d.K_PICS = this.kind === 'person'; d.K_SKIN = this.people || this.kind === 'scaly'; d.K_SCALY = this.kind === 'scaly'; d.K_PERSON = this.people; d.SCALES = this.cells; d.K_FACADE = this.kind === 'facade'; d.K_FARLEAF = this.kind === 'farleaf'; d.K_LEAF = this.kind === 'leafy' || this.kind === 'grass' || this.kind === 'farleaf'; d.K_GRASS = this.kind === 'grass'; }
+  override getAttributes(a: string[]) { if (this.toned) a.push('tone', 'wear'); if (this.kind === 'facade') a.push('fa', 'fb'); if (this.people) a.push('canon'); if (this.kind === 'decor') a.push('deco'); if (this.kind === 'leafy' || this.kind === 'farleaf') a.push('root'); }
   override getUniformBuffersNames(u: string[]) { u.push('Env'); }
-  override getSamplers(s: string[]) { s.push('scanA', 'scanB', 'signs', 'cloudT', 'mirT', 'skinP', 'headP', 'wearP', 'foldP'); }
-  override hardBindForSubMesh(_u: UniformBuffer, _s: Scene, _e: AbstractEngine, sub: SubMesh) { const e = sub.effect; env.bind(e); if (e) e.setTexture('cloudT', weave(_s)); if (e && this.pics) (['skinP', 'headP', 'wearP', 'foldP'] as const).forEach((n, i) => e.setTexture(n, this.pics![i])); if (e && this.kind === 'facade') e.setTexture('signs', (signs ??= signTexture(_s))); if (e && this.floors) e.setTexture('mirT', env.mirror && !env.drawing ? env.mirror : (none ??= RawTexture.CreateRGBATexture(new Uint8Array(4), 1, 1, _s, false, false, 1))); if (e && this.scanned) { e.setTexture('scanA', detail); e.setTexture('scanB', relief); } }
+  override getSamplers(s: string[]) { s.push('scanA', 'scanB', 'signs', 'cloudT', 'mirT', 'skinP', 'headP', 'wearP', 'foldP', 'decoA', 'decoB'); }
+  override hardBindForSubMesh(_u: UniformBuffer, _s: Scene, _e: AbstractEngine, sub: SubMesh) { const e = sub.effect; env.bind(e); if (e) e.setTexture('cloudT', weave(_s)); if (e && this.pics && this.kind === 'decor') { e.setTexture('decoA', this.pics[0]); e.setTexture('decoB', this.pics[1]); } else if (e && this.pics) (['skinP', 'headP', 'wearP', 'foldP'] as const).forEach((n, i) => e.setTexture(n, this.pics![i])); if (e && this.kind === 'facade') e.setTexture('signs', (signs ??= signTexture(_s))); if (e && this.floors) e.setTexture('mirT', env.mirror && !env.drawing ? env.mirror : (none ??= RawTexture.CreateRGBATexture(new Uint8Array(4), 1, 1, _s, false, false, 1))); if (e && this.scanned) { e.setTexture('scanA', detail); e.setTexture('scanB', relief); } }
   override getCustomCode(type: string): Record<string, string> | null {
     if (type === 'vertex') return {
-      CUSTOM_VERTEX_DEFINITIONS: `#ifdef K_PERSON\nattribute vec4 canon; varying vec3 vCan; varying float vTag;\n#endif\n#ifdef K_LEAF\n${ENV_GLSL}\n#ifndef K_GRASS\nattribute vec2 root;\n#endif\n#endif\n#ifdef K_FACADE\nattribute vec4 fa; attribute vec4 fb; varying vec4 vFa; varying vec4 vFb;\n#endif\n#ifdef K_SCALY\nvarying vec3 vRest; varying vec3 vRestN; varying float vSkin;\n#endif\n#ifdef K_WORLD\nvarying float vSurf;\n#endif\n#ifdef TONED\nattribute vec4 tone; attribute vec4 wear; varying vec4 vTone; varying vec3 vLocal; varying float vDent;
+      CUSTOM_VERTEX_DEFINITIONS: `#ifdef K_DECOR\nattribute vec4 deco; varying vec4 vDeco; varying vec2 vDuv;\n#endif\n#ifdef K_PERSON\nattribute vec4 canon; varying vec3 vCan; varying float vTag;\n#endif\n#ifdef K_LEAF\n${ENV_GLSL}\n#ifndef K_GRASS\nattribute vec2 root;\n#endif\n#endif\n#ifdef K_FACADE\nattribute vec4 fa; attribute vec4 fb; varying vec4 vFa; varying vec4 vFb;\n#endif\n#ifdef K_SCALY\nvarying vec3 vRest; varying vec3 vRestN; varying float vSkin;\n#endif\n#ifdef K_WORLD\nvarying float vSurf;\n#endif\n#ifdef TONED\nattribute vec4 tone; attribute vec4 wear; varying vec4 vTone; varying vec3 vLocal; varying float vDent;
 float dn(vec3 p){ return sin(p.x*4.1+p.z*2.3+1.)*sin(p.y*5.3+p.x*1.7)+.6*sin(p.z*7.9-p.y*3.1+p.x*5.7); }
 /* How badly the panel at p is crushed. */
 float crush(vec3 p){ return wear.x*smoothstep(1.,2.3,p.z)+wear.y*smoothstep(1.,2.3,-p.z)+wear.z*smoothstep(.55,.95,p.x)*(1.-smoothstep(1.2,2.,abs(p.z)))+wear.w*smoothstep(.55,.95,-p.x)*(1.-smoothstep(1.2,2.,abs(p.z))); }\n#endif`,
       CUSTOM_VERTEX_UPDATE_POSITION: `#ifdef K_LEAF\n{ float w=color.a,t=eMisc.x; vec3 q=positionUpdated;\n#ifndef K_GRASS\n{ float away=distance(root,eMisc.yz);\n#ifdef K_FARLEAF\nif(away<eMisc.w) positionUpdated.y-=9000.;\n#else\nif(away>=eMisc.w) positionUpdated.y-=9000.;\n#endif\n}\n#endif\n float gust=.6+.4*sin(t*.5+q.x*.02+q.z*.03); positionUpdated.x+=w*gust*(sin(t*1.7+q.x*.31+q.z*.17)*.16+sin(t*4.3+q.x*1.9+q.y)*.045); positionUpdated.z+=w*gust*(cos(t*1.4+q.z*.29+q.x*.13)*.12+sin(t*4.9+q.z*2.1)*.04);\n#ifdef K_GRASS\npositionUpdated.y-=w*2.*smoothstep(17.,27.,distance(q.xz,eMisc.yz))*.9;\n#endif\n}\n#endif\n#ifdef TONED\nvDent=0.; { float sid=uv.y*255.; float c=dot(wear,vec4(1.))>.001&&sid!=15.?crush(positionUpdated):0.; if(c>.001){ vec3 p=positionUpdated; float d=.5+.5*dn(p*1.3); vDent=c*d; positionUpdated.z-=sign(p.z)*(wear.x*step(0.,p.z)+wear.y*step(p.z,0.))*smoothstep(1.,2.4,abs(p.z))*(.05+.13*d); positionUpdated.x-=sign(p.x)*(p.x>0.?wear.z:wear.w)*smoothstep(.55,.95,abs(p.x))*.11*d; positionUpdated.y+=(wear.x*step(0.,p.z)+wear.y*step(p.z,0.))*smoothstep(1.2,2.2,abs(p.z))*.03*dn(p*2.1); } }\n#endif`,
-      CUSTOM_VERTEX_MAIN_END: `#ifdef K_PERSON\nvCan=canon.xyz; vTag=color.a;\n#endif\n#ifdef K_FACADE\nvFa=fa; vFb=fb;\n#endif\n#ifdef K_SCALY\nvRest=position; vRestN=normal; vSkin=color.a;\n#endif\n#ifdef K_WORLD\nvSurf=uv.y*255.;\n#endif\n#ifdef TONED\nvTone=tone; vLocal=position;\n#endif`,
+      CUSTOM_VERTEX_MAIN_END: `#ifdef K_DECOR\nvDeco=deco; vDuv=uv;\n#endif\n#ifdef K_PERSON\nvCan=canon.xyz; vTag=color.a;\n#endif\n#ifdef K_FACADE\nvFa=fa; vFb=fb;\n#endif\n#ifdef K_SCALY\nvRest=position; vRestN=normal; vSkin=color.a;\n#endif\n#ifdef K_WORLD\nvSurf=uv.y*255.;\n#endif\n#ifdef TONED\nvTone=tone; vLocal=position;\n#endif`,
     };
     return {
       CUSTOM_FRAGMENT_DEFINITIONS: `uniform sampler2D cloudT;
-#if (defined(K_WORLD)||defined(K_GROUND)||defined(K_ROAD))&&!defined(TONED)
+#ifdef K_DECOR
+varying vec4 vDeco; varying vec2 vDuv; uniform highp sampler2DArray decoA; uniform highp sampler2DArray decoB; float metal=0.; vec3 lampS=vec3(0.);
+#endif
+#if (defined(K_WORLD)||defined(K_GROUND)||defined(K_ROAD)||defined(K_DECOR))&&!defined(TONED)
 #define MIRRORS
 uniform sampler2D mirT;
 #endif
@@ -100,6 +103,11 @@ if(surf==19||surf==20){ bool kerb=surf==20; vec2 p=vPositionW.xz; float g=kerb?.
  float oil=smoothstep(.72,.9,vnoise(p*.9+40.)*.7+vnoise(p*3.1)*.3); tar*=1.-.35*oil*k; float wear=smoothstep(.36,.62,vnoise(p*2.3)*.55+vnoise(p*8.)*.45)*.6+.25*vnoise(p*21.); vec3 paint=baseColor.rgb*(.72+.2*big); baseColor.rgb=mix(tar,mix(paint,tar*1.25,wear*.75*k+.12),mark); }
 #endif
 vec3 roomE=vec3(0.);
+#ifdef K_DECOR
+{ vec3 at=vec3(vDuv,floor(vDeco.x*255.+.5)),b=texture(decoB,at).rgb; float kd=floor(vDeco.w*255.+.5); if(kd==2.&&b.z<.4) discard; vec3 tx=texture(decoA,at).rgb; metal=vDeco.y;
+ vec3 N=normalize(normalW); if(kd==2.&&!gl_FrontFacing) N=-N; vec3 p1=dFdx(vPositionW),p2=dFdy(vPositionW); vec2 u1=dFdx(vDuv),u2=dFdy(vDuv); vec3 c2=cross(p2,N),c1=cross(N,p1),T=c2*u1.x+c1*u2.x,B=c2*u1.y+c1*u2.y; float s=sign(dot(p1,c2))*inversesqrt(max(max(dot(T,T),dot(B,B)),1e-12)); vec2 nm=(b.xy-.5)*2.; normalW=normalize(N*sqrt(max(1.-dot(nm,nm),.05))+(T*nm.x-B*nm.y)*s);
+ baseColor.rgb*=tx; rough=kd==2.?.5:clamp(b.z,.06,1.); f0=mix(.045,.82,metal); gloss=mix(1.-rough*.75,1.,metal); if(kd==1.){ roomE=baseColor.rgb*1.15; gloss=0.; } }
+#endif
 #ifdef K_WORLD
 #ifndef TONED
 if(eRoom.z>0.&&surf==0) surf=24;
@@ -233,6 +241,12 @@ if(eSunC.w>.02&&normalW.y>.6&&surf!=5){ float lush=smoothstep(.02,.07,baseColor.
  wet=eSunC.w; baseColor.rgb*=1.-wet*.32; gloss=max(gloss,wet*mix(.35,.95,pud)*(1.-lush*.88)); rough=mix(rough,mix(.45,.08,pud),wet); normalW=normalize(mix(normalW,vec3(0,1,0),pud*wet)); f0=max(f0,.05); }
 #endif`,
       CUSTOM_FRAGMENT_BEFORE_FOG: `
+#ifdef K_DECOR
+/* Light from the four nearest ceiling lamps, so shape and polish show. */
+if(eRoom.z>0.){ vec2 rel=vPositionW.xz-eRoom.xy,g=rel/3.2-.5,n=floor(g); float hy=vPositionW.y-60.-eLift.w,H=eMood.w; vec2 d=max(eRoom.zw-abs(rel),0.); vec3 V=viewDirectionW; float li=0.;
+ for(int i=0;i<4;i++){ vec2 k=n+vec2(float(i&1),float(i>>1)),l=(k+.5)*3.2; if(abs(l.x)>eRoom.z||abs(l.y)>eRoom.w) continue; vec2 w=1.-abs(g-k); vec3 L=normalize(vec3(l-rel,max(H-hy,.25)).xzy); float a=w.x*w.y; li+=a*max(dot(normalW,L),0.)*L.y; vec3 hh=normalize(V+L); float e=mix(420.,5.,sqrt(rough)); lampS+=eMood.rgb*a*pow(max(dot(normalW,hh),0.),e)*step(0.,dot(normalW,L))*mix(1.6,.12,sqrt(rough)); }
+ float ao=vDeco.z*(.74+.26*smoothstep(0.,1.6,min(d.x,d.y)))*(.8+.2*smoothstep(0.,1.1,hy+step(.6,normalW.y))); color.rgb=(color.rgb*(.72-.16*max(normalW.y,0.))+baseColor.rgb*eMood.rgb*(li*mix(1.05,.34,max(normalW.y,0.))+.30*(1.-max(normalW.y,0.))))*1.12*ao*(1.-metal*.8); lampS*=ao*mix(vec3(1.),baseColor.rgb*1.6,metal); }
+#endif
 #ifdef K_WORLD
 #ifndef TONED
 if(eRoom.z>0.){ vec2 rel=vPositionW.xz-eRoom.xy,d=max(eRoom.zw-abs(rel),0.),c=(fract(rel/3.2)-.5)*3.2; float hy=vPositionW.y-60.-eLift.w,H=eMood.w,ao,li; bool club=eGain.w>.5;
@@ -272,6 +286,9 @@ sk=around(R,vPositionW,rough*rough); if(surf==7||surf==13) sk*=baseColor.rgb*1.4
 #ifdef K_PERSON
 if(eRoom.z>0.) sk=roomSoft(R,vPositionW,rough); else
 #endif
+#ifdef K_DECOR
+if(eRoom.z>0.) sk=mix(roomSky(R,vPositionW),roomSoft(R,vPositionW,rough),smoothstep(.08,.3,rough))*mix(vec3(1.),baseColor.rgb*1.7,metal)*vDeco.z; else
+#endif
 if(eRoom.z>0.) sk=roomSky(R,vPositionW)*(surf==7||surf==13?baseColor.rgb*1.45:vec3(1.));
 sk*=.75+.25*aggShadow;
 #ifdef MIRRORS
@@ -285,6 +302,9 @@ floor0=baseColor.r>.4?.05:.5; if(vDent>.12){ vec2 g=vLocal.xy*9.+vLocal.z*6.; fl
 #endif
 if(surf==29){ sk=skyAt(R)+sunHaze(R); vec2 o=vec2(520.,-776.)-vPositionW.xz; float L=length(R.xz)+.001,t=dot(o,R.xz)/L; if(t>0.&&R.y>.0){ float b=length(o-R.xz/L*t),y=vPositionW.y+R.y/L*t,j=vnoise(vec2(b*.05,y*.05)+3.)*34.-17.,top=246.*pow(max(0.,1.-b/259.),1.9)+j; float k=smoothstep(-3.,3.,top-y); vec3 mt=mix(vec3(.30,.33,.30),mix(vec3(.42,.41,.42),vec3(.93,.95,1.),smoothstep(66.,96.,y+j)),smoothstep(30.,52.,y+j)); mt*=eSunC.rgb*.55+eHor.rgb*.42; sk=mix(sk,mix(mt,eHor.rgb,.15),k); } fr=max(fr,.30)*(1.-.35*eSun.w); }
 if(surf==1) sk*=.8+.35*vnoise(R.xz*3.+vPositionW.xz*.05); color.rgb=mix(color.rgb,sk,clamp(fr*gloss,0.,1.)); }
+#ifdef K_DECOR
+color.rgb+=lampS;
+#endif
 #ifdef K_FACADE
 color.rgb+=facE;
 #endif
