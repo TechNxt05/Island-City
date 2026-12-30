@@ -61,6 +61,14 @@ function limb(d: RigData, off: Off, p: Pose, U: number, L: number, E: number, go
   const side = plus(pole, dir, -dot(pole, dir)), c = (a * a + D * D - b * b) / (2 * D), h = Math.sqrt(Math.max(0, a * a - c * c)), knee = plus(plus(from, dir, c), side, h / (len(side) || 1)), base = getQ(p, d.parent[U]);
   const qu = mul(arc(turn(base, oL), less(knee, from)), base), ql = mul(arc(turn(qu, oE), less(plus(from, dir, D), knee)), qu); setQ(p, U, qu); setQ(p, L, ql); setQ(p, E, ql);
 }
+/** Sets the feet on uneven ground: the hips sink to the lower foot and each leg bends so its foot meets the ground. dy is how far the ground lies above or below the body's own level, left then right, in the body's units. */
+export function plant(d: RigData, skel: string, p: Pose, dy: readonly [number, number]) {
+  const off = d.get(skel).off, sink = Math.min(0, dy[0], dy[1]); (['L', 'R'] as const).forEach((s, i) => { const U = d.bone('UpperLeg.' + s), L = d.bone('LowerLeg.' + s), E = d.bone('Foot.' + s), h = jointAt(d, off, p, U), k = jointAt(d, off, p, L), e = jointAt(d, off, p, E), from: V = [h[0], h[1] + sink, h[2]], goal: V = [e[0], e[1] + dy[i], e[2]], a = len(less(k, h)), b = len(less(e, k)); let dir = less(goal, from); const D = Math.max(Math.abs(a - b) + 0.02, Math.min(len(dir), (a + b) * 0.998)); dir = plus([0, 0, 0], dir, 1 / (len(dir) || 1));
+    const old = less(e, h), ol = len(old) || 1, od: V = [old[0] / ol, old[1] / ol, old[2] / ol], kn = less(k, h); let side = plus(kn, od, -dot(kn, od)); if (len(side) < 0.01) side = [0, 0, 1]; side = plus(side, dir, -dot(side, dir)); const c = (a * a + D * D - b * b) / (2 * D), q = Math.sqrt(Math.max(0, a * a - c * c)), knee = plus(plus(from, dir, c), side, q / (len(side) || 1));
+    setQ(p, U, mul(arc(less(k, h), less(knee, from)), getQ(p, U))); setQ(p, L, mul(arc(less(e, k), less(plus(from, dir, D), knee)), getQ(p, L))); }); p.h[1] += sink;
+}
+/** Where a foot is, from the body's own middle. */
+export const footAt = (d: RigData, skel: string, p: Pose, side: 'L' | 'R') => jointAt(d, d.get(skel).off, p, d.bone('Foot.' + side));
 /** Riding pose: leans the back, then bends arms and legs so that hands reach the bars and feet reach the pegs. */
 export function ride(d: RigData, skel: string, p: Pose, r: Ride, scale: number) {
   const off = d.get(skel).off; for (let b = 0; b < d.n; b++) { const n = d.file.bones[b]; setQ(p, b, tip(n === 'Hips' ? r.lean * 0.45 : n === 'Abdomen' ? r.lean * 0.8 : n === 'Neck' ? r.lean * 0.55 : n === 'Head' ? r.lean * 0.12 : r.lean * 1.1)); }

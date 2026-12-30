@@ -1,3 +1,4 @@
+import { Spacing } from '../world/spacing';
 import type { Game } from '../game/game';
 import type { RGB } from '../gfx/geo';
 import { size } from '../gfx/models';
@@ -85,13 +86,13 @@ function grounds(s: Statics) {
 }
 const JUNGLE = ['nature/tree_palmTall', 'nature/tree_palmDetailedTall', 'nature/tree_oak_dark', 'nature/tree_fat', 'nature/tree_oak', 'nature/tree_detailed'];
 function* plants(s: Statics, density: number, mono: Line): Generator<null> {
-  const r = rng(77), clear = (x: number, z: number, m: number) => { const w = at(x, z); if (nearLine(mono, w.x, w.z, m > 2 ? 7 : 3) || Math.abs(Math.hypot(x - RING.x, z - RING.z) - ringR(Math.atan2(z - RING.z, x - RING.x))) < m || mono.stops.some((q) => { const p = mono.pts[Math.floor(q.s / mono.step)]; return dist2(p.x, p.z, w.x, w.z) < 19; })) return false; for (const p of DPADS) if (Math.abs(x - p.x) < p.hx + m && Math.abs(z - p.z) < p.hz + m) return p.id === 'old' && r() < 0.25; for (const t of TRACKS) if (lineDist(x, z, t).d < 5 + m) return false; return lineDist(x, z, RIVER).d > 16; };
-  for (let i = 0; i < 6200 * density; i++) {
+  const r = rng(77), room = new Spacing(9), clear = (x: number, z: number, m: number) => { const w = at(x, z); if (nearLine(mono, w.x, w.z, m > 2 ? 7 : 3) || Math.abs(Math.hypot(x - RING.x, z - RING.z) - ringR(Math.atan2(z - RING.z, x - RING.x))) < m || mono.stops.some((q) => { const p = mono.pts[Math.floor(q.s / mono.step)]; return dist2(p.x, p.z, w.x, w.z) < 19; })) return false; for (const p of DPADS) if (Math.abs(x - p.x) < p.hx + m && Math.abs(z - p.z) < p.hz + m) return p.id === 'old' && r() < 0.25; for (const t of TRACKS) if (lineDist(x, z, t).d < 5 + m) return false; return lineDist(x, z, RIVER).d > 16; };
+  for (let i = 0; i < 7000 * density; i++) {
     if (i % 40 === 39) yield null; const a = r() * 6.283, q = Math.sqrt(r()) * 560, x = Math.cos(a) * q, z = Math.sin(a) * q, p = at(x, z), h = heightAt(p.x, p.z); const pk = peakAt(x, z); if (h < 2 || h > 92 + pk * 40 || slopeAt(p.x, p.z) > 0.8 + pk * 0.9) continue; const plain = 1 - smooth(110, 190, dist2(x, z, 20, 160)), k = r(), beach = h < 5; if (k > (beach ? 0.12 : 0.62 * (1 - plain * 0.94)) || !clear(x, z, 4)) continue; if (Math.abs(z - 400) < 70 && Math.abs(x - 60) < 330) continue; // clear flight path
-    const name = beach ? pick(r, JUNGLE.slice(0, 2)) : pick(r, JUNGLE), sc = (beach ? 7 : 8.5) + r() * 5; s.model(name, { x: p.x, y: h - 0.2, z: p.z, yaw: r() * 6.28, s: sc }, { far: 'none', collide: 'trunk', tint: [200, 226, 190] });
+    if (!room.take(p.x, p.z, beach ? 6 : 4.2)) continue; const name = beach ? pick(r, JUNGLE.slice(0, 2)) : pick(r, JUNGLE), sc = (beach ? 7 : 8.5) + r() * 5; s.model(name, { x: p.x, y: h - 0.2, z: p.z, yaw: r() * 6.28, s: sc }, { far: 'none', collide: 'trunk', tint: [200, 226, 190] });
   }
   for (let i = 0; i < 3000 * density; i++) {
-    if (i % 60 === 59) yield null; const a = r() * 6.283, q = Math.sqrt(r()) * 555, x = Math.cos(a) * q, z = Math.sin(a) * q, p = at(x, z), h = heightAt(p.x, p.z); if (h < 2.4 || !clear(x, z, 1)) continue; const k = r(), v = Math.hypot(x - VOLCANO.x, z - VOLCANO.z);
+    if (i % 60 === 59) yield null; const a = r() * 6.283, q = Math.sqrt(r()) * 555, x = Math.cos(a) * q, z = Math.sin(a) * q, p = at(x, z), h = heightAt(p.x, p.z); if (h < 2.4 || !clear(x, z, 1) || !room.take(p.x, p.z, 2)) continue; const k = r(), v = Math.hypot(x - VOLCANO.x, z - VOLCANO.z);
     if (v < 230 ? k < 0.5 : k < 0.07) { const sc = 3 + r() * 6; s.model(pick(r, ['nature/rock_largeA', 'nature/rock_largeC', 'nature/rock_tallA', 'nature/rock_tallB']), { x: p.x, y: h - 0.4, z: p.z, yaw: r() * 6, s: sc }, { far: 'none', collide: true, shrink: 0.7, tint: v < 230 ? [140, 134, 134] : undefined }); }
     else if (v > 190) for (let c = 0; c < 2; c++) s.model(k < 0.6 ? pick(r, ['nature/plant_bushLarge', 'nature/plant_bushDetailed']) : pick(r, ['nature/grass_large', 'nature/grass', 'nature/flower_redA', 'nature/flower_yellowA']), { x: p.x + c * 2.2, y: heightAt(p.x + c * 2.2, p.z), z: p.z, yaw: r() * 6, s: 5 + r() * 4 }, { far: 'none', tint: [190, 220, 170] });
   }

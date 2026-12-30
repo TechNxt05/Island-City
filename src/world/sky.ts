@@ -12,7 +12,10 @@ float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float bulk(vec2 q){ return texture2D(weaveT,q).r*.74+texture2D(weaveT,q*3.3+.37).g*.19+.035; }
 float bank(vec2 q){ return texture2D(weaveT,q).r*.74+texture2D(weaveT,q*3.3+.37).g*.19+texture2D(weaveT,q*9.1-.21).g*.07; }
 void main(){ vec3 r=normalize(d); float y=max(r.y,0.);
- vec3 c=mix(hor,top,1.-pow(1.-y,3.2)); float s=max(dot(r,sun),0.);
+ vec3 c=mix(hor,top,1.-pow(1.-y,3.2)); float mu=dot(r,sun),s=max(mu,0.);
+ /* Scattered sunlight. By day the sky is deepest a quarter turn from the sun. When the sun is low its light crosses far more air: the blue is lost, the horizon glows on its side, and a pink band stands over the island's own shadow opposite. */
+ { float day=(1.-night)*(1.-storm),low=smoothstep(.36,.02,abs(sun.y))*(1.-storm),az=.5+.5*dot(normalize(sun.xz+1e-4),normalize(r.xz+1e-4)); c*=mix(vec3(1.),vec3(.89,.94,.98)+vec3(.13,.08,.03)*mu*mu,day*smoothstep(.0,.35,y)*(1.-low*.6));
+  float air=1./(y+.09); vec3 lost=exp(-vec3(.010,.028,.070)*air*3.2); c+=sunC*lost*low*az*az*az*exp(-y*4.6)*.52; c+=vec3(.30,.10,.15)*low*pow(1.-az,1.6)*exp(-pow((y-.17)/.085,2.))*.62; c=mix(c,c*vec3(.72,.80,.98),low*pow(1.-az,1.6)*smoothstep(.12,.02,y)*.55); }
  c+=sunC*(pow(s,1400.)*5.+pow(s,160.)*.35+pow(s,24.)*.28*(1.-night)+pow(s,5.)*.1);
  if(night>.05&&r.y>0.){ vec2 q=r.xz/(r.y+.25)*90.; float k=h(floor(q)); vec2 f=fract(q)-.5; float tw=.75+.25*sin(time*3.+k*900.); c+=mix(vec3(.75,.85,1.),vec3(1.,.9,.75),h(floor(q)+3.))*step(.985,k)*smoothstep(.22,.0,length(f))*night*tw*(.4+.8*h(floor(q)+7.));
   float mw=1.-abs(dot(r,normalize(vec3(.55,.35,-.75)))); c+=vec3(.07,.08,.13)*pow(max(mw,0.),5.)*texture2D(weaveT,r.xz*.9).g*night; }
@@ -57,7 +60,7 @@ export class Sky {
   storey = 0;
   viewDist = 900;
   /** How hard it blows, 0 to 1, and how thick the fog is. */
-  gale = 0; haze = 0; /** Called when lightning strikes: heading, and distance in metres. */ onBolt: ((a: number, d: number) => void) | null = null; private boltT = 6; private since = 9; private bolt = new Vector3(); /** Gentle light for people who asked their device for less motion. */ private calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  gale = 0; haze = 0; /** 1 where the camera stands high enough for rain to fall as snow. */ cold = 0; /** Called when lightning strikes: heading, and distance in metres. */ onBolt: ((a: number, d: number) => void) | null = null; private boltT = 6; private since = 9; private bolt = new Vector3(); /** Gentle light for people who asked their device for less motion. */ private calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
   private range: Range; private cloud = 0.25; private rainT = 0; private mat: ShaderMaterial; private t = 0;
   constructor(private scene: Scene) {
     this.sun = new DirectionalLight('sun', new Vector3(-1, -2, -1), scene); this.hemi = new HemisphericLight('hemi', new Vector3(0, 1, 0), scene);

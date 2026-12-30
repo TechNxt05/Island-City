@@ -10,6 +10,7 @@ export class Player {
   body: RAPIER.RigidBody; col: RAPIER.Collider; private ctl: RAPIER.KinematicCharacterController; char: Character;
   /** Feet position. */
   pos: V3; private prev: V3; yaw = 0; vel: V3 = { x: 0, y: 0, z: 0 }; grounded = false; swimming = false; health = 100; stamina = 1; air = 1; vehicle: Vehicle | null = null; dead = false; stun = 0; chute = false; crouch = false; dance = false; /** Stamina used while running, lower with training. */ fit = 1; /** Direction faced while aiming or blocking, or null. */ aim: number | null = null; private roll = 0; private rollYaw = 0; private fallFrom = 0; private jumpBuf = 0; private coyote = 0; skin: string;
+  /** Height of whatever is underfoot at a place. */ floor: ((x: number, z: number) => number) | null = null;
   onFall: ((speed: number) => void) | null = null; onSplash: (() => void) | null = null;
   constructor(phys: Physics, private cast: Cast, pos: V3, skin: string) {
     this.pos = { ...pos }; this.prev = { ...pos }; const w = phys.world; this.skin = skin;
@@ -65,7 +66,7 @@ export class Player {
   shove(x: number, y: number, z: number, t = 0.7) { this.vel.x += x; this.vel.y = Math.max(this.vel.y, y); this.vel.z += z; this.grounded = false; this.stun = t; }
 
   view(alpha: number, dt: number) {
-    const c = this.char; c.update(dt); if (this.vehicle) return; const p = this.at(alpha), s = this.speed; if (this.stage) return this.stage(p, dt); c.place(p.x, p.y - 0.02 - (this.swimming ? 0.35 : 0), p.z, this.yaw);
+    const c = this.char; c.ground = this.grounded && !this.vehicle && !this.dead && !this.carried && !this.stage ? this.floor : null; c.update(dt); if (this.vehicle) return; const p = this.at(alpha), s = this.speed; if (this.stage) return this.stage(p, dt); c.place(p.x, p.y - 0.02 - (this.swimming ? 0.35 : 0), p.z, this.yaw);
     if (this.dead) { if (c.current !== 'die') c.act('die', 1); return; } if (this.stun > 0) { c.play('fall', 1); return; }
     if (this.swimming) c.play(s > 0.6 ? 'swim' : 'tread', 1.1); else if (this.chute) c.play('fall', 0.5); else if (!this.grounded && Math.abs(this.vel.y) > 2.5) c.play(this.vel.y > 0 ? 'jump' : 'fall', 1); else if (this.crouch) { if (s > 0.3) c.play('sneak', this.back(s / 1.2)); else c.play('crouch'); } else if (s > 4.6) c.play('sprint', s / 6.6); else if (s > 2.3) c.play('jog', this.back(s / 3.4)); else if (s > 0.3) c.play('walk', this.back(s / 1.5)); else c.play(this.dance ? 'dance' : 'idle');
   }

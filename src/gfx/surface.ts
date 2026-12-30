@@ -241,7 +241,7 @@ if(baseColor.r<.4) baseColor.rgb=vec3(.05,.06,.07); f0=.075; rough=.08;
 float wet=0.,clearA=1.,shadeA=baseColor.r;
 #ifdef SCANNED
 if(surf!=1&&surf<21&&eyeD<320.){
- vec3 an=abs(normalW); float lay=1.,sc=.33,amt=.5,bump=.5; vec2 q=vPositionW.xz; vec3 T=vec3(1,0,0),B=vec3(0,0,1);
+ vec3 an=abs(normalW); float lay=1.,sc=.33,amt=.5,bump=.5; vec2 q=vPositionW.xz,q2=q; vec4 p2=vec4(0.); float w2=0.; vec3 T=vec3(1,0,0),B=vec3(0,0,1);
  #ifndef K_ROAD
  if(an.y<max(an.x,an.z)){ if(an.x>an.z){ q=vPositionW.zy; T=vec3(0,0,1); B=vec3(0,1,0); } else { q=vPositionW.xy; T=vec3(1,0,0); B=vec3(0,1,0); } }
  #endif
@@ -250,7 +250,11 @@ if(surf!=1&&surf<21&&eyeD<320.){
  #endif
  #ifdef K_GROUND
  float gr=baseColor.g-baseColor.r, sd=baseColor.r-baseColor.b; q=vPositionW.xz; T=vec3(1,0,0); B=vec3(0,0,1);
- if(gr>.05){ lay=baseColor.g<.5?${LAYER.leaves}.:${LAYER.grass}.; sc=.3; amt=.75; bump=.7; baseColor.rgb*=vec3(.86,.8,.78); } else if(sd>.17){ lay=${LAYER.sand}.; sc=.22; amt=1.; bump=.5; } else if(normalW.y<.985){ lay=${LAYER.rock}.; sc=.11; amt=1.; bump=1.; if(an.y<max(an.x,an.z)*1.6){ if(an.x>an.z){ q=vPositionW.zy; T=vec3(0,0,1); B=vec3(0,1,0); } else { q=vPositionW.xy; B=vec3(0,1,0); } } }
+ /* Splat mapping: how much grass, forest floor, sand, rock and plain ground there is here. The two strongest are drawn and meet where the taller grains win. */
+float rag=(vnoise(q*.55)*.55+vnoise(q*2.3)*.45-.5); gr+=rag*.07; sd+=rag*.12; float green=smoothstep(.025,.075,gr),wood=smoothstep(.54,.46,baseColor.g+rag*.12),sandy=(1.-green)*smoothstep(.13,.21,sd),stony=(1.-green-sandy)*smoothstep(.992,.978,normalW.y);
+float W5[5]=float[5](green*(1.-wood),green*wood,sandy,stony,max(0.,1.-green-sandy-stony)); int i1=0; for(int i=1;i<5;i++) if(W5[i]>W5[i1]) i1=i; int i2=i1==0?1:0; for(int i=0;i<5;i++) if(i!=i1&&W5[i]>W5[i2]) i2=i;
+vec4 P5[5]=vec4[5](vec4(${LAYER.grass}.,.3,.75,.7),vec4(${LAYER.leaves}.,.3,.75,.7),vec4(${LAYER.sand}.,.22,1.,.5),vec4(${LAYER.rock}.,.11,1.,1.),vec4(1.,.33,.5,.5)); lay=P5[i1].x; sc=P5[i1].y; amt=P5[i1].z; bump=P5[i1].w; w2=W5[i2]/max(W5[i1]+W5[i2],.001); p2=P5[i2]; q2=q; baseColor.rgb*=mix(vec3(1.),vec3(.86,.8,.78),green);
+if((i1==3||i2==3)&&an.y<max(an.x,an.z)*1.6){ vec2 qr; vec3 Tr=vec3(1,0,0); if(an.x>an.z){ qr=vPositionW.zy; Tr=vec3(0,0,1); } else qr=vPositionW.xy; if(i1==3){ q=qr; T=Tr; B=vec3(0,1,0); } else q2=qr; }
  #endif
  #ifdef K_FACADE
  if(surf==0) amt=.35;
@@ -260,15 +264,27 @@ if(surf!=1&&surf<21&&eyeD<320.){
  if(surf==3||(surf==0&&an.y<.6)){ lay=${LAYER.plaster}.; sc=.3; amt=.8; bump=.5; } else if(surf==4){ if(an.y<.6){ lay=${LAYER.brick}.; sc=.42; amt=.75; bump=1.; } } else if(surf==5){ lay=${LAYER.leaves}.; sc=.5; amt=.7; bump=.9; } else if(surf==6){ lay=${LAYER.rock}.; sc=.2; amt=1.; bump=1.; }
  #endif
  float near=1.-smoothstep(40.,150.,eyeD),mid=1.-smoothstep(140.,320.,eyeD);
- vec3 dt=mix(texture(scanA,vec3(q*sc*.21,lay)).rgb,texture(scanA,vec3(q*sc,lay)).rgb,.35+.5*near)*2.; baseColor.rgb*=mix(vec3(1.),dt,amt*mid);
- if(near>.0){ vec3 rl=texture(scanB,vec3(q*sc,lay)).rgb; vec2 nm=(rl.xy-.5)*2.*bump*near; normalW=normalize(normalW+T*nm.x+B*nm.y); rough=mix(.85,rl.z,near); }
+ vec3 dt=mix(texture(scanA,vec3(q*sc*.21,lay)).rgb,texture(scanA,vec3(q*sc,lay)).rgb,.35+.5*near)*2.;
+ #ifdef K_GROUND
+ if(w2>.04&&mid>0.){ vec3 d2=mix(texture(scanA,vec3(q2*p2.y*.21,p2.x)).rgb,texture(scanA,vec3(q2*p2.y,p2.x)).rgb,.35+.5*near)*2.; float h1=dot(dt,vec3(.17))+1.-w2,h2=dot(d2,vec3(.17))+w2,top=max(h1,h2)-.22; h1=max(h1-top,0.); h2=max(h2-top,0.); w2=h2/(h1+h2); dt=mix(mix(vec3(1.),dt,amt),mix(vec3(1.),d2,p2.z),w2); amt=1.; } else w2=0.;
+ #endif
+ baseColor.rgb*=mix(vec3(1.),dt,amt*mid);
+ if(near>.0){ vec3 rl=texture(scanB,vec3(q*sc,lay)).rgb; vec2 nm=(rl.xy-.5)*2.*bump*near;
+ #ifdef K_GROUND
+ if(w2>.04){ vec3 r2=texture(scanB,vec3(q2*p2.y,p2.x)).rgb; nm=mix(nm,(r2.xy-.5)*2.*p2.w*near,w2); rl.z=mix(rl.z,r2.z,w2); }
+ #endif
+ normalW=normalize(normalW+T*nm.x+B*nm.y); rough=mix(.85,rl.z,near); }
 }
 #endif
 #ifdef K_FACADE
 if(facG>0.){ gloss=max(gloss,facG*1.3); f0=.12; rough=.2; }
 #endif
+float fresh=0.;
+#ifdef K_GROUND
+fresh=eSunC.w*smoothstep(44.,62.,vPositionW.y+vnoise(vPositionW.xz*.09)*9.)*smoothstep(.50,.80,normalize(vNormalW).y); if(fresh>.01){ baseColor.rgb=mix(baseColor.rgb,vec3(.93,.95,.99)*(.92+.1*vnoise(vPositionW.xz*1.7)),fresh*.9); normalW=normalize(mix(normalW,vNormalW,fresh*.7)); }
+#endif
 #if defined(K_ROAD) || defined(K_GROUND) || defined(K_WORLD)
-if(eSunC.w>.02&&normalW.y>.6&&surf!=5){ float lush=smoothstep(.02,.07,baseColor.g-baseColor.r),pud=smoothstep(.5,.72,vnoise(vPositionW.xz*.17)+vnoise(vPositionW.xz*.61)*.25)*(1.-lush);
+if(fresh<.5&&eSunC.w>.02&&normalW.y>.6&&surf!=5){ float lush=smoothstep(.02,.07,baseColor.g-baseColor.r),pud=smoothstep(.5,.72,vnoise(vPositionW.xz*.17)+vnoise(vPositionW.xz*.61)*.25)*(1.-lush);
  #ifdef K_GROUND
  pud*=.25;
  #endif

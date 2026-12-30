@@ -5,13 +5,14 @@ import { Bits } from './bits';
 /** Pooled smoke, fire, sparks and splashes, tyre marks and rain. */
 export class Fx {
   private tex: DynamicTexture; private pools = new Map<string, { s: ParticleSystem; free: number }[]>(); private t = 0;
-  private skid: Mesh; private sp = new Float32Array(3 * 4 * 400); private si = 0; private skidDirty = false; private last = new Map<string, V3>(); rain: ParticleSystem;
-  bits: Bits;
+  private skid: Mesh; private sp = new Float32Array(3 * 4 * 400); private si = 0; private skidDirty = false; /** Tracks pressed into soft ground, kept apart so they do not push out the tyre marks on the road. */ private ruts: Mesh; private rp = new Float32Array(3 * 4 * 700); private ri = 0; private rutDirty = false; private last = new Map<string, V3>(); rain: ParticleSystem;
+  bits: Bits; private snow: ParticleSystem | null = null;
   constructor(private scene: Scene) {
     this.bits = new Bits(scene);
     this.tex = new DynamicTexture('puff', 64, scene, false); const c = this.tex.getContext(), g = c.createRadialGradient(32, 32, 2, 32, 32, 31); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.5, 'rgba(255,255,255,.5)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g as unknown as string; c.fillRect(0, 0, 64, 64); this.tex.update(); this.tex.hasAlpha = true;
     this.skid = new Mesh('skid', scene); const v = new VertexData(), idx: number[] = []; for (let i = 0; i < 400; i++) idx.push(i * 4, i * 4 + 2, i * 4 + 1, i * 4 + 1, i * 4 + 2, i * 4 + 3); v.positions = this.sp; v.indices = idx; v.normals = new Float32Array(this.sp.length).fill(0).map((_, i) => (i % 3 === 1 ? 1 : 0)); v.applyToMesh(this.skid, true);
     const m = new StandardMaterial('skid', scene); m.diffuseColor = Color3.Black(); m.specularColor = Color3.Black(); m.alpha = 0.42; m.zOffset = -3; m.backFaceCulling = false; this.skid.material = m; this.skid.alwaysSelectAsActiveMesh = true; this.skid.isPickable = false;
+    this.ruts = new Mesh('ruts', scene); { const v = new VertexData(), idx: number[] = []; for (let i = 0; i < 700; i++) idx.push(i * 4, i * 4 + 2, i * 4 + 1, i * 4 + 1, i * 4 + 2, i * 4 + 3); v.positions = this.rp; v.indices = idx; v.normals = new Float32Array(this.rp.length).map((_, i) => (i % 3 === 1 ? 1 : 0)); v.applyToMesh(this.ruts, true); const q = new StandardMaterial('ruts', scene); q.diffuseColor = new Color3(0.2, 0.15, 0.1); q.specularColor = Color3.Black(); q.alpha = 0.36; q.zOffset = -3; q.backFaceCulling = false; this.ruts.material = q; this.ruts.alwaysSelectAsActiveMesh = true; this.ruts.isPickable = false; this.ruts.setEnabled(false); }
     const r = (this.rain = new ParticleSystem('rain', 1400, scene)); r.particleTexture = this.tex; r.minSize = 0.028; r.maxSize = 0.04; r.minScaleY = 16; r.maxScaleY = 24; r.minScaleX = 0.5; r.maxScaleX = 0.5; r.color1 = r.color2 = new Color4(0.75, 0.82, 0.95, 0.22); r.colorDead = new Color4(0.75, 0.82, 0.95, 0.3); r.minLifeTime = 0.5; r.maxLifeTime = 0.7; r.minEmitBox = new Vector3(-16, 11, -16); r.maxEmitBox = new Vector3(16, 14, 16); r.direction1 = new Vector3(-1, -24, 0); r.direction2 = new Vector3(1, -27, 0); r.minEmitPower = r.maxEmitPower = 1; r.gravity = Vector3.Zero(); r.emitRate = 0; r.billboardMode = ParticleSystem.BILLBOARDMODE_Y; r.updateSpeed = 1 / 60; r.start();
   }
   private burst(kind: string, make: (s: ParticleSystem) => void, cap: number, p: V3, count: number, hold = 1, aim?: (s: ParticleSystem) => void) {
@@ -32,10 +33,15 @@ export class Fx {
   explosion(p: V3) { this.burst('boom', (s) => { s.minSize = 1.2; s.maxSize = 4; s.minLifeTime = 0.3; s.maxLifeTime = 0.9; s.color1 = new Color4(1, 0.85, 0.4, 1); s.color2 = new Color4(1, 0.4, 0.1, 0.9); s.colorDead = new Color4(0.15, 0.08, 0.05, 0); s.direction1 = new Vector3(-6, 1, -6); s.direction2 = new Vector3(6, 9, 6); s.gravity = new Vector3(0, -2, 0); s.blendMode = ParticleSystem.BLENDMODE_ADD; }, 200, p, 110, 1); this.smoke(p, 1, 26); this.sparks(p, 60); }
   /** Creates one of each effect far below the map, so the first crash or splash does not stall the game. */
   warm() { const p = { x: 0, y: -400, z: 0 }; this.smoke(p, 0.9, 1); this.smoke(p, 0.5, 1); this.smoke(p, 0.1, 1); this.sparks(p, 1); this.fire(p, 1); this.splash(p, 1); this.spray(p, 0, 9); this.spout(p); this.flash(p); this.dust(p, { x: 0, y: 1, z: 0 }); this.hole(p, { x: 0, y: 1, z: 0 }, 0.05); this.impact(p, true); this.swipe(p, { x: 0, y: -399, z: 0 }); this.swipe({ x: 1, y: -400, z: 0 }, { x: 1, y: -399, z: 0 }); this.streaks(); this.exhaust(p, false); this.dirt(p, 1); this.vapour(p, { x: 0, y: 0, z: 1 }); this.paw(p, { x: 0, y: 1, z: 0 }, 0.1, 0); this.shoe(p, { x: 0, y: 1, z: 0 }, 0); this.explosion(p); }
+  /** Snow drifting down around the camera. */
+  private flakes(eye: V3, k: number, gale: number) {
+    if (!this.snow) { if (k <= 0) return; const s = (this.snow = new ParticleSystem('snow', 1100, this.scene)); s.particleTexture = this.tex; s.minSize = 0.04; s.maxSize = 0.1; s.color1 = s.color2 = new Color4(1, 1, 1, 0.95); s.colorDead = new Color4(1, 1, 1, 0); s.minLifeTime = 4; s.maxLifeTime = 6; s.minEmitBox = new Vector3(-10, -2, -10); s.maxEmitBox = new Vector3(10, 8, 10); s.blendMode = ParticleSystem.BLENDMODE_STANDARD; s.updateSpeed = 1 / 60; s.minEmitPower = s.maxEmitPower = 1; s.start(); }
+    const s = this.snow; (s.emitter as Vector3) = new Vector3(eye.x, eye.y, eye.z); s.emitRate = k * 215; s.direction1 = new Vector3(-0.7 - gale * 5, -1.7, -0.7); s.direction2 = new Vector3(0.7 - gale * 2, -0.9, 0.7);
+  }
   /** Lays a tyre mark from the last point for this wheel. */
-  mark(id: string, x: number, y: number, z: number, w = 0.11) {
-    const a = this.last.get(id); this.last.set(id, { x, y, z }); if (!a) return; const dx = x - a.x, dz = z - a.z, L = Math.hypot(dx, dz); if (L < 0.25) { this.last.set(id, a); return; } if (L > 3) return;
-    const nx = (-dz / L) * w, nz = (dx / L) * w, o = this.si * 12; this.sp.set([a.x + nx, a.y, a.z + nz, a.x - nx, a.y, a.z - nz, x + nx, y, z + nz, x - nx, y, z - nz], o); this.si = (this.si + 1) % 400; this.skidDirty = true;
+  mark(id: string, x: number, y: number, z: number, w = 0.11, soft = false) {
+    const a = this.last.get(id); this.last.set(id, { x, y, z }); if (!a) return; const dx = x - a.x, dz = z - a.z, L = Math.hypot(dx, dz); if (L < (soft ? 0.9 : 0.25)) { this.last.set(id, a); return; } if (L > 3) return;
+    const nx = (-dz / L) * w, nz = (dx / L) * w, q = [a.x + nx, a.y, a.z + nz, a.x - nx, a.y, a.z - nz, x + nx, y, z + nz, x - nx, y, z - nz]; if (soft) { this.rp.set(q, this.ri * 12); this.ri = (this.ri + 1) % 700; this.rutDirty = true; return; } this.sp.set(q, this.si * 12); this.si = (this.si + 1) % 400; this.skidDirty = true;
   }
   private holes: Stamps | null = null; private paws: Stamps | null = null; private shoes: Stamps | null = null;
   /** A bullet mark on a wall or the ground. The oldest of 64 is replaced. */
@@ -82,11 +88,12 @@ export class Fx {
     for (let i = 0; i < 18; i++) { const e = this.edge[Math.min(i, n - 1)], k = i < n ? Math.max(0, 1 - (this.t - e.t) / 0.14) : 0; this.kp.set([e.a.x, e.a.y, e.a.z, e.b.x, e.b.y, e.b.z], i * 6); this.kc.set([1, 0.96, 0.88, k * 0.05, 1, 0.96, 0.88, k * 0.42], i * 8); } this.streak.updateVerticesData(VertexBuffer.PositionKind, this.kp); this.streak.updateVerticesData(VertexBuffer.ColorKind, this.kc); this.streak.setEnabled(true);
   }
   lift(id: string) { this.last.delete(id); }
-  update(dt: number, eye: V3, wet: number, gale = 0) {
+  update(dt: number, eye: V3, wet: number, gale = 0, /** 1 where it is cold enough for snow. */ cold = 0) {
     this.bits.update(dt);
     this.t += dt; this.streaks(); if (this.skidDirty) { this.skid.updateVerticesData(VertexBuffer.PositionKind, this.sp); this.skidDirty = false; }
+    if (this.rutDirty) { this.ruts.setEnabled(true); this.ruts.updateVerticesData(VertexBuffer.PositionKind, this.rp); this.rutDirty = false; }
     this.holes?.flush(); this.paws?.flush(); this.shoes?.flush();
-    (this.rain.emitter as Vector3) = new Vector3(eye.x, eye.y - 4, eye.z); this.rain.emitRate = wet > 0.15 && eye.y > 0 ? wet * (1900 + gale * 700) : 0; this.rain.direction1.x = -1 - gale * 8; this.rain.direction2.x = 1 - gale * 5;
+    (this.rain.emitter as Vector3) = new Vector3(eye.x, eye.y - 4, eye.z); this.rain.emitRate = wet > 0.15 && eye.y > 0 ? wet * (1900 + gale * 700) * (1 - cold) : 0; this.flakes(eye, wet > 0.1 ? wet * cold : 0, gale); this.rain.direction1.x = -1 - gale * 8; this.rain.direction2.x = 1 - gale * 5;
   }
 }
 

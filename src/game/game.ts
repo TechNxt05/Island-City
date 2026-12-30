@@ -35,7 +35,7 @@ import { Bus } from '../core/events';
 import { CameraRig } from './camera';
 import { Fleet } from './fleet';
 import { EXTRAS, ease, sharpness, PRESET, loadSettings, type Settings } from '../core/settings';
-import { damp, dist2, lerp, wrapAngle, type V3 } from '../core/math';
+import { clamp, damp, dist2, lerp, wrapAngle, type V3 } from '../core/math';
 import type { Vehicle } from '../entities/vehicle';
 import { START } from './looks';
 import { Decor, DOORS, DRESSED } from '../world/decor';
@@ -53,6 +53,7 @@ import { Glow } from '../gfx/glow';
 import { Markers } from '../gfx/markers';
 import { Traffic } from './traffic';
 import { Peds } from './peds';
+import { Paths } from './paths';
 import { Police } from './police';
 import { State, freshSave } from './state';
 import { Races } from './races';
@@ -86,7 +87,7 @@ import { PAINTS, TRAFFIC } from '../entities/vehicleDefs';
 const tick = () => new Promise((r) => setTimeout(r, 0));
 export class Game {
   engine: Engine; scene: Scene; mats!: Mats; phys!: Physics; bank!: Bank; cast!: Cast; fx!: Fx; sky!: Sky; water!: Water; wakes!: Wakes; sealife: SeaLife | null = null; player!: Player; camera!: CameraRig; input: Input; fleet!: Fleet; bus = new Bus();
-  private line!: Line; rail!: Rail; state!: State; traffic!: Traffic; peds!: Peds; police!: Police; races!: Races; combat!: Combat; isle!: Isle; life!: Life; drops = new Drops(this); homes = new Homes(this); scenic = new Scenic(this); lifeMenus!: LifeMenus; /** The ring of weapons. */ arsenal!: Arsenal; private cellSet!: Set<AbstractMesh>; story!: Story; jobs!: Jobs; garage!: Garage; showroom = new Showroom(this); sports = new Sports(this); interact!: Interact; audio!: Sound; map!: GameMap; hud!: Hud; touch!: Touch; menus!: Menus; signals!: Signals; glow!: Glow; wheel!: Wheel; markers!: Markers;
+  private line!: Line; rail!: Rail; state!: State; traffic!: Traffic; peds!: Peds; paths = new Paths(this); police!: Police; races!: Races; combat!: Combat; isle!: Isle; life!: Life; drops = new Drops(this); homes = new Homes(this); scenic = new Scenic(this); lifeMenus!: LifeMenus; /** The ring of weapons. */ arsenal!: Arsenal; private cellSet!: Set<AbstractMesh>; story!: Story; jobs!: Jobs; garage!: Garage; showroom = new Showroom(this); sports = new Sports(this); interact!: Interact; audio!: Sound; map!: GameMap; hud!: Hud; touch!: Touch; menus!: Menus; signals!: Signals; glow!: Glow; wheel!: Wheel; markers!: Markers;
   /** Vehicles that clean-up must leave alone. */
   reserved = new Set<Vehicle>(); inside: { room: Room; back: V3; yaw: number } | null = null; started = false; startedAt = 0; frozen = false; lastAggro = -99; debug = new URLSearchParams(location.search).has('debug');
   onRecord: ((race: string, value: number) => void) | null = null; hasSave = false; private gems: { m: AbstractMesh; y: number }[] = []; private chute: AbstractMesh | null = null; private hurtAt = -99; private saveT = 30; private weatherT = 200; busy = false; private titleAt: V3 = { x: 0, y: 7, z: 190 };
@@ -110,7 +111,7 @@ export class Game {
     progress(0.9, 'Starting engines'); await tick(); this.bank = new Bank(this.scene, this.mats); this.fx = new Fx(this.scene); phys.step();
     if (p.shadow) { const g = (this.shadow = new ShadowGenerator(p.shadow, this.sky.sun)); g.usePercentageCloserFiltering = true; g.filteringQuality = this.settings.quality === 'ultra' ? ShadowGenerator.QUALITY_HIGH : this.settings.quality === 'high' ? ShadowGenerator.QUALITY_MEDIUM : ShadowGenerator.QUALITY_LOW; g.bias = 0.0009; g.normalBias = 150 / p.shadow; /* one shadow pixel in metres, or surfaces facing away from the sun get stripes */ g.darkness = 0; const l = this.sky.sun; l.autoUpdateExtends = false; l.autoCalcShadowZBounds = false; const R = 75; l.orthoLeft = -R; l.orthoRight = R; l.orthoTop = R; l.orthoBottom = -R; l.shadowMinZ = 1; l.shadowMaxZ = 420; this.casters = new Casters(g, R); this.casters.fixed = this.near; this.bank.shadow = this.cast.shadow = this.casters; }
     this.cellSet = new Set(this.cells); this.candidates = new Candidates(this.scene, this.cellSet);
-    this.fleet = new Fleet(this); this.camera = new CameraRig(this.scene, phys); this.player = new Player(phys, this.cast, { x: -240, y: this.groundAt(-240, -211) + 0.1, z: -211 }, 'male-a');
+    this.fleet = new Fleet(this); this.camera = new CameraRig(this.scene, phys); this.player = new Player(phys, this.cast, { x: -240, y: this.groundAt(-240, -211) + 0.1, z: -211 }, 'male-a'); this.player.floor = (x, z) => { const y = this.player.pos.y + 0.55, d = phys.ray({ x, y, z }, { x: 0, y: -1, z: 0 }, 1.05); return d == null ? this.player.pos.y : y - d; };
     phys.onBefore((dt) => this.fixed(dt)); phys.onAfter((dt) => this.fleet.afterStep(dt)); this.stats = new SceneInstrumentation(this.scene); this.res = 1 / (p.res * sharpness()); this.engine.setHardwareScalingLevel(this.res);
     this.scene.skipFrustumClipping = false; progress(0.94, 'Drawing the map'); await tick(); await this.wire(); progress(0.97, 'Warming up'); await tick(); await this.warm(); progress(1, 'Ready');
   }
@@ -257,13 +258,13 @@ export class Game {
       const v = pl.vehicle, t = v ? v.root.position : pl.at(this.phys.alpha);
       this.camera.aim = this.combat.aiming; this.camera.low = pl.crouch; if (this.started) this.camera.update(dt, t, { x: i.lookX, y: i.lookY, zoom: i.zoom }, v, v ? v.yaw : pl.yaw, this.inside ? this.inside.room.y + (this.inside.room.floors ? Math.max(0, pl.pos.y - this.inside.room.y - 0.2) : 0) : poolAt(t.x, t.y, t.z) ?? heightAt(this.camera.eye.x, this.camera.eye.z)); else this.titleShot(dt);
       if (this.started && !v) pl.char.setVisible(this.camera.gap > 0.95);
-      const eye = this.camera.eye; const fd = (f: { x: number; z: number }) => Math.hypot(f.x - eye.x, f.z - eye.z), fn = FLOOD.reduce((a, b) => (fd(b) < fd(a) ? b : a)), fl = fd(fn) < 420 ? fn : null; env.vec('eFlood', fl?.x ?? 0, fl?.z ?? 0, fl?.rx ?? 0, fl?.rz ?? 0); this.sky.underwater = eye.y < this.water.heightAt(eye.x, eye.z) - 0.05; this.cull(dt, eye); if (!this.started) this.sky.rate = 0; else this.sky.rate = 1 / 60; this.sky.update(dt, eye); this.water.update(dt, eye, this.sky); this.wakes.update(dt, eye); this.sealife?.update(this.paused ? 0 : dt, eye); env.vec('eMisc', this.time % 3600, eye.x, eye.z, TREE_LOD(this.preset.near)); this.grass?.update(eye); this.fx.update(dt, eye, this.inside ? 0 : this.sky.wet, this.sky.gale); this.pushed(eye); const lit = Math.round(this.sky.night * 48) / 50; if (lit !== this.mats.lights.level) { this.mats.lights.level = lit; this.mats.world.markDirty(true); } this.signals.update(this.time); this.wheel.update(this.time, Math.hypot(eye.x - 180, eye.z - 992) > this.sky.viewDist); this.glow.update(dt, eye, this.camera.yaw, this.sky.night, this.fleet.list, this.time); this.shadows(dt, this.started ? t : this.titleAt); if (this.started) this.hud.update(dt); this.audio.update(dt);
+      const eye = this.camera.eye; const fd = (f: { x: number; z: number }) => Math.hypot(f.x - eye.x, f.z - eye.z), fn = FLOOD.reduce((a, b) => (fd(b) < fd(a) ? b : a)), fl = fd(fn) < 420 ? fn : null; env.vec('eFlood', fl?.x ?? 0, fl?.z ?? 0, fl?.rx ?? 0, fl?.rz ?? 0); this.sky.underwater = eye.y < this.water.heightAt(eye.x, eye.z) - 0.05; this.cull(dt, eye); if (!this.started) this.sky.rate = 0; else this.sky.rate = 1 / 60; this.sky.update(dt, eye); this.water.update(dt, eye, this.sky); this.wakes.update(dt, eye); this.sealife?.update(this.paused ? 0 : dt, eye); env.vec('eMisc', this.time % 3600, eye.x, eye.z, TREE_LOD(this.preset.near)); this.grass?.update(eye); this.fx.update(dt, eye, this.inside ? 0 : this.sky.wet, this.sky.gale, this.sky.cold = clamp((heightAt(eye.x, eye.z) - 46) / 12, 0, 1)); this.pushed(eye); const lit = Math.round(this.sky.night * 48) / 50; if (lit !== this.mats.lights.level) { this.mats.lights.level = lit; this.mats.world.markDirty(true); } this.signals.update(this.time); this.wheel.update(this.time, Math.hypot(eye.x - 180, eye.z - 992) > this.sky.viewDist); this.glow.update(dt, eye, this.camera.yaw, this.sky.night, this.fleet.list, this.time); this.shadows(dt, this.started ? t : this.titleAt); if (this.started) this.hud.update(dt); this.audio.update(dt);
     }
     if (this.studio) this.studioShot(dt); if (this.started) this.touch.update(); this.extras?.update(dt, this.player.vehicle && !this.inside && !this.paused ? Math.abs(this.player.vehicle.speed) : 0, heightAt(this.player.pos.x, this.player.pos.z), this.player.pos, !!this.studio); this.scene.render(); this.adapt(raw); this.input.endFrame();
   }
   private soles = 1;
   /** Shoe prints on the beach. */
-  footprint() { const p = this.player, y = heightAt(p.pos.x, p.pos.z); if (this.inside || y < 0.1 || y > 3.6 || Math.abs(p.pos.y - y) > 0.5 || surfaceAt(p.pos.x, p.pos.z)) return; const s = (this.soles = -this.soles), x = p.pos.x + Math.cos(p.yaw) * 0.12 * s, z = p.pos.z - Math.sin(p.yaw) * 0.12 * s; this.fx.shoe({ x, y: heightAt(x, z) + 0.02, z }, normalAt(x, z), p.yaw); }
+  footprint() { const p = this.player, y = heightAt(p.pos.x, p.pos.z); if (this.inside || y < 0.1 || (y > 3.6 && y < (this.sky.wet > 0.3 ? 58 : 84)) || Math.abs(p.pos.y - y) > 0.5 || surfaceAt(p.pos.x, p.pos.z)) return; const s = (this.soles = -this.soles), x = p.pos.x + Math.cos(p.yaw) * 0.12 * s, z = p.pos.z - Math.sin(p.yaw) * 0.12 * s; this.fx.shoe({ x, y: heightAt(x, z) + 0.02, z }, normalAt(x, z), p.yaw); }
   /** Plants lean away from the player, their car and the nearest big animals. Specks drift in the air among them. */
   private pushed(eye: V3) {
     const pl = this.player, v = pl.vehicle, p = v?.pos ?? pl.pos, wild = this.isle.near && this.isle.here, list: [number, number, number, number][] = this.inside ? [] : [[p.x, p.y + 0.2, p.z, v ? v.length * 0.62 : 0.9]];
