@@ -7,6 +7,7 @@ import { beam, drawBeam, hull, tube } from './parts';
 import { beside, foot, pose, wait, whereIs, type Line, type Stop } from './lines';
 import { lamps } from './city';
 import type { Statics } from './statics';
+import { Passengers } from './passengers';
 
 const STEEL: RGB = [62, 74, 72], RUST: RGB = [104, 72, 56], RAIL: RGB = [156, 160, 164], TIE: RGB = [84, 68, 54], STONE: RGB = [186, 184, 176], WHITE: RGB = [236, 238, 236], DARK: RGB = [46, 50, 56], LIT: RGB = [255, 240, 206];
 type Ground = (x: number, z: number) => number;
@@ -66,20 +67,21 @@ function carriage(g: Geo, mono: boolean, end: number) {
 
 /** Trains that run to a timetable, and riding on them. */
 export class Rail {
-  private cars: InstancedMesh[][] = []; riding: { train: number; seat: number } | null = null; private hint = 0;
-  constructor(private g: Game, public line: Line) { for (let t = 0; t < line.trains; t++) this.cars.push(Array.from({ length: line.cars }, (_, c) => { const end = c === 0 ? 1 : c === line.cars - 1 ? -1 : 0, m = g.bank.instance(`${line.id}${end}`, (q) => carriage(q, line.mono, end)); m.setEnabled(false); return m; })); }
+  private cars: InstancedMesh[][] = []; riding: { train: number; seat: number } | null = null; private hint = 0; private people: Passengers;
+  constructor(private g: Game, public line: Line) { for (let t = 0; t < line.trains; t++) this.cars.push(Array.from({ length: line.cars }, (_, c) => { const end = c === 0 ? 1 : c === line.cars - 1 ? -1 : 0, m = g.bank.instance(`${line.id}${end}`, (q) => carriage(q, line.mono, end)); m.setEnabled(false); return m; })); this.people = new Passengers(g, line); }
   where(t: number) { return whereIs(this.line, t, this.g.time); }
   /** Places the trains, carries the passenger and pushes people off the track. */
-  update(view: number) {
+  update(view: number, dt: number) {
     const l = this.line, g = this.g, e = g.camera.eye, pl = g.player; if (this.riding && (pl.vehicle || pl.dead || !pl.carried)) this.riding = null;
     for (let t = 0; t < l.trains; t++) { const w = this.where(t); for (let c = 0; c < l.cars; c++) {
       const s = w.s - (c - (l.cars - 1) / 2) * l.gap, p = pose(l, s), m = this.cars[t][c], on = dist2(p.x, p.z, e.x, e.z) < view; if (m.isEnabled() !== on) m.setEnabled(on); if (on) { m.position.set(p.x, p.y + l.floor, p.z); m.rotationQuaternion = null; m.rotation.set(p.pitch, p.yaw, 0); }
       if (this.riding?.train === t && this.riding.seat === c) { const q = beside(p, 1, 0.4, 0.55); pl.ride({ x: q.x, y: p.y + l.floor + 0.02, z: q.z }, p.yaw); g.camera.trail = p.yaw; }
       else if (w.at < 0 && !pl.vehicle && !pl.dead && Math.abs(pl.pos.y - p.y) < 2.4) { const dx = pl.pos.x - p.x, dz = pl.pos.z - p.z, a = dx * p.dx + dz * p.dz, o = dx * p.dz - dz * p.dx; if (Math.abs(a) < 5.6 && Math.abs(o) < 1.55) { pl.shove(p.dx * 7 + p.dz * Math.sign(o || 1) * 6, 4, p.dz * 7 - p.dx * Math.sign(o || 1) * 6, 1); g.hurt(25); } }
     } }
+    this.people.update(dt, this.cars.map((_, t) => this.where(t)));
     if (!this.riding && g.camera.trail != null && !pl.carried) g.camera.trail = null;
   }
-  hide() { for (const t of this.cars) for (const m of t) m.setEnabled(false); }
+  hide() { this.people.clear(); for (const t of this.cars) for (const m of t) m.setEnabled(false); }
   private platform(i: number, a: number, o: number): V3 { const l = this.line, q = l.stops[i]; return beside(pose(l, q.s), q.side, a, o, l.floor + 0.05); }
   /** What E does at a stop or on board. */
   option(): { text: string; run: () => void } | null {

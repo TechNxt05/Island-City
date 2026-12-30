@@ -1,6 +1,7 @@
 import { islePaved } from '../dino/layout';
 import { Trouble } from '../core/trouble';
 import { VIEWS, nextView, viewsFor } from './views';
+import { Riders } from './riders';
 import { Border } from '../world/edge';
 import { PADS, onDrive } from '../world/layout';
 import { buildHomes } from '../world/homes';
@@ -90,7 +91,7 @@ import { PAINTS, TRAFFIC } from '../entities/vehicleDefs';
 const tick = () => new Promise((r) => setTimeout(r, 0));
 export class Game {
   engine: Engine; scene: Scene; mats!: Mats; phys!: Physics; bank!: Bank; cast!: Cast; fx!: Fx; sky!: Sky; water!: Water; wakes!: Wakes; sealife: SeaLife | null = null; player!: Player; camera!: CameraRig; input: Input; fleet!: Fleet; bus = new Bus();
-  private line!: Line; rail!: Rail; state!: State; traffic!: Traffic; peds!: Peds; paths = new Paths(this); police!: Police; races!: Races; combat!: Combat; isle!: Isle; life!: Life; drops = new Drops(this); homes = new Homes(this); scenic = new Scenic(this); lifeMenus!: LifeMenus; /** The ring of weapons. */ arsenal!: Arsenal; private cellSet!: Set<AbstractMesh>; story!: Story; jobs!: Jobs; garage!: Garage; showroom = new Showroom(this); sports = new Sports(this); interact!: Interact; audio!: Sound; map!: GameMap; hud!: Hud; touch!: Touch; menus!: Menus; signals!: Signals; glow!: Glow; wheel!: Wheel; markers!: Markers;
+  private line!: Line; rail!: Rail; state!: State; traffic!: Traffic; peds!: Peds; paths = new Paths(this); police!: Police; races!: Races; combat!: Combat; isle!: Isle; life!: Life; drops = new Drops(this); riders = new Riders(this); homes = new Homes(this); scenic = new Scenic(this); lifeMenus!: LifeMenus; /** The ring of weapons. */ arsenal!: Arsenal; private cellSet!: Set<AbstractMesh>; story!: Story; jobs!: Jobs; garage!: Garage; showroom = new Showroom(this); sports = new Sports(this); interact!: Interact; audio!: Sound; map!: GameMap; hud!: Hud; touch!: Touch; menus!: Menus; signals!: Signals; glow!: Glow; wheel!: Wheel; markers!: Markers;
   /** Vehicles that clean-up must leave alone. */
   reserved = new Set<Vehicle>(); inside: { room: Room; back: V3; yaw: number } | null = null; started = false; startedAt = 0; frozen = false; lastAggro = -99; debug = new URLSearchParams(location.search).has('debug');
   onRecord: ((race: string, value: number) => void) | null = null; hasSave = false; private gems: { m: AbstractMesh; y: number }[] = []; private chute: AbstractMesh | null = null; private hurtAt = -99; private saveT = 30; private weatherT = 200; busy = false; private titleAt: V3 = { x: 0, y: 7, z: 190 };
@@ -226,7 +227,7 @@ export class Game {
   nearVehicle() { return this.fleet.nearest(this.player.pos, 3.4, (q) => !q.dead && q.driver !== 'racer' && Math.abs(q.speed) < 7 && Math.abs(q.pos.y - this.player.pos.y) < 4); }
   toggleVehicle() {
     const pl = this.player; if (pl.vehicle) { const v = pl.vehicle, side = [1, -1].find((s) => { const d = v.door(s); return this.phys.ray({ x: v.pos.x, y: v.pos.y + 1.4, z: v.pos.z }, { x: d.x - v.pos.x, y: 0, z: d.z - v.pos.z }, 1) == null; }) ?? 1, d = v.door(side); v.driver = 'none'; Object.assign(v.phys.controls, { throttle: 0, steer: 0, brake: 0, lift: 0, handbrake: v.kind === 'car' }); const y = v.kind === 'car' ? Math.max(this.groundAt(d.x, d.z, v.pos.y - 11), v.pos.y - 0.5) : v.pos.y + 0.5; pl.leave({ x: d.x, y: y + 0.05, z: d.z }, v.yaw); this.bus.emit('exit', v); return; }
-    const v = this.nearVehicle(); if (!v) return; const was = v.driver, taken = was === 'traffic' || was === 'police' || this.traffic.parked.includes(v); if (was === 'traffic') this.peds.eject(v); this.board(v); if (taken) { this.state.count('stolen'); this.bus.emit('crime', { type: 'theft', at: v.pos }); }
+    const v = this.nearVehicle(); if (!v) return; const was = v.driver, taken = was === 'traffic' || was === 'police' || this.traffic.parked.includes(v); if (was === 'traffic' && !this.riders.fall(v, false)) this.peds.eject(v); this.board(v); if (taken) { this.state.count('stolen'); this.bus.emit('crime', { type: 'theft', at: v.pos }); }
   }
   board(v: Vehicle) { v.driver = 'player'; v.keep = true; v.phys.controls.handbrake = false; if (v.def.siren) v.siren = false; this.player.enter(v); this.bus.emit('enter', v); }
   /** Everything that happens on top of the physics, once per frame. */
@@ -245,7 +246,7 @@ export class Game {
     const goal = this.goals()[0]?.p ?? null; if (this.races.active) this.map.route = this.races.def!.line; else this.map.update(dt, goal); this.beacons(dt);
   }
   /** Trains move on the clock, so they are placed once per frame and carry their passenger with them. */
-  private ride() { const v = Math.min(this.sky.viewDist, 900), m = this.isle.mono; if (this.inside) { this.rail.hide(); return; } this.rail.update(v); if (m) { if (this.isle.near) m.update(v); else m.hide(); } }
+  private ride(dt: number) { this.riders.update(dt); const v = Math.min(this.sky.viewDist, 900), m = this.isle.mono; if (this.inside) { this.rail.hide(); return; } this.rail.update(v, dt); if (m) { if (this.isle.near) m.update(v, dt); else m.hide(); } }
   /** What E does at a station or on a train. */
   trainOption() { return this.rail.option() ?? (this.isle.near ? this.isle.mono?.option() ?? null : null); }
   private beacons(dt: number) {
@@ -262,7 +263,7 @@ export class Game {
     if (this.started) { const esc = i.hitAny('pause'), map = i.hitAny('map'); if (esc || map) { if (this.menus.isOpen) { if (performance.now() - this.menuAt > 250) this.menus.close(); } else if (!this.busy) this.pauseMenu(map ? 'map' : undefined); } }
     if (!this.paused) {
       this.time += dt; if (this.started) this.play(dt); this.storeys(); this.furnish(dt); if (!this.inside) { this.traffic.update(dt); this.peds.update(dt); if (this.started) { this.police.update(dt); this.life.gangs.update(dt); this.drops.update(dt); } this.isle.update(dt); }
-      this.update?.(dt); this.phys.update(dt); this.fleet.view(this.phys.alpha, dt); this.ride(); this.player.view(this.phys.alpha, dt); const pl = this.player;
+      this.update?.(dt); this.phys.update(dt); this.fleet.view(this.phys.alpha, dt); this.ride(dt); this.player.view(this.phys.alpha, dt); const pl = this.player;
       this.chute!.setEnabled(pl.chute); if (pl.chute) { const p = pl.at(this.phys.alpha); this.chute!.position.set(p.x, p.y, p.z); this.chute!.rotationQuaternion = null; this.chute!.rotation.y = pl.yaw; }
       const v = pl.vehicle, t = v ? v.root.position : pl.at(this.phys.alpha);
       this.camera.aim = this.combat.aiming; this.camera.low = pl.crouch; if (this.started) this.camera.update(dt, t, { x: i.lookX, y: i.lookY, zoom: i.zoom }, v, v ? v.yaw : pl.yaw, this.inside ? this.inside.room.y + (this.inside.room.floors ? Math.max(0, pl.pos.y - this.inside.room.y - 0.2) : 0) : poolAt(t.x, t.y, t.z) ?? heightAt(this.camera.eye.x, this.camera.eye.z), v ? null : { yaw: pl.yaw, speed: pl.speed, eyes: pl.eyeLevel, forward: pl.speed > 0.6 && i.axes.y > -0.3, grounded: pl.grounded }); else this.titleShot(dt);

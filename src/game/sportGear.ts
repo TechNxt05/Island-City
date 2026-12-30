@@ -1,3 +1,4 @@
+import { SURF } from '../gfx/surface';
 import { hex, type Geo, type RGB } from '../gfx/geo';
 import type { Q4, V3 } from '../core/math';
 
@@ -39,3 +40,8 @@ export function target(g: Geo) { [[10, 0.02, '#f4f1e8'], [7.5, 0.04, '#e0453a'],
 export function buoy(g: Geo, c: RGB) { g.cyl(0, -0.5, 0, 0.62, 0.62, 0.9, c, { seg: 14 }); g.cyl(0, 0.4, 0, 0.62, 0.12, 1.9, c, { seg: 14 }); g.cyl(0, 1.0, 0, 0.45, 0.36, 0.34, [248, 246, 240], { seg: 14 }); g.ball(0, 2.38, 0, 0.13, 0.13, 0.13, [255, 238, 190], { seg: 8, flag: 252 }); }
 /** A floating ramp rising towards +z. */
 export function ramp(g: Geo, hx: number, len: number, up: number) { const a = v(-hx, -0.5, -len), b = v(hx, -0.5, -len), c = v(hx, up, len), d = v(-hx, up, len), W: RGB = [244, 242, 236], O = hex('#ff6a3d'); for (let i = 0; i < 6; i++) { const k = (n: number, s: number) => v(s * hx, -0.5 + ((up + 0.5) * n) / 6, -len + (2 * len * n) / 6); plate(g, k(i, -1), k(i + 1, -1), k(i + 1, 1), k(i, 1), v(0, -99, 0), i % 2 ? O : W); } plate(g, v(-hx, -0.6, len), v(hx, -0.6, len), c, d, v(0, 0, 0), O); for (const [p, q, s] of [[a, d, -1], [b, c, 1]] as const) plate(g, p, v(p.x, -0.6, len), q, q, v(-s * 9 + p.x, 0, 0), [40, 60, 90]); }
+/** A closed motorcycle helmet: shell, dark visor, chin guard and a stripe. It covers the whole head. */
+export function fullHelmet(g: Geo, c: RGB) {
+  const dark: RGB = [18, 20, 26], lit: RGB = c[0] + c[1] + c[2] > 380 ? [40, 44, 54] : [226, 228, 230]; g.surf = SURF.smooth;
+  g.ball(0, 0.1, 0.005, 0.138, 0.158, 0.162, c, { seg: 18 }); g.ball(0, 0.025, 0.05, 0.112, 0.082, 0.135, c, { seg: 14 }); g.ball(0, 0.092, 0.03, 0.13, 0.052, 0.153, dark, { seg: 18 }); g.ball(0, 0.118, 0, 0.03, 0.148, 0.164, lit, { seg: 12 }); g.ball(0, 0.02, 0.176, 0.035, 0.012, 0.012, dark, { seg: 8 }); g.surf = 0;
+}

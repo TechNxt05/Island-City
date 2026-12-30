@@ -1,5 +1,6 @@
 import type { Game } from './game';
 import { Vehicle } from '../entities/vehicle';
+import { Riders } from './riders';
 import { DEFS } from '../entities/vehicleDefs';
 import { CarBody } from '../physics/car';
 import type { CraftBody } from '../physics/craft';
@@ -21,6 +22,7 @@ export class Fleet {
     const g = this.g, v = new Vehicle(g.scene, g.bank, g.phys, g.env, def, pos, yaw, paint); this.list.push(v);
     v.onCrash = (dv, hx, hz) => {
       if (v.dead) return; const lamps = this.lamps(v); if (Math.hypot(hx, hz) > 2.6) v.dent(hx, hz, (dv - 2.6) / 14); this.shed(v, dv, hx, hz, lamps); const p = v.pos, near = dist2(p.x, p.z, g.player.pos.x, g.player.pos.z) < 60; if (g.time - v.lastHit > 0.15 && near && dv > 4) { const f = rotate(v.phys.body.rotation(), { x: 0, y: 0.6, z: Math.sign(v.speed || 1) * v.length * 0.5 }); g.fx.sparks({ x: p.x + f.x, y: p.y + f.y, z: p.z + f.z }, Math.min(40, dv * 2)); }
+      if (dv > Riders.THROW && v.driver !== 'racer' && g.riders.fall(v, true)) v.driver = 'none';
       v.lastHit = g.time; v.damage((dv - 3.2) * (g.races.active ? 0.5 : v.driver === 'player' ? 2 * g.life.power('driving') : 1.5) * (v.def.cls === 'air' ? 1.5 : 1)); g.bus.emit('crash', { v, dv });
       if (v.driver === 'player') { g.camera.kick(dv / 22); if (dv > 11) g.hurt((dv - 11) * (v.def.cls === 'bike' ? 3 : 1.5)); }
     };
@@ -35,7 +37,7 @@ export class Fleet {
   }
   /** Drops a vehicle on the ground, or on the sea for boats. */
   spawnAt(def: string, x: number, z: number, yaw: number, paint: string | null = null) { const k = DEFS[def].craft?.kind, y = k === 'boat' || k === 'sub' ? 0.2 : this.g.groundAt(x, z) + 0.25; return this.spawn(def, { x, y, z }, yaw, paint); }
-  remove(v: Vehicle) { const i = this.list.indexOf(v); if (i >= 0) { this.list.splice(i, 1); v.dispose(); } }
+  remove(v: Vehicle) { const i = this.list.indexOf(v); if (i >= 0) { this.list.splice(i, 1); this.g.riders.drop(v); v.dispose(); } }
   nearest(p: V3, max: number, ok: (v: Vehicle) => boolean = () => true) { let best: Vehicle | null = null, bd = max; for (const v of this.list) { const q = v.pos, d = Math.hypot(q.x - p.x, (q.y - p.y) * 0.6, q.z - p.z) - v.length * 0.32; if (d < bd && ok(v)) { bd = d; best = v; } } return best; }
 
   surface(v: Vehicle, x: number, z: number, y: number) { const off = v.def.handling?.offroad ?? 1, s = surfaceAt(x, z), wet = 1 - this.g.sky.wet * 0.16; if (s === 1 || s === 3 || onPavedPad(x, z) || y > heightAt(x, z) + 0.6) return wet; return (s === 2 ? lerp(0.82, 1, off) : lerp(0.6, 1, off)) * wet; }
@@ -49,7 +51,7 @@ export class Fleet {
     }
   }
   explode(v: Vehicle) {
-    const g = this.g, at = v.pos; if (v.dead) return; v.wreck(); g.fx.explosion({ x: at.x, y: at.y + 1, z: at.z }); g.bus.emit('explode', { v, at }); v.phys.body.applyImpulse({ x: 0, y: 7 * v.phys.body.mass(), z: 0 }, true); v.phys.body.applyTorqueImpulse({ x: v.phys.body.mass() * 2, y: 0, z: v.phys.body.mass() * 3 }, true);
+    const g = this.g, at = v.pos; if (v.dead) return; g.riders.fall(v, true); v.wreck(); g.fx.explosion({ x: at.x, y: at.y + 1, z: at.z }); g.bus.emit('explode', { v, at }); v.phys.body.applyImpulse({ x: 0, y: 7 * v.phys.body.mass(), z: 0 }, true); v.phys.body.applyTorqueImpulse({ x: v.phys.body.mass() * 2, y: 0, z: v.phys.body.mass() * 3 }, true);
     for (const o of this.list) if (o !== v) { const p = o.pos, d = Math.hypot(p.x - at.x, p.z - at.z); if (d < 9) { o.damage((9 - d) * 14); const m = o.phys.body.mass(); o.phys.body.applyImpulse({ x: ((p.x - at.x) / (d + 0.5)) * m * 6, y: m * 4, z: ((p.z - at.z) / (d + 0.5)) * m * 6 }, true); } }
     const pd = Math.hypot(g.player.pos.x - at.x, g.player.pos.z - at.z); if (pd < 40) g.camera.kick(1 - pd / 45); if (g.player.vehicle === v) g.hurt(999); else if (pd < 9) { g.hurt((9 - pd) * 14); g.player.shove((g.player.pos.x - at.x) * 1.5, 6, (g.player.pos.z - at.z) * 1.5); }
   }
