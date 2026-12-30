@@ -9,7 +9,7 @@ Object.assign(ICON, {
 type Mode = 'foot' | 'sport' | 'dive' | 'swim' | 'room' | 'car' | 'air';
 /** Name on the button, action it presses or state it holds, and when it is shown. */
 const BUTTONS: [string, string, string, Mode[]][] = [
-  ['pause', svg('pause'), 'Pause', ['foot', 'sport', 'dive', 'swim', 'room', 'car', 'air']], ['phone', svg('phone'), 'Phone', ['foot', 'swim', 'car', 'air']], ['camera', svg('view'), 'Camera distance', ['foot', 'sport', 'dive', 'swim', 'car', 'air']], ['photo', svg('photo'), 'Take a photo', ['foot']],
+  ['pause', svg('pause'), 'Pause', ['foot', 'sport', 'dive', 'swim', 'room', 'car', 'air']], ['phone', svg('phone'), 'Phone', ['foot', 'swim', 'car', 'air']], ['camera', svg('view'), 'Change camera', ['foot', 'sport', 'dive', 'swim', 'car', 'air']], ['photo', svg('photo'), 'Take a photo', ['foot']],
   ['fire', svg('target'), 'Attack or fire', ['foot', 'room']], ['jump', 'Jump', 'Jump', ['foot', 'sport', 'room']], ['aim', 'Aim', 'Aim', ['foot', 'room']], ['flip', 'Reload', 'Reload', ['foot', 'room']], ['kick', 'Kick', 'Kick', ['foot', 'room']], ['crouch', 'Duck', 'Crouch', ['foot']], ['dodge', 'Roll', 'Dodge', ['foot']], ['weapon', '', 'Change weapon', ['foot', 'room']],
   ['gas', 'Go', 'Accelerate', ['car', 'air']], ['brake', 'Brake', 'Brake or reverse', ['car', 'air']], ['drift', 'Drift', 'Handbrake', ['car']], ['enter', 'Exit', 'Leave', ['sport', 'car', 'air']], ['horn', 'Horn', 'Horn or siren', ['car']], ['radio', svg('music'), 'Next radio station', ['car']], ['right', 'Flip', 'Turn the vehicle upright', ['car']], ['up', 'Up', 'Go up', ['air', 'dive', 'swim']], ['dn', 'Down', 'Go down', ['air', 'dive', 'swim']],
 ];

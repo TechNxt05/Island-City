@@ -50,7 +50,7 @@ export class Scenic {
   }
   /** How fast time runs: a big jump by car slows for a moment, then snaps back. */
   ramp(raw: number): number {
-    const g = this.g, v = g.player.vehicle, free = g.settings.action && g.started && !g.races.active && !g.story.run && !g.inside && !g.police.wanted.stars; this.rest -= raw;
+    const g = this.g, v = g.player.vehicle, free = g.settings.action && !g.settings.steady && g.started && !g.races.active && !g.story.run && !g.inside && !g.police.wanted.stars; this.rest -= raw;
     if (free && v && v.kind === 'car' && !v.dead && v.phys.grounded === 0 && Math.abs(v.speed) > 17 && v.pos.y - g.groundAt(v.pos.x, v.pos.z, v.pos.y) > 1.7 && this.rest <= 0) { this.hold = 0.85; this.rest = 14; }
     const was = this.hold; this.hold = Math.max(0, this.hold - raw); if (was > 0 && (this.hold === 0 || !v || v.phys.grounded > 1)) { this.hold = 0; g.camera.punch(0.16); } const want = this.hold > 0 ? 0.32 : 1; this.slow += (want - this.slow) * damp(want < 1 ? 14 : 22, raw); if (want === 1 && this.slow > 0.985) this.slow = 1; return this.slow;
   }

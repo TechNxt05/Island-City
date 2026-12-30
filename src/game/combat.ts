@@ -100,7 +100,7 @@ export class Combat {
   private last() { const g = this.g; return !g.life.gangs.list.some((t) => t.mad && !t.down) && !g.peds.list.some((p) => p.mode === 'fight' && !p.down) && !g.police.wanted.stars; }
   /** How fast time runs: it stops for a moment when a blow lands, and slows for the one that ends a fight, then snaps back. */
   ramp(raw: number): number {
-    if (this.g.inside && this.g.life.timing) return 1; if (this.freeze > 0) { this.freeze -= raw; return 0.04; } const on = this.slowT > 0 && this.g.settings.action; if (this.slowT > 0) { this.slowT -= raw; if (on) { this.g.camera.yaw += raw * 0.9 * this.orbit; if (this.slowT <= 0) this.g.camera.punch(0.12); } }
+    if (this.g.inside && this.g.life.timing) return 1; if (this.freeze > 0) { this.freeze -= raw; return 0.04; } const on = this.slowT > 0 && this.g.settings.action && !this.g.settings.steady; if (this.slowT > 0) { this.slowT -= raw; if (on) { if (!this.g.camera.eyes && !this.g.settings.steady) this.g.camera.yaw += raw * 0.9 * this.orbit; if (this.slowT <= 0) this.g.camera.punch(0.12); } }
     this.slow += ((on ? 0.28 : 1) - this.slow) * Math.min(1, raw * (on ? 30 : 16)); if (!on && this.slow > 0.985) this.slow = 1; return this.slow;
   }
   /** Lets attackers take turns, so a crowd does not land every blow at once. */

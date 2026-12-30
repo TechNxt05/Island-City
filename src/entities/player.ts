@@ -9,7 +9,7 @@ export interface Move { x: number; y: number; camYaw: number; sprint: boolean; j
 export class Player {
   body: RAPIER.RigidBody; col: RAPIER.Collider; private ctl: RAPIER.KinematicCharacterController; char: Character;
   /** Feet position. */
-  pos: V3; private prev: V3; yaw = 0; vel: V3 = { x: 0, y: 0, z: 0 }; grounded = false; swimming = false; health = 100; stamina = 1; air = 1; vehicle: Vehicle | null = null; dead = false; stun = 0; chute = false; crouch = false; dance = false; /** Stamina used while running, lower with training. */ fit = 1; /** Direction faced while aiming or blocking, or null. */ aim: number | null = null; private roll = 0; private rollYaw = 0; private fallFrom = 0; private jumpBuf = 0; private coyote = 0; skin: string;
+  pos: V3; private prev: V3; yaw = 0; vel: V3 = { x: 0, y: 0, z: 0 }; grounded = false; swimming = false; health = 100; stamina = 1; air = 1; vehicle: Vehicle | null = null; dead = false; stun = 0; chute = false; crouch = false; dance = false; /** Stamina used while running, lower with training. */ fit = 1; /** Direction faced while aiming or blocking, or null. */ aim: number | null = null; /** Direction to keep facing while moving any way, in first person. */ face: number | null = null; private roll = 0; private rollYaw = 0; private fallFrom = 0; private jumpBuf = 0; private coyote = 0; skin: string;
   /** Height of whatever is underfoot at a place. */ floor: ((x: number, z: number) => number) | null = null;
   onFall: ((speed: number) => void) | null = null; onSplash: (() => void) | null = null;
   constructor(phys: Physics, private cast: Cast, pos: V3, skin: string) {
@@ -32,6 +32,8 @@ export class Player {
   setSkin(s: string) { this.skin = s; if (this.cast.ready(s)) this.change(s); else void this.cast.want(s).then((ok) => { if (ok && this.skin === s) this.change(s); }); }
   private worn = ''; private change(s: string) { if (s === this.worn) return; this.worn = s; if (this.cast.redress(this.char, s)) return; const on = this.char.root.isEnabled(); this.char.dispose(); this.char = this.cast.make(s); this.char.setVisible(on); if (this.vehicle) this.attach(this.vehicle); }
   get speed() { return Math.hypot(this.vel.x, this.vel.z); }
+  /** Height of the eyes above the feet, for this person in these shoes. */
+  get eyeLevel() { const c = this.char; return (c.sex === 'women' || this.skin.startsWith('female') ? 1.57 : 1.66) * c.root.scaling.x * (c.current === 'sit' ? 0.74 : 1) + c.heels; }
   teleport(p: V3, yaw = this.yaw) { this.carried = false; this.pos = { ...p }; this.prev = { ...p }; this.vel = { x: 0, y: 0, z: 0 }; this.yaw = yaw; this.fallFrom = p.y; this.body.setTranslation({ x: p.x, y: p.y + TALL / 2, z: p.z }, true); }
 
   /** A sport that flies, surfs or dives the player: gives the speed to move at. `ghost` ignores obstacles. */ mover: ((dt: number, m: Move, water: number) => V3) | null = null; ghost = false; /** Places the body after its move is chosen. */ stage: ((p: V3, dt: number) => void) | null = null;
@@ -51,7 +53,7 @@ export class Player {
     const run = m.sprint && this.aim == null && this.stamina > 0.02 && mag > 0.1; this.stamina = clamp(this.stamina + dt * (run ? -0.07 * this.fit : 0.16), 0, 1);
     const top = this.swimming ? (run ? 4.2 : 2.6) : run ? 7.6 : this.crouch ? 1.7 : this.aim != null ? 2.5 : 3.4, dir = Math.atan2(-m.x, m.y) + m.camYaw, slow = this.planted > 0 ? 0.12 : 1, tx = mag > 0.05 ? Math.sin(dir) * top * mag * slow : 0, tz = mag > 0.05 ? Math.cos(dir) * top * mag * slow : 0, a = damp(this.swimming ? 4 : this.grounded ? 14 : 3, dt);
     if (run) this.crouch = false; if (this.roll > 0) { const q = this.flips ? 4.6 : 6.8; v.x = Math.sin(this.rollYaw) * q; v.z = Math.cos(this.rollYaw) * q; if (!this.flips) this.yaw += wrapAngle(this.rollYaw - this.yaw) * damp(20, dt); } else if (this.dash.t > 0) { v.x = this.dash.x; v.z = this.dash.z; } else { v.x += (tx - v.x) * a; v.z += (tz - v.z) * a; }
-    if (this.roll > 0) { /* direction is fixed */ } else if (this.aim != null) this.yaw += wrapAngle(this.aim - this.yaw) * damp(18, dt); else if (mag > 0.05) this.yaw += wrapAngle(dir - this.yaw) * damp(13, dt);
+    if (this.roll > 0) { /* direction is fixed */ } else if (this.aim != null) this.yaw += wrapAngle(this.aim - this.yaw) * damp(18, dt); else if (this.face != null) this.yaw += wrapAngle(this.face - this.yaw) * damp(22, dt); else if (mag > 0.05) this.yaw += wrapAngle(dir - this.yaw) * damp(13, dt);
     if (this.swimming) this.chute = false; if (this.swimming) { const want = m.up !== 0 ? m.up * 3 : 0, surf = deep - 1.3; v.y = lerp(v.y, want < 0 || surf > 0.4 ? (want || Math.min(1.6, surf * 1.2)) : (surf) * 3, damp(5, dt)); if (surf < 0.05 && v.y > 0.6) v.y = 0.6; if (m.jump && surf < 0.3) v.y = 6.4; this.fallFrom = this.pos.y; }
     else {
       this.jumpBuf = m.jump ? 0.14 : Math.max(0, this.jumpBuf - dt); this.coyote = this.grounded ? 0.1 : Math.max(0, this.coyote - dt); v.y -= 20 * dt; if (this.grounded && v.y < -2) v.y = -2; if (this.grounded || this.dead) this.chute = false; else if (m.jump && !this.chute && v.y < -9) { this.chute = true; this.jumpBuf = 0; } if (this.chute) { v.y = Math.max(v.y, -4.2); this.fallFrom = this.pos.y; v.x += Math.sin(this.yaw) * dt * 9; v.z += Math.cos(this.yaw) * dt * 9; }
@@ -71,7 +73,7 @@ export class Player {
     if (this.swimming) c.play(s > 0.6 ? 'swim' : 'tread', 1.1); else if (this.chute) c.play('fall', 0.5); else if (!this.grounded && Math.abs(this.vel.y) > 2.5) c.play(this.vel.y > 0 ? 'jump' : 'fall', 1); else if (this.crouch) { if (s > 0.3) c.play('sneak', this.back(s / 1.2)); else c.play('crouch'); } else if (s > 4.6) c.play('sprint', s / 6.6); else if (s > 2.3) c.play('jog', this.back(s / 3.4)); else if (s > 0.3) c.play('walk', this.back(s / 1.5)); else c.play(this.dance ? 'dance' : 'idle');
   }
   /** Steps play backwards when retreating from an aimed target. */
-  private back(k: number) { return this.aim != null && this.vel.x * Math.sin(this.yaw) + this.vel.z * Math.cos(this.yaw) < -0.2 ? -k : k; }
+  private back(k: number) { return (this.aim != null || this.face != null) && this.vel.x * Math.sin(this.yaw) + this.vel.z * Math.cos(this.yaw) < -0.2 ? -k : k; }
   at(alpha: number): V3 { return { x: lerp(this.prev.x, this.pos.x, alpha), y: lerp(this.prev.y, this.pos.y, alpha), z: lerp(this.prev.z, this.pos.z, alpha) }; }
   get quat() { return yawQuat(this.yaw); }
 }

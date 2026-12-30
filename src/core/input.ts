@@ -1,5 +1,5 @@
-export type Action = 'jump' | 'enter' | 'interact' | 'attack' | 'map' | 'pause' | 'camera' | 'horn' | 'flip' | 'radio' | 'lights' | 'phone' | 'weapon' | 'crouch' | 'dodge' | 'kick' | 'photo';
-const KEYS: Record<string, Action> = { Space: 'jump', KeyF: 'enter', KeyE: 'interact', KeyM: 'map', Escape: 'pause', KeyP: 'pause', KeyC: 'camera', KeyH: 'horn', KeyR: 'flip', KeyL: 'lights', KeyT: 'phone', KeyN: 'radio', KeyQ: 'weapon', KeyZ: 'crouch', KeyX: 'dodge', KeyV: 'kick', KeyB: 'photo' };
+export type Action = 'jump' | 'enter' | 'interact' | 'attack' | 'map' | 'pause' | 'camera' | 'horn' | 'flip' | 'radio' | 'lights' | 'phone' | 'weapon' | 'crouch' | 'dodge' | 'kick' | 'photo' | 'shoulder';
+const KEYS: Record<string, Action> = { Space: 'jump', KeyF: 'enter', KeyE: 'interact', KeyM: 'map', Escape: 'pause', KeyP: 'pause', KeyC: 'camera', KeyH: 'horn', KeyR: 'flip', KeyL: 'lights', KeyT: 'phone', KeyN: 'radio', KeyQ: 'weapon', KeyZ: 'crouch', KeyX: 'dodge', KeyV: 'kick', KeyB: 'photo', KeyG: 'shoulder' };
 const PAD: [number, Action][] = [[0, 'jump'], [3, 'enter'], [2, 'interact'], [1, 'attack'], [9, 'pause'], [8, 'map'], [11, 'camera'], [10, 'horn'], [12, 'phone'], [13, 'flip'], [15, 'radio'], [14, 'lights'], [15, 'weapon'], [14, 'dodge'], [5, 'kick']];
 
 /** Keyboard, mouse, gamepad and touch merged into one state. */

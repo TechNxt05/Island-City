@@ -63,7 +63,7 @@ export class Vehicle {
       this.levels = [near, low, low]; this.detail(0);
     } else if (partKeys('craft/' + d.id).length) {
       const name = 'craft/' + d.id, keys = partKeys(name), c: RGB = col ?? hex(d.cls === 'sub' ? '#f0b429' : d.cls === 'air' ? '#d8433f' : '#2f6fd0'), B = (k: string, tone = c) => { const m = this.bank.piece(name, k, tone, this.dead); this.meshes.push(m); m.parent = this.bodyNode; return m; };
-      this.body = B('body'); const near = [this.body]; if (!this.dead && keys.includes('glass')) near.push(B('glass')); if (!this.dead && keys.includes('driver')) { this.person = B('driver', SHIRTS[this.id % SHIRTS.length]); }
+      this.body = B('body'); const near = [this.body]; if (!this.dead && keys.includes('glass')) near.push((this.pane = B('glass'))); if (!this.dead && keys.includes('driver')) { this.person = B('driver', SHIRTS[this.id % SHIRTS.length]); }
       if (d.cls === 'air') { this.under = this.bank.shade(this.radius * 0.9, this.length * 0.9); this.under.parent = this.bodyNode; this.under.position.y = 0.02; this.meshes.push(this.under); near.push(this.under); }
       for (const s of SPIN[d.id] ?? []) { const v = part(name, s.key).pivot, axis = new Vector3(+(s.axis === 'x'), +(s.axis === 'y'), +(s.axis === 'z')), add = (m: InstancedMesh, blur: boolean) => { m.position.set(v[0], v[1], v[2]); m.parent = this.bodyNode; m.rotationQuaternion = new Quaternion(); this.rotors.push({ m, axis, rate: s.rate, a: 0, blur }); }; add(this.bank.piece(name, s.key, c, this.dead), false); if (s.disc && !this.dead) add(this.bank.disc(s.disc, s.axis), true); }
       this.levels = [near, [B('body1')], [B('body2')]]; this.detail(0);
@@ -74,7 +74,7 @@ export class Vehicle {
       if (b.wheels) for (const i of [0, 2]) { const m = this.bank.instance(`wheel|${b.wheels.r}|${b.wheels.w}`, bikeWheel(b.wheels.r, b.wheels.w)); m.parent = this.bodyNode; m.rotationQuaternion = new Quaternion(); this.wheels.push({ m, i, pos: new Vector3(0, b.wheels.r, i ? -0.74 : 0.74) }); }
     } else if (d.model!.startsWith('auto/')) {
       const B = (k: string, tone = col) => { const m = this.bank.piece(d.model!, k, tone, this.dead); this.meshes.push(m); m.parent = this.bodyNode; return m; }; this.body = B('body'); const near = [this.body]; this.under = this.bank.shade(this.phys instanceof CarBody ? this.phys.spec.half.x * 2 : 1.9, this.length); this.under.parent = this.bodyNode; this.under.position.y = 0.012; this.meshes.push(this.under); near.push(this.under);
-      if (!this.dead) { if (partKeys(d.model!).includes('glass')) near.push(B('glass')); this.person = B('driver', SHIRTS[this.id % SHIRTS.length]); }
+      if (!this.dead) { if (partKeys(d.model!).includes('glass')) near.push((this.pane = B('glass'))); this.person = B('driver', SHIRTS[this.id % SHIRTS.length]); }
       for (const k of this.bank.wheels(d.model!)) { const p = part(d.model!, k), i = (k.includes('front') ? 0 : 2) + (k.endsWith('left') ? 0 : 1), pos = new Vector3(p.pivot[0], p.pivot[1], p.pivot[2]); for (const q of [k, 'low-' + k]) { const m = this.bank.piece(d.model!, d.twoSizes ? q : q.replace('back', 'front') /* front and back share one shape */, this.look.rims ? hex(this.look.rims) : undefined, this.dead); if (this.look.rims && !this.dead) m.instancedBuffers.tone.a = 19; m.parent = this.bodyNode; m.rotationQuaternion = new Quaternion(); this.wheels.push({ m, i, pos }); if (q === k) near.push(m); else this.low.push(m); } }
       const mid = [B('body1'), ...this.low]; if (this.look.wing && !this.dead && takesWing(d.model)) { const k = this.look.wing, m = this.bank.tone(this.bank.instance(`wing|${k}|${d.model}`, (g) => wing(g, d.model!, k)), col); m.parent = this.bodyNode; this.meshes.push(m); near.push(m); mid.push(m); }
       this.levels = [near, mid, [B('body2'), ...this.low]]; this.detail(0);
@@ -93,7 +93,7 @@ export class Vehicle {
   detail(d: number) {
     if (!this.levels.length) return; if (this.def.craft) d /= Math.max(1, this.length / 4.6); const k = this.lod, n = d < (k === 0 ? 34 : 30) ? 0 : d < (k === 1 ? 105 : 95) ? 1 : 2;
     if (n !== k) { this.lod = n; const on = new Set(this.levels[n]); for (const l of this.levels) for (const m of l) m.setEnabled(on.has(m)); }
-    this.under?.setEnabled(n === 0 && (this.def.craft ? !(this.phys as CraftBody).running : this.phys.grounded > 1)); this.person?.setEnabled(n === 0 && this.driver !== 'none');
+    this.under?.setEnabled(n === 0 && (this.def.craft ? !(this.phys as CraftBody).running : this.phys.grounded > 1)); this.person?.setEnabled(n === 0 && this.driver !== 'none' && !this.cabin); if (this.pane && this.cabin) this.pane.setEnabled(false);
   }
   repaint(h: string) { this.paint = h; this.dirt = 0; this.buildView(); }
   setMods(m: { engine: number; armour: number; grip: number }) { this.mods = { ...m }; if (this.phys instanceof CarBody && this.def.handling) { const h = this.def.handling; Object.assign(this.phys.spec, { accel: h.accel * (1 + m.engine * 0.1), top: h.top * (1 + m.engine * 0.05), grip: h.grip * (1 + m.grip * 0.07) }); } }
@@ -108,6 +108,20 @@ export class Vehicle {
   get seat() { const h = this.helm; if (h) return h.seat; return this.def.built ? BUILT[this.def.built].seat : this.def.cls === 'boat' ? ([0, 0.75, -0.2] as [number, number, number]) : undefined; }
   get openTop() { return this.def.cls === 'boat' || !!(this.def.built && BUILT[this.def.built].open); }
   get anchor() { return this.bodyNode; }
+  /** Seen from the driver's seat, so the driver is not drawn. */ cabin = false; private pane: InstancedMesh | null = null;
+  /** Where the driver's eyes are, in the vehicle's own directions. */
+  get eyes(): V3 {
+    const m = this.def.model?.startsWith('auto/') ? this.def.model : 'craft/' + this.def.id, h = this.phys instanceof CarBody ? this.phys.spec : null;
+    if (partKeys(m).includes('driver')) { const p = part(m, 'driver'); return { x: (p.min[0] + p.max[0]) / 2, y: Math.min(p.max[1] - (p.max[1] > 1.5 ? 0.11 : 0.02), part(m).max[1] - 0.14), z: (p.min[2] + p.max[2]) / 2 + 0.12 }; }
+    const r = this.ride; if (r) return { x: 0, y: Math.max(r.hand[1] + 0.38, r.hips[0] + 0.55), z: Math.max(r.hand[2] - 0.4, r.hips[1] + 0.27) }; const s = this.seat; if (s && this.openTop) return { x: s[0], y: s[1] + 1.6, z: s[2] + 0.12 };
+    return { x: h ? h.half.x * 0.4 : 0, y: (h ? h.cy + h.half.y : this.seatY + 0.5) * 0.92, z: this.length * 0.1 };
+  }
+  private perch: V3 | null = null;
+  /** Just above the front of the bodywork. */
+  get bonnet(): V3 {
+    if (this.perch) return this.perch; const L = this.length / 2, at = this.def.craft ? L * 0.8 : L * 0.5; let y = 0; const name = this.def.model?.startsWith('auto/') ? this.def.model : 'craft/' + this.def.id;
+    if (partKeys(name).length) { const p = part(name).pos; for (let i = 0; i < p.length; i += 3) if (Math.abs(p[i]) < 0.6 && p[i + 2] > at - 0.35 && p[i + 2] < at + 0.5) y = Math.max(y, p[i + 1]); } if (!y) y = this.seatY; return (this.perch = { x: 0, y: y + 0.22, z: at });
+  }
   /** Point beside the driver's door. */
   door(side = 1): V3 { const b = this.pos, o = rotate(this.phys.body.rotation(), { x: (this.radius - 0.4) * side, y: 0, z: 0.3 }); return { x: b.x + o.x, y: b.y + o.y, z: b.z + o.z }; }
 

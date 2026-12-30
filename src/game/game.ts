@@ -1,5 +1,6 @@
 import { islePaved } from '../dino/layout';
 import { Trouble } from '../core/trouble';
+import { VIEWS, nextView, viewsFor } from './views';
 import { Border } from '../world/edge';
 import { PADS, onDrive } from '../world/layout';
 import { buildHomes } from '../world/homes';
@@ -36,7 +37,7 @@ import { Input } from '../core/input';
 import { Bus } from '../core/events';
 import { CameraRig } from './camera';
 import { Fleet } from './fleet';
-import { EXTRAS, ease, sharpness, PRESET, loadSettings, type Settings } from '../core/settings';
+import { EXTRAS, ease, sharpness, PRESET, loadSettings, saveSettings, type Settings } from '../core/settings';
 import { clamp, damp, dist2, lerp, wrapAngle, type V3 } from '../core/math';
 import type { Vehicle } from '../entities/vehicle';
 import { START } from './looks';
@@ -145,7 +146,7 @@ export class Game {
   private async applyExtras() { const q = this.settings, all = q.quality === 'ultra'; this.sky.setVolume(q.clouds || all); const s = { bloom: q.bloom || all, rays: q.rays || all, mirror: q.mirror || all, blur: q.blur || all, shade: q.shade || all || q.quality === 'high', focus: q.focus || all, fine: all }; { let n = this.eased.rest; for (const k of EXTRAS) if (n > 0 && s[k]) { s[k] = false; n--; } this.running = EXTRAS.filter((k) => s[k]).length; } if (!this.extras && (s.bloom || s.rays || s.mirror || s.blur || s.shade || s.focus)) { const { Effects } = await import('../gfx/effects'); this.extras ??= new Effects(this.scene, this.camera.cam, this.sky, this.water, this.cells); } this.extras?.set(s); }
   /** Extras rested because the game was slow, and how many still run. */
   private eased = { rest: 0, slow: 0 }; private running = 0;
-  applySettings() { this.eased = { rest: 0, slow: 0 }; this.camera.action = this.settings.action; void this.applyExtras(); this.input.sens = this.settings.sens; this.input.invertY = this.settings.invertY; this.audio.apply(); }
+  applySettings() { this.eased = { rest: 0, slow: 0 }; { const c = this.camera, s = this.settings; c.action = s.action; c.foot = s.viewFoot; c.ride = s.viewRide; c.comfort = { steady: s.steady, shake: s.shake, tilt: s.tilt, centre: s.centre, bob: s.bob, width: s.width }; } void this.applyExtras(); this.input.sens = this.settings.sens; this.input.invertY = this.settings.invertY; this.audio.apply(); }
   /** Leaves the title screen and drops the player into the world. */
   async begin(fresh = false, look = '') {
     await Promise.race([Promise.all([this.craft, Promise.race([this.cast.first, new Promise((r) => setTimeout(r, 1000))]), this.cast.want(look || (fresh ? START : this.state.d.skin))]), new Promise((r) => setTimeout(r, 15000))]);
@@ -217,6 +218,10 @@ export class Game {
   private async wasted() { if (this.busy) return; this.busy = true; const st = this.state, fate = this.fate; this.fate = null; st.count('wasted'); this.audio.lose(); await new Promise((r) => setTimeout(r, fate ? 2600 : 1500)); const bill = Math.min(st.money, 100 + Math.round(st.money * 0.04)); await this.hud.fade('dead', fate?.title ?? 'Wasted', fate ? `${fate.text}${bill ? `. Hospital bill $${bill}` : ''}` : bill ? `Hospital bill $${bill}` : 'The hospital treated you for free', () => { const isle = this.isle.here; this.interrupt('You did not make it'); st.lose(bill); this.respawn(isle ? 'dinocentre' : 'hospital'); }, 1900); this.busy = false; }
   private async busted() { if (this.busy || this.player.dead) return; this.busy = true; const st = this.state, stars = this.police.wanted.stars, jail = stars >= 3, f = jail ? 0 : fine(Math.max(1, stars), st.money); st.count('busted'); this.audio.lose(); this.frozen = true; await this.hud.fade('bust', 'Busted', jail ? 'They are taking you in' : `Fine $${f}`, () => { this.frozen = false; this.interrupt('You were arrested'); st.lose(f); this.respawn('police'); }, 1900); this.busy = false; if (jail) this.lifeMenus.jail(stars); }
 
+  /** C and the gamepad go through the views; the choice is kept for next time, separately on foot and in vehicles. */
+  nextView() {
+    const c = this.camera, s = this.settings, v = this.player.vehicle, list = viewsFor(!!v, v?.def.cls !== 'bike' && v?.def.id !== 'jetski'), w = nextView(v ? c.ride : c.foot, list); if (v) c.ride = s.viewRide = w; else c.foot = s.viewFoot = w; saveSettings(s); this.hud.view(VIEWS[w].name, w === 'shoulder' && this.input.touching ? '' : VIEWS[w].note);
+  }
   /** The vehicle that F would enter. */
   nearVehicle() { return this.fleet.nearest(this.player.pos, 3.4, (q) => !q.dead && q.driver !== 'racer' && Math.abs(q.speed) < 7 && Math.abs(q.pos.y - this.player.pos.y) < 4); }
   toggleVehicle() {
@@ -230,7 +235,7 @@ export class Game {
     if (!this.inside && !this.busy && this.scenic.update(dt)) this.hud.prompt = null;
     else if (!this.inside && !this.busy && this.sports.update(dt)) { if (i.hit('camera')) this.camera.mode ^= 1; }
     else if (!pl.dead && !this.busy) {
-      if (i.hit('jump')) this.jumpHeld = true; if (i.hit('enter') && !this.inside && !this.races.active && !pl.carried) this.toggleVehicle(); if (i.hit('camera')) this.camera.mode ^= 1; if (i.hit('phone') && !this.inside && !this.races.active) { if (this.police.wanted.stars) this.toast('Lose the police first', 'bad'); else this.lifeMenus.phone(); }
+      if (i.hit('jump')) this.jumpHeld = true; if (i.hit('enter') && !this.inside && !this.races.active && !pl.carried) this.toggleVehicle(); if (i.hit('camera')) this.nextView(); if (i.hit('shoulder')) { this.camera.side *= -1; } if (i.hit('phone') && !this.inside && !this.races.active) { if (this.police.wanted.stars) this.toast('Lose the police first', 'bad'); else this.lifeMenus.phone(); }
       if (veh) { if (i.hit('flip')) veh.phys.upright(); if (i.hit('horn')) { if (veh.def.siren) veh.siren = !veh.siren; else veh.horn = 0.45; } if (i.hit('radio')) this.toast(this.audio.nextStation(), 'info'); }
       this.combat.update(dt); this.interact.update(); this.life.update(dt);
     } else this.hud.prompt = null;
@@ -260,8 +265,8 @@ export class Game {
       this.update?.(dt); this.phys.update(dt); this.fleet.view(this.phys.alpha, dt); this.ride(); this.player.view(this.phys.alpha, dt); const pl = this.player;
       this.chute!.setEnabled(pl.chute); if (pl.chute) { const p = pl.at(this.phys.alpha); this.chute!.position.set(p.x, p.y, p.z); this.chute!.rotationQuaternion = null; this.chute!.rotation.y = pl.yaw; }
       const v = pl.vehicle, t = v ? v.root.position : pl.at(this.phys.alpha);
-      this.camera.aim = this.combat.aiming; this.camera.low = pl.crouch; if (this.started) this.camera.update(dt, t, { x: i.lookX, y: i.lookY, zoom: i.zoom }, v, v ? v.yaw : pl.yaw, this.inside ? this.inside.room.y + (this.inside.room.floors ? Math.max(0, pl.pos.y - this.inside.room.y - 0.2) : 0) : poolAt(t.x, t.y, t.z) ?? heightAt(this.camera.eye.x, this.camera.eye.z)); else this.titleShot(dt);
-      if (this.started && !v) pl.char.setVisible(this.camera.gap > 0.95);
+      this.camera.aim = this.combat.aiming; this.camera.low = pl.crouch; if (this.started) this.camera.update(dt, t, { x: i.lookX, y: i.lookY, zoom: i.zoom }, v, v ? v.yaw : pl.yaw, this.inside ? this.inside.room.y + (this.inside.room.floors ? Math.max(0, pl.pos.y - this.inside.room.y - 0.2) : 0) : poolAt(t.x, t.y, t.z) ?? heightAt(this.camera.eye.x, this.camera.eye.z), v ? null : { yaw: pl.yaw, speed: pl.speed, eyes: pl.eyeLevel, forward: pl.speed > 0.6 && i.axes.y > -0.3, grounded: pl.grounded }); else this.titleShot(dt);
+      { const eyes = this.started && this.camera.eyes, c = pl.char; c.headless = eyes && !this.studio; pl.face = eyes && !v && !pl.dead && !pl.carried && pl.aim == null ? this.camera.yaw : null; if (this.started && !v) c.setVisible(eyes || this.camera.gap > 0.95); if (v?.ride && c.riding) c.riding = eyes ? { ...v.ride, lean: Math.min(0.05, v.ride.lean) } : v.ride; for (const q of this.fleet.list) q.cabin = eyes && q === v; }
       const eye = this.camera.eye; const fd = (f: { x: number; z: number }) => Math.hypot(f.x - eye.x, f.z - eye.z), fn = FLOOD.reduce((a, b) => (fd(b) < fd(a) ? b : a)), fl = fd(fn) < 420 ? fn : null; env.vec('eFlood', fl?.x ?? 0, fl?.z ?? 0, fl?.rx ?? 0, fl?.rz ?? 0); this.sky.underwater = eye.y < this.water.heightAt(eye.x, eye.z) - 0.05; this.cull(dt, eye); if (!this.started) this.sky.rate = 0; else this.sky.rate = 1 / 60; this.sky.update(dt, eye); this.water.update(dt, eye, this.sky); this.wakes.update(dt, eye); this.sealife?.update(this.paused ? 0 : dt, eye); env.vec('eMisc', this.time % 3600, eye.x, eye.z, TREE_LOD(this.preset.near)); this.grass?.update(eye); this.fx.update(dt, eye, this.inside ? 0 : this.sky.wet, this.sky.gale, this.sky.cold = clamp((heightAt(eye.x, eye.z) - 46) / 12, 0, 1)); this.pushed(eye); const lit = Math.round(this.sky.night * 48) / 50; if (lit !== this.mats.lights.level) { this.mats.lights.level = lit; this.mats.world.markDirty(true); } this.signals.update(this.time); this.wheel.update(this.time, Math.hypot(eye.x - 180, eye.z - 992) > this.sky.viewDist); this.glow.update(dt, eye, this.camera.yaw, this.sky.night, this.fleet.list, this.time); this.shadows(dt, this.started ? t : this.titleAt); if (this.started) this.hud.update(dt); this.audio.update(dt);
     }
     if (this.studio) this.studioShot(dt); if (this.started) this.touch.update(); this.extras?.update(dt, this.player.vehicle && !this.inside && !this.paused ? Math.abs(this.player.vehicle.speed) : 0, heightAt(this.player.pos.x, this.player.pos.z), this.player.pos, !!this.studio); this.scene.render(); this.adapt(raw); this.input.endFrame();
