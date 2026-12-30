@@ -50,12 +50,12 @@ export class Surface extends MaterialPluginBase {
   override hardBindForSubMesh(_u: UniformBuffer, _s: Scene, _e: AbstractEngine, sub: SubMesh) { const e = sub.effect; env.bind(e); if (e) e.setTexture('cloudT', weave(_s)); if (e && this.sees) e.setTexture('nearT', env.around && !env.drawing ? env.around : (dark ??= darkCube(_s))); if (e && this.pics && this.kind === 'decor') { e.setTexture('decoA', this.pics[0]); e.setTexture('decoB', this.pics[1]); } else if (e && this.pics) (['skinP', 'headP', 'wearP', 'foldP'] as const).forEach((n, i) => e.setTexture(n, this.pics![i])); if (e && this.kind === 'facade') e.setTexture('signs', (signs ??= signTexture(_s))); if (e && this.floors) e.setTexture('mirT', env.mirror && !env.drawing ? env.mirror : (none ??= RawTexture.CreateRGBATexture(new Uint8Array(4), 1, 1, _s, false, false, 1))); if (e && this.scanned) { e.setTexture('scanA', detail); e.setTexture('scanB', relief); } }
   override getCustomCode(type: string): Record<string, string> | null {
     if (type === 'vertex') return {
-      CUSTOM_VERTEX_DEFINITIONS: `#ifdef K_DECOR\n${ENV_GLSL}\nattribute vec4 deco; varying vec4 vDeco; varying vec2 vDuv;\n#endif\n#ifdef K_PERSON\nattribute vec4 canon; varying vec3 vCan; varying float vTag;\n#endif\n#ifdef K_LEAF\n${ENV_GLSL}\n#ifndef K_GRASS\nattribute vec2 root;\n#endif\n#endif\n#ifdef K_FACADE\nattribute vec4 fa; attribute vec4 fb; varying vec4 vFa; varying vec4 vFb;\n#endif\n#ifdef K_SCALY\nvarying vec3 vRest; varying vec3 vRestN; varying float vSkin;\n#endif\n#ifdef K_WORLD\nvarying float vSurf;\n#endif\n#ifdef TONED\nattribute vec4 tone; attribute vec4 wear; varying vec4 vTone; varying vec3 vLocal; varying float vDent;
+      CUSTOM_VERTEX_DEFINITIONS: `#ifdef K_DECOR\n${ENV_GLSL}\nattribute vec4 deco; varying vec4 vDeco; varying vec2 vDuv;\n#endif\n#ifdef K_PERSON\nattribute vec4 canon; varying vec3 vCan; varying float vTag;\n#endif\n#ifdef K_LEAF\n${ENV_GLSL}\n#ifndef K_GRASS\nattribute vec2 root;\n#endif\n#endif\n#ifdef K_FACADE\nattribute vec4 fa; attribute vec4 fb; varying vec4 vFa; varying vec4 vFb;\n#endif\n#ifdef K_SCALY\nvarying vec3 vRest; varying vec3 vRestN; varying float vSkin; varying float vOpen;\n#endif\n#ifdef K_WORLD\nvarying float vSurf;\n#endif\n#ifdef TONED\nattribute vec4 tone; attribute vec4 wear; varying vec4 vTone; varying vec3 vLocal; varying float vDent;
 float dn(vec3 p){ return sin(p.x*4.1+p.z*2.3+1.)*sin(p.y*5.3+p.x*1.7)+.6*sin(p.z*7.9-p.y*3.1+p.x*5.7); }
 /* How badly the panel at p is crushed. */
 float crush(vec3 p){ return wear.x*smoothstep(1.,2.3,p.z)+wear.y*smoothstep(1.,2.3,-p.z)+wear.z*smoothstep(.55,.95,p.x)*(1.-smoothstep(1.2,2.,abs(p.z)))+wear.w*smoothstep(.55,.95,-p.x)*(1.-smoothstep(1.2,2.,abs(p.z))); }\n#endif`,
       CUSTOM_VERTEX_UPDATE_POSITION: `#ifdef K_DECOR\nif(floor(deco.w*255.+.5)==6.){ float am=sin(eMisc.x*deco.y*8.+position.x*1.3+position.z*1.7+position.y*.8); positionUpdated.xz+=uv*am; }\n#endif\n#ifdef K_LEAF\n{ float w=color.a,t=eMisc.x; vec3 q=positionUpdated;\n#ifndef K_GRASS\n{ float away=distance(root,eMisc.yz);\n#ifdef K_FARLEAF\nif(away<eMisc.w) positionUpdated.y-=9000.;\n#else\nif(away>=eMisc.w) positionUpdated.y-=9000.;\n#endif\n}\n#endif\n float gust=(.6+.4*sin(t*.5+q.x*.02+q.z*.03))*(1.+eMist.z*2.2); positionUpdated.x+=w*gust*(sin(t*1.7+q.x*.31+q.z*.17)*.16+sin(t*4.3+q.x*1.9+q.y)*.045); positionUpdated.z+=w*gust*(cos(t*1.4+q.z*.29+q.x*.13)*.12+sin(t*4.9+q.z*2.1)*.04);\n if(w>.02) for(int i=0;i<4;i++){ vec4 T=i==0?eT0:i==1?eT1:i==2?eT2:eT3; if(T.w<=0.) continue; vec3 o=q-T.xyz; o.y*=.5; float k=1.-length(o)/T.w; if(k>0.){ positionUpdated.xz+=normalize(o.xz+.001)*k*w*min(T.w,2.4)*.55; positionUpdated.y-=k*w*.45; } }\n#ifdef K_GRASS\npositionUpdated.y-=w*2.*smoothstep(17.,27.,distance(q.xz,eMisc.yz))*.9;\n#endif\n}\n#endif\n#ifdef TONED\nvDent=0.; { float sid=uv.y*255.; float c=dot(wear,vec4(1.))>.001&&sid!=15.?crush(positionUpdated):0.; if(c>.001){ vec3 p=positionUpdated; float d=.5+.5*dn(p*1.3); vDent=c*d; positionUpdated.z-=sign(p.z)*(wear.x*step(0.,p.z)+wear.y*step(p.z,0.))*smoothstep(1.,2.4,abs(p.z))*(.05+.13*d); positionUpdated.x-=sign(p.x)*(p.x>0.?wear.z:wear.w)*smoothstep(.55,.95,abs(p.x))*.11*d; positionUpdated.y+=(wear.x*step(0.,p.z)+wear.y*step(p.z,0.))*smoothstep(1.2,2.2,abs(p.z))*.03*dn(p*2.1); } }\n#endif`,
-      CUSTOM_VERTEX_MAIN_END: `#ifdef K_DECOR\nvDeco=deco; vDuv=uv;\n#endif\n#ifdef K_PERSON\nvCan=canon.xyz; vTag=color.a;\n#endif\n#ifdef K_FACADE\nvFa=fa; vFb=fb;\n#endif\n#ifdef K_SCALY\nvRest=position; vRestN=normal; vSkin=color.a;\n#endif\n#ifdef K_WORLD\nvSurf=uv.y*255.;\n#endif\n#ifdef TONED\nvTone=tone; vLocal=position;\n#endif`,
+      CUSTOM_VERTEX_MAIN_END: `#ifdef K_DECOR\nvDeco=deco; vDuv=uv;\n#endif\n#ifdef K_PERSON\nvCan=canon.xyz; vTag=color.a;\n#endif\n#ifdef K_FACADE\nvFa=fa; vFb=fb;\n#endif\n#ifdef K_SCALY\nvRest=position; vRestN=normal; vSkin=color.a; vOpen=1.;\n#if NUM_BONE_INFLUENCERS>0&&!defined(BONETEXTURE)\nvOpen=mBones[BonesPerMesh-1][0][0];\n#endif\n\n#endif\n#ifdef K_WORLD\nvSurf=uv.y*255.;\n#endif\n#ifdef TONED\nvTone=tone; vLocal=position;\n#endif`,
     };
     return {
       CUSTOM_FRAGMENT_DEFINITIONS: `uniform sampler2D cloudT;
@@ -75,7 +75,7 @@ uniform sampler2D skinP; uniform sampler2D headP; uniform sampler2D wearP; unifo
 #endif
 #ifdef K_FACADE\nvarying vec4 vFa; varying vec4 vFb; uniform sampler2D signs;\n#endif
 #ifdef K_WORLD\nvarying float vSurf;\n#endif
-#ifdef K_SCALY\nvarying vec3 vRest; varying vec3 vRestN; varying float vSkin;\n#endif
+#ifdef K_SCALY\nvarying vec3 vRest; varying vec3 vRestN; varying float vSkin; varying float vOpen;\n#endif
 #ifdef TONED\nvarying vec4 vTone; varying vec3 vLocal; varying float vDent;\n#endif
 #ifdef SCANNED\nuniform highp sampler2DArray scanA; uniform highp sampler2DArray scanB;\n#endif
 ${ENV_GLSL}
@@ -162,10 +162,11 @@ vec3 facE=vec3(0.); float facG=0.;
 ${FACADE_GLSL}
 #endif
 #ifdef K_SCALY
-{ float kind=vSkin; if(kind>.35&&kind<.65){ gloss=1.; f0=.06; rough=.06; } else if(kind<.35){ gloss=.2; rough=.4; } else {
+{ float kind=vSkin; if(kind>.35&&kind<.65){ float lid=smoothstep(.35,.65,1.-vOpen); gloss=mix(1.,.2,lid); f0=.06; rough=mix(.06,.6,lid); baseColor.rgb=mix(baseColor.rgb,vec3(.33,.28,.21),lid); } else if(kind<.35){ gloss=.2; rough=.4; } else {
  gloss=.22; rough=.62; vec3 an=abs(normalize(vRestN)); vec2 q=an.x>max(an.y,an.z)?vRest.zy:an.y>an.z?vRest.xz:vRest.xy; q*=float(SCALES); q+=(vec2(vnoise(q*.3),vnoise(q*.3+9.))-.5)*1.5; float w=length(fwidth(q)),near=1.-smoothstep(.16,.6,w),mid=1.-smoothstep(.9,2.6,w*.3);
  float big=vnoise(q*.13)*.6+vnoise(q*.41)*.4; baseColor.rgb*=mix(1.,.8+.4*big,mid);
- if(near>.0){ vec2 c=scales(q); float h=c.x; baseColor.rgb*=mix(1.,(.80+.22*h)*(.9+.2*c.y),near); vec3 dx=dFdx(vPositionW),dy=dFdy(vPositionW),r1=cross(dy,normalW),r2=cross(normalW,dx); float det=dot(dx,r1); vec3 g=sign(det)*(dFdx(h)*r1+dFdy(h)*r2); normalW=normalize(abs(det)*normalW-g*near*.11/float(SCALES)); }
+ if(near>.0){ vec2 c=scales(q); float h=c.x; baseColor.rgb*=mix(1.,(.80+.22*h)*(.9+.2*c.y),near); vec3 dx=dFdx(vPositionW),dy=dFdy(vPositionW),r1=cross(dy,normalW),r2=cross(normalW,dx); float det=dot(dx,r1); vec3 g=sign(det)*(dFdx(h)*r1+dFdy(h)*r2); normalW=normalize(abs(det)*normalW-g*near*.13/float(SCALES)); }
+ /* folds of loose hide, large enough to read from a distance */ { vec2 u=q*vec2(.055,.022); float fo=1.-abs(vnoise(u+vnoise(u*2.3)*.9)*2.-1.); fo*=fo*fo; baseColor.rgb*=1.-.24*fo*mid; gloss*=1.-.4*fo; }
 } }
 #endif
 #ifdef K_PICS
