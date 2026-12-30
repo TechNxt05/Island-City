@@ -7,6 +7,7 @@ import { Surface } from '../gfx/surface';
 import { env } from '../gfx/env';
 import { dressBank } from './bankRoom';
 import { OWN } from './ownRooms';
+import { NIGHT } from './nightRooms';
 import { VILLAS } from './villas';
 import { DecorGeo, type DecorIndex, type Dress, type Part } from './decorGeo';
 
@@ -16,7 +17,7 @@ function mesh(o: Part, name: string, scene: Scene, mat: StandardMaterial) {
   m.setIndices(new Uint32Array(o.idx), o.n); m.material = mat; m.hasVertexAlpha = false; m.isPickable = false; m.refreshBoundingInfo(); return m;
 }
 
-const ROOM: Record<string, Dress> = { bank: dressBank, ...OWN, ...VILLAS };
+const ROOM: Record<string, Dress> = { bank: dressBank, ...OWN, ...NIGHT, ...VILLAS };
 export const DRESSED = Object.keys(ROOM);
 /** Doors that lead to furnished rooms: the room, the place on the map, and what to call it. */
 export const DOORS: [string, string, string?][] = [...DRESSED.filter((id) => id !== 'suite' && id !== 'showroom').map((id): [string, string] => [id, id]), ['showroom', 'home', 'Your garage'], ['showroom', 'garage', 'Your garage'], ['suite', 'hotel', 'Bayview penthouse']];
