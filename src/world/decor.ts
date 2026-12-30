@@ -1,29 +1,32 @@
 import { Mesh, StandardMaterial, Texture, TransformNode, VertexBuffer, type Scene } from '../gfx/babylon';
 import { RawTexture2DArray } from '@babylonjs/core/Materials/Textures/rawTexture2DArray';
 import { Color3 } from '../gfx/babylon';
+import { BoundingInfo } from '@babylonjs/core/Culling/boundingInfo';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { download, downloadJson } from '../core/download';
 import { unzip } from '../gfx/models';
 import { Surface } from '../gfx/surface';
 import { env } from '../gfx/env';
-import { dressBank } from './bankRoom';
-import { OWN } from './ownRooms';
-import { NIGHT } from './nightRooms';
-import { VILLAS } from './villas';
-import { GRAND } from './grandRooms';
-import { DecorGeo, type DecorIndex, type Dress, type Part } from './decorGeo';
+import { DecorGeo, type DecorIndex } from './decorGeo';
+import { ROOM } from './dresses';
+import { buildRoom, type Order, type Packed } from './packed';
 
-function mesh(o: Part, name: string, scene: Scene, mat: StandardMaterial) {
+function mesh(o: Packed, name: string, scene: Scene, mat: StandardMaterial) {
   const m = new Mesh(name, scene), e = scene.getEngine(), vb = (d: Float32Array | Int8Array | Uint8Array, kind: string, stride: number, size: number, type: number, norm: boolean) => m.setVerticesBuffer(new VertexBuffer(e, d, kind, false, false, stride, false, 0, size, type, norm, true), false);
-  m.setVerticesBuffer(new VertexBuffer(e, new Float32Array(o.pos), VertexBuffer.PositionKind, false), true, o.n); vb(new Int8Array(o.nor), VertexBuffer.NormalKind, 4, 3, VertexBuffer.BYTE, true); vb(new Uint8Array(o.col), VertexBuffer.ColorKind, 4, 4, VertexBuffer.UNSIGNED_BYTE, true); vb(new Uint8Array(o.deco), 'deco', 4, 4, VertexBuffer.UNSIGNED_BYTE, true); m.setVerticesBuffer(new VertexBuffer(e, new Float32Array(o.uv), VertexBuffer.UVKind, false), false);
-  m.setIndices(new Uint32Array(o.idx), o.n); m.material = mat; m.hasVertexAlpha = false; m.isPickable = false; m.refreshBoundingInfo(); return m;
+  m.setVerticesBuffer(new VertexBuffer(e, o.pos, VertexBuffer.PositionKind, false), true, o.n); vb(o.nor, VertexBuffer.NormalKind, 4, 3, VertexBuffer.BYTE, true); vb(o.col, VertexBuffer.ColorKind, 4, 4, VertexBuffer.UNSIGNED_BYTE, true); vb(o.deco, 'deco', 4, 4, VertexBuffer.UNSIGNED_BYTE, true); m.setVerticesBuffer(new VertexBuffer(e, o.uv, VertexBuffer.UVKind, false), false);
+  m.setIndices(o.idx, o.n); m.material = mat; m.hasVertexAlpha = false; m.isPickable = false; m.setBoundingInfo(new BoundingInfo(Vector3.FromArray(o.min), Vector3.FromArray(o.max))); return m;
 }
 
-const ROOM: Record<string, Dress> = { bank: dressBank, ...OWN, ...NIGHT, ...VILLAS, ...Object.fromEntries(GRAND.map((v) => [v.id, v])) };
 export const DRESSED = Object.keys(ROOM);
 /** Doors that lead to furnished rooms: the room, the place on the map, and what to call it. */
-export const DOORS: [string, string, string?][] = [...DRESSED.filter((id) => id !== 'suite' && id !== 'showroom').map((id): [string, string] => [id, id]), ['showroom', 'home', 'Your garage'], ['showroom', 'garage', 'Your garage'], ['suite', 'hotel', 'Bayview penthouse']];
-interface Ready { root: TransformNode; storeys: Mesh[]; movers: [Mesh, NonNullable<Part['spin']>][]; mat: StandardMaterial; pics: Texture[] }
+export const DOORS: [string, string, string?][] = [...DRESSED.filter((id) => !['suite', 'showroom', 'store', 'jail'].includes(id)).map((id): [string, string] => [id, id]), ['showroom', 'home', 'Your garage'], ['showroom', 'garage', 'Your garage'], ['suite', 'hotel', 'Bayview penthouse'], ...['store1', 'store2', 'store3'].map((at): [string, string, string] => ['store', at, 'Corner Store']), ['jail', 'police', 'Police cells']];
+interface Ready { root: TransformNode; storeys: Mesh[]; movers: [Mesh, NonNullable<Packed['spin']>][]; mat: StandardMaterial; pics: Texture[] }
 
+/** Sends pictures to the graphics card one layer at a time; -1 finishes with the smaller copies used at a distance. */
+function layers(scene: Scene, t: RawTexture2DArray) {
+  const e = scene.getEngine() as unknown as { _gl: WebGL2RenderingContext; _bindTextureDirectly(target: number, tex: unknown, forUse?: boolean, force?: boolean): void; updateTextureSamplingMode(mode: number, tex: unknown, mips?: boolean): void }, gl = e._gl, T = gl.TEXTURE_2D_ARRAY, tex = t.getInternalTexture()!;
+  return (i: number, px?: Uint8ClampedArray, S = 0) => { e._bindTextureDirectly(T, tex, true, true); if (px) { gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.texSubImage3D(T, 0, 0, 0, i, S, S, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(px.buffer)); } else gl.generateMipmap(T); e._bindTextureDirectly(T, null); if (!px) e.updateTextureSamplingMode(Texture.TRILINEAR_SAMPLINGMODE, tex, true); };
+}
 /** Furnishes rooms with photographed materials. A room is fetched when somebody comes near its door, and only the last few are kept. */
 export class Decor {
   private index: Promise<DecorIndex> | null = null; private rooms = new Map<string, Ready>(); private coming = new Map<string, Promise<void>>(); private now = ''; private at = { x: 0, y: 0, z: 0 }; private pane: StandardMaterial | null = null; private t = 0; private level = 0; private stairs = false;
@@ -37,14 +40,24 @@ export class Decor {
     const files = Promise.all(names.map((n) => (n === 'plain' || n === 'print' ? null : Promise.all([load(n + '-c.webp', 'image/webp'), load(n + '-n.jpg', 'image/jpeg')])))); files.catch(() => {}); await Promise.all([...scan.models].filter((n) => index.models[n]).map(async (n) => { bins.set(n, await unzip(await download(`decor/${n}.bin`))); })); const pic = await files;
     const v = document.createElement('canvas'); v.width = v.height = S; const x = v.getContext('2d', { willReadFrequently: true })!, wait = () => new Promise((r) => setTimeout(r)), pics: Texture[] = [];
     /* one picture at a time, with a pause between, so the game never stutters */
-    for (const k of [0, 1]) { const px = new Uint8Array(S * S * 4 * L); for (let i = 0; i < L; i++) { x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = k ? 'rgb(128,128,90)' : '#fff'; x.fillRect(0, 0, S, S); const q = pic[i]; if (q) { x.drawImage(q[k], 0, 0, S, S); q[k].close(); } else if (!k && names[i] === 'print') d.paint(x, S); px.set(x.getImageData(0, 0, S, S).data, i * S * S * 4); await wait(); }
-      const t = RawTexture2DArray.CreateRGBATexture(px, S, S, L, this.scene, true, false, Texture.TRILINEAR_SAMPLINGMODE); t.wrapU = t.wrapV = Texture.WRAP_ADDRESSMODE; t.anisotropicFilteringLevel = this.small ? 2 : 8; pics.push(t as unknown as Texture); await wait(); }
+    for (const k of [0, 1]) { const t = RawTexture2DArray.CreateRGBATexture(null as unknown as Uint8Array, S, S, L, this.scene, false, false, Texture.TRILINEAR_SAMPLINGMODE), put = layers(this.scene, t); for (let i = 0; i < L; i++) { x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = k ? 'rgb(128,128,90)' : '#fff'; x.fillRect(0, 0, S, S); const q = pic[i]; if (q) { x.drawImage(q[k], 0, 0, S, S); q[k].close(); } else if (!k && names[i] === 'print') d.paint(x, S); put(i, x.getImageData(0, 0, S, S).data, S); await wait(); }
+      put(-1); t.wrapU = t.wrapV = Texture.WRAP_ADDRESSMODE; t.anisotropicFilteringLevel = this.small ? 2 : 8; pics.push(t as unknown as Texture); await wait(); }
     const m = new StandardMaterial('decor-' + id, this.scene); m.specularColor = Color3.Black(); m.maxSimultaneousLights = 3; m.sideOrientation = 1; m.backFaceCulling = false; new Surface(m, 'decor').pics = pics;
-    const g = new DecorGeo({ index, bins }); g.used = [...names]; d.build(g); await wait(); const root = new TransformNode('decor-' + id, this.scene), r: Ready = { root, storeys: [], movers: [], mat: m, pics }; root.setEnabled(false);
-    for (const [k, o] of Object.entries(g.parts)) { if (!o.n) continue; const q = mesh(o, `decor-${id}-${k}`, this.scene, m); q.parent = root; if (o.spin) { q.position.set(o.spin.x, o.spin.y, o.spin.z); r.movers.push([q, o.spin]); } else if (k !== 'view') r.storeys[Number(k.slice(1))] = q; if (k === 'view' || o.spin) q.alwaysSelectAsActiveMesh = true; if (o.glass.length) { const w = new Mesh(q.name + '-glass', this.scene), n = o.glass.length / 12, idx: number[] = []; for (let i = 0; i < n; i++) idx.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3); w.setVerticesData(VertexBuffer.PositionKind, new Float32Array(o.glass)); w.setIndices(idx); w.material = this.pane ??= this.clear(); w.isPickable = false; w.parent = q; } await wait(); }
+    const parts = await this.build({ id, index, bins, names: [...names] }); const root = new TransformNode('decor-' + id, this.scene), r: Ready = { root, storeys: [], movers: [], mat: m, pics }; root.setEnabled(false);
+    for (const [k, o] of Object.entries(parts)) { const q = mesh(o, `decor-${id}-${k}`, this.scene, m); q.parent = root; if (o.spin) { q.position.set(o.spin.x, o.spin.y, o.spin.z); r.movers.push([q, o.spin]); } else if (k !== 'view') r.storeys[Number(k.slice(1))] = q; if (k === 'view' || o.spin) q.alwaysSelectAsActiveMesh = true; if (o.glass.length) { const w = new Mesh(q.name + '-glass', this.scene), n = o.glass.length / 12, idx: number[] = []; for (let i = 0; i < n; i++) idx.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3); w.setVerticesData(VertexBuffer.PositionKind, o.glass); w.setIndices(idx); w.material = this.pane ??= this.clear(); w.isPickable = false; w.parent = q; } await wait(); }
     if (r.storeys[0]) await m.forceCompilationAsync(r.storeys[0]).catch(() => {});
     for (const [k, q] of this.rooms) if (this.rooms.size > 1 && k !== this.now) { q.root.dispose(false); q.mat.dispose(); for (const t of q.pics) t.dispose(); this.rooms.delete(k); }
     this.rooms.set(id, r);
+  }
+  private crew: Worker | null | undefined;
+  /** Builds a room in the background, or here if the browser cannot. */
+  private build(o: Order): Promise<Record<string, Packed>> {
+    if (this.crew === undefined) try { this.crew = new Worker(new URL('./roomWorker.ts', import.meta.url), { type: 'module' }); } catch { this.crew = null; }
+    const w = this.crew; if (!w) return Promise.resolve(buildRoom(o));
+    return new Promise((done) => {
+      const end = (r: Record<string, Packed> | null) => { clearTimeout(late); w.removeEventListener('message', got); w.removeEventListener('error', bad); if (!r) { w.terminate(); if (this.crew === w) this.crew = null; r = buildRoom(o); } done(r); };
+      const got = (e: MessageEvent<{ id: string; parts?: Record<string, Packed> }>) => { if (e.data.id === o.id) end(e.data.parts ?? null); }, bad = () => end(null), late = setTimeout(bad, 8000); w.addEventListener('message', got); w.addEventListener('error', bad); w.postMessage(o);
+    });
   }
   private clear() { const m = new StandardMaterial('decor-pane', this.scene); m.disableLighting = true; m.emissiveColor = new Color3(0.72, 0.86, 0.92); m.alpha = 0.1; m.backFaceCulling = false; return m; }
   /** Shows the furnishing of one room, or none. */

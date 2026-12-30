@@ -1,0 +1,10 @@
+import { dressBank } from './bankRoom';
+import { OWN } from './ownRooms';
+import { NIGHT } from './nightRooms';
+import { DAY } from './dayRooms';
+import { VILLAS } from './villas';
+import { GRAND } from './grandRooms';
+import type { Dress } from './decorGeo';
+
+/** Every furnished room. Nothing in here may touch the page or the graphics card: rooms are also built in a background thread. */
+export const ROOM: Record<string, Dress> = { bank: dressBank, ...OWN, ...NIGHT, ...DAY, ...VILLAS, ...Object.fromEntries(GRAND.map((v) => [v.id, v])) };
