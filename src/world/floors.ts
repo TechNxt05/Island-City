@@ -2,11 +2,14 @@ import type { RGB } from '../gfx/geo';
 import type { Statics } from './statics';
 import { SURF } from '../gfx/surface';
 import { kit } from './furniture';
-import { STYLE, dressHome } from './homes';
+import { VILLAS, VILLA_LIST, type Villa } from './villas';
+import { STEP, solidsOf } from './decorGeo';
+import { STAIR, minus, type Rect } from './villaKit';
 import type { Extra, Room } from './interiors';
 
 /** Buildings with several storeys, stacked one above the other and joined by stairs and a lift. */
-export const STEP = 3.9, BASE = 60;
+export { STEP };
+export const BASE = 60;
 export interface Floor { name: string; about: string; mood?: [number, number, number, number] }
 type Spot = Room['spots'][number];
 const HX = 14, HZ = 10;
@@ -27,27 +30,30 @@ export const TALL: Record<string, Room> = {
   mall: tall('mall', 4900, [{ name: 'Fashion', about: 'New clothes', mood: [1, 0.96, 0.9, 1.08] }, { name: 'Electronics and toys', about: 'Screens, games and gadgets', mood: COOL }, { name: 'Food court', about: 'Five kitchens, one hall', mood: [1, 0.9, 0.74, 1] }],
     [spot(4900, 0, 2, -5.4, 'shop', 'Browse outfits'), spot(4900, 0, 11.4, 6.6, 'wardrobe', 'Use the fitting room'), spot(4900, 1, 9.6, 5.8, 'arcade', 'Play the arcade machine ($5)'), spot(4900, 2, 2, -5.2, 'meal', 'Order a meal ($25)'), spot(4900, 2, 10, -5.2, 'snack', 'Buy an ice cream ($10)')],
     [man(0, 2, -7.4, 0, 'female-d', 2), man(0, -3.4, 2.6, 1, 'female-a', 3), man(0, 8, 0.6, 2.4, 'male-b', 2), man(1, 2, -7.4, 0, 'male-e', 1), man(1, 5.4, 3.6, 1.4, 'male-a', 4), man(1, -4.6, -1.4, 3, 'female-b', 2), man(2, 2, -7.6, 0, 'male-d', 1), man(2, 9.6, -7.6, 0, 'female-d', 4), man(2, -3.59, 0.9, 1.57, 'female-b', 3, { clip: 'sit' }), man(2, 0.91, 5.3, 1.57, 'male-f', 3, { clip: 'sit' }), man(2, 5, 1.2, 0.3, 'male-b', 1)]),
-  palace: tall('palace', 5000, [{ name: 'Great hall', about: 'Lounge, bar, dining room and kitchen', mood: [1, 0.86, 0.64, 0.92] }, { name: 'Royal suite', about: 'Bedroom, bathroom and dressing room', mood: [1, 0.86, 0.64, 0.92] }, { name: 'Throne room, study and theatre', about: 'Desk, books, chess and the big screen', mood: [1, 0.86, 0.64, 0.92] }],
-    [spot(5000, 0, 8, -4.3, 'feast', 'Ask the chef for something'), spot(5000, 0, -9.8, 6.4, 'pour', 'Pour a drink'), spot(5000, 0, -5.2, 0.4, 'piano', 'Play the piano'), spot(5000, 1, -5.4, -5.2, 'royalbed', 'Lie down'), spot(5000, 1, 8.6, -5, 'bath', 'Take a bath'), spot(5000, 1, 9, 2.4, 'wardrobe', 'Choose an outfit'), spot(5000, 2, -2.4, -1.4, 'desk', 'Sit at the desk'), spot(5000, 2, 8, 5.6, 'film', 'Watch a film')],
-    [man(0, -2.2, 6.4, 0.5, 'men/Waistcoat', 0), man(0, 7, -7.8, 0, 'female-c', 3), man(0, 10.4, 3.62, 0, 'female-b', 0, { clip: 'sit' }), man(0, 7.4, 3.62, 0, 'male-c', 2, { clip: 'sit' }), man(0, 1.6, -4.6, 0.8, 'women/Smart', 1, { every: 'talk' }), man(0, 2.6, -3.6, 3.8, 'male-c', 3, { every: 'talk' }), man(1, 2.6, -1, -1.2, 'female-c', 1), man(2, 5.2, 7.6, -2.4, 'men/Waistcoat', 0)]),
-  azure: tall('azure', 5100, [{ name: 'Living floor', about: 'Lounge, bar, dining room and kitchen', mood: [1, 0.98, 0.95, 1] }, { name: 'Master suite', about: 'Bedroom, bathroom and dressing room', mood: [1, 0.98, 0.95, 1] }, { name: 'Office, study and theatre', about: 'Desk, books, chess and the big screen', mood: [1, 0.98, 0.95, 1] }],
-    [spot(5100, 0, 8, -4.3, 'feast', 'Ask the chef for something'), spot(5100, 0, -9.8, 6.4, 'pour', 'Pour a drink'), spot(5100, 0, -5.2, 0.4, 'piano', 'Play the piano'), spot(5100, 1, -5.4, -5.2, 'royalbed', 'Lie down'), spot(5100, 1, 8.6, -5, 'bath', 'Take a bath'), spot(5100, 1, 9, 2.4, 'wardrobe', 'Choose an outfit'), spot(5100, 2, -2.4, -1.4, 'desk', 'Sit at the desk'), spot(5100, 2, 8, 5.6, 'film', 'Watch a film')],
-    [man(0, -2.2, 6.4, 0.5, 'men/Waistcoat', 0), man(0, 7, -7.8, 0, 'female-c', 3), man(0, 10.4, 3.62, 0, 'female-b', 0, { clip: 'sit' }), man(0, 7.4, 3.62, 0, 'male-c', 2, { clip: 'sit' }), man(0, 1.6, -4.6, 0.8, 'women/Smart', 1, { every: 'talk' }), man(0, 2.6, -3.6, 3.8, 'male-c', 3, { every: 'talk' }), man(1, 2.6, -1, -1.2, 'female-c', 1), man(2, 5.2, 7.6, -2.4, 'men/Waistcoat', 0)]),
-  lodge: tall('lodge', 5200, [{ name: 'Fireside hall', about: 'Lounge, bar, dining room and kitchen', mood: [1, 0.8, 0.56, 0.86] }, { name: 'Master suite', about: 'Bedroom, bathroom and dressing room', mood: [1, 0.8, 0.56, 0.86] }, { name: 'Library and theatre', about: 'Desk, books, chess and the big screen', mood: [1, 0.8, 0.56, 0.86] }],
-    [spot(5200, 0, 8, -4.3, 'feast', 'Ask the chef for something'), spot(5200, 0, -9.8, 6.4, 'pour', 'Pour a drink'), spot(5200, 0, -5.2, 0.4, 'piano', 'Play the piano'), spot(5200, 1, -5.4, -5.2, 'royalbed', 'Lie down'), spot(5200, 1, 8.6, -5, 'bath', 'Take a bath'), spot(5200, 1, 9, 2.4, 'wardrobe', 'Choose an outfit'), spot(5200, 2, -2.4, -1.4, 'desk', 'Sit at the desk'), spot(5200, 2, 8, 5.6, 'film', 'Watch a film')],
-    [man(0, -2.2, 6.4, 0.5, 'men/Waistcoat', 0), man(0, 7, -7.8, 0, 'female-c', 3), man(0, 10.4, 3.62, 0, 'female-b', 0, { clip: 'sit' }), man(0, 7.4, 3.62, 0, 'male-c', 2, { clip: 'sit' }), man(0, 1.6, -4.6, 0.8, 'women/Smart', 1, { every: 'talk' }), man(0, 2.6, -3.6, 3.8, 'male-c', 3, { every: 'talk' }), man(1, 2.6, -1, -1.2, 'female-c', 1), man(2, 5.2, 7.6, -2.4, 'men/Waistcoat', 0)]),
+  ...Object.fromEntries(VILLA_LIST.map((v) => [v.id, tall(v.id, v.x, v.floors, v.spots.map(([f, x, z, id, text]) => spot(v.x, f, x, z, id, text)), v.people)])),
 };
 const LOOK: Record<string, { floor: [RGB, number][]; wall: RGB; trim: RGB }> = {
   hotel: { floor: [[[196, 184, 164], SURF.marble], [[128, 84, 56], SURF.planks], [[96, 58, 60], SURF.carpet], [[52, 44, 62], SURF.marble]], wall: [234, 224, 206], trim: [92, 66, 46] }, hospital: { floor: [[[206, 220, 224], SURF.tiles], [[204, 218, 214], SURF.tiles], [[196, 212, 222], SURF.tiles]], wall: [232, 240, 242], trim: [58, 146, 146] },
   office: { floor: [[[176, 178, 184], SURF.marble], [[92, 104, 120], SURF.cloth], [[110, 114, 122], SURF.cloth], [[120, 78, 50], SURF.planks]], wall: [232, 232, 230], trim: [54, 62, 74] }, mall: { floor: [[[222, 212, 198], SURF.marble], [[202, 208, 214], SURF.tiles], [[214, 196, 176], SURF.tiles]], wall: [242, 238, 232], trim: [206, 92, 70] },
-  ...Object.fromEntries(Object.entries(STYLE).map(([k, v]) => [k, { floor: v.floor, wall: v.wall, trim: v.trim }])),
 };
 
 /** Which storey a height belongs to. */
 export const floorAt = (r: Room, y: number) => (r.floors ? Math.max(0, Math.min(r.floors.length - 1, Math.floor((y - r.y + 0.7) / STEP))) : 0);
 
+/** What you stand on and bump into in a villa. How it looks is drawn by decor.ts from the same plan. */
+function villaShell(s: Statics, v: Villa) {
+  const P = s.phys, X = v.x, N = 12, rise = STEP / 2 / N, zb = -4.2, zt = -8.2, run = (zb - zt) / N, top = v.floors.length - 1;
+  for (let f = 0; f <= top; f++) {
+    const Y = BASE + f * STEP; if (!f) P.box(X, Y - 0.5, 0, HX, 0.5, HZ); else for (const [a, b, c, d] of minus([-HX, -HZ, HX, HZ], [STAIR, ...(v.hole?.f === f ? [v.hole.r as Rect] : [])])) P.box(X + (a + c) / 2, Y - 0.15, (b + d) / 2, (c - a) / 2, 0.15, (d - b) / 2); if (f === top) P.box(X, Y + 3.75, 0, HX, 0.15, HZ);
+    for (const [x, z, a, e] of [[0, -HZ, HX, 0.2], [0, HZ, HX, 0.2], [-HX, 0, 0.2, HZ], [HX, 0, 0.2, HZ]]) P.box(X + x, Y + 1.8, z, a, 1.95, e); P.box(X - 10.4, Y + 1.8, -7, 0.1, 1.8, 2.8);
+    if (f < top) { for (let i = 0; i < N; i++) { const h = rise * (i + 1); P.box(X - 12.98, Y + h - 0.12, zb - run * (i + 0.5), 0.8, 0.12, run / 2 + 0.03); P.box(X - 11.3, Y + STEP / 2 + h - 0.12, zt + run * (i + 0.5), 0.8, 0.12, run / 2 + 0.03); } P.box(X - 12.1, Y + STEP / 2 - 0.1, -9.05, 1.7, 0.1, 0.88); P.box(X - 12.14, Y + STEP / 2 + 0.45, -6.2, 0.05, STEP / 2 + 0.45, 2); P.box(X - 12.98, Y + STEP / 4 - 0.2, -6.9, 0.8, 0.05, 1.3); } else { P.box(X - 13, Y + 0.6, zb, 0.9, 0.6, 0.06); P.box(X - 12.1, Y + 0.6, -6.9, 0.06, 0.6, 2.6); }
+  }
+  for (const q of solidsOf(v)) P.box(X + q.x, BASE + q.f * STEP + q.y + q.h / 2, q.z, q.hx, q.h / 2, q.hz);
+}
 export function buildTall(s: Statics) {
+  for (const v of VILLA_LIST) villaShell(s, v);
   for (const r of Object.values(TALL)) {
+    if (r.id in VILLAS) continue;
     const bx = r.x, g = s.near(bx, 0), L = LOOK[r.id], n = r.floors!.length, steel: RGB = [176, 180, 186], white: RGB = [246, 246, 244];
     for (let f = 0; f < n; f++) {
       const Y = BASE + f * STEP, [fc, fin] = L.floor[f], b: B = (dx, y, dz, a, h, e, col, solid) => { if (solid) s.solid(bx + dx, Y + y, dz, a, h, e, col); else g.box(bx + dx, Y + y, dz, a, h, e, col); }, top = f === n - 1;
@@ -65,7 +71,7 @@ export function buildTall(s: Statics) {
       const win = (x: number, z: number, w: number, yaw: number) => { const u = Math.cos(yaw), v = -Math.sin(yaw), P = (k: number, y: number) => ({ x: bx + x + u * k * w, y: Y + y, z: z + v * k * w }); g.surf = SURF.view; g.quad(P(-1, 0.75), P(1, 0.75), P(1, 3.1), P(-1, 3.1), [255, 255, 255]); g.surf = 0; const flat = Math.abs(u) > 0.5; b(x, 0.72, z, flat ? w + 0.08 : 0.09, 0.05, flat ? 0.09 : w + 0.08, white); b(x, 3.13, z, flat ? w + 0.08 : 0.06, 0.05, flat ? 0.06 : w + 0.08, white); for (const k of [-1, 0, 1]) b(x + u * k * w, 1.92, z + v * k * w, flat ? 0.035 : 0.05, 1.2, flat ? 0.05 : 0.035, white); };
       if (f || r.id !== 'mall') for (const z of [-6, 0, 6]) win(HX - 0.23, z, 2.3, -Math.PI / 2); if (f) for (const x of [-9, -3, 3, 9]) win(x, HZ - 0.23, 2.2, Math.PI); win(-HX + 0.23, 4, 2.6, Math.PI / 2);
       if (!f) { b(0, 1.2, HZ - 0.24, 1.7, 1.2, 0.05, L.trim); g.surf = SURF.glass; for (const q of [-1, 1]) b(q * 0.82, 1.15, HZ - 0.3, 0.76, 1.05, 0.02, [150, 190, 205]); g.surf = 0; for (const q of [-1, 1]) b(q * 0.14, 1.1, HZ - 0.35, 0.02, 0.3, 0.02, steel); }
-      if (r.id in STYLE) dressHome(r.id, f, b, s, bx, Y); else dress(r.id, f, b, s, bx, Y, L.trim);
+      dress(r.id, f, b, s, bx, Y, L.trim);
     }
   }
 }

@@ -14,6 +14,7 @@ export const PADS: Pad[] = [
   { id: 'airport', x: -640, z: 150, hx: 145, hz: 370, h: 7, margin: 60, ground: 'grass' },
   { id: 'circuit', x: 610, z: -285, hx: 240, hz: 262, h: 8, margin: 60, ground: 'grass' },
   { id: 'palace', x: 35, z: 546, hx: 36, hz: 36, h: 13, margin: 34, ground: 'grass' }, { id: 'azure', x: -385, z: 742, hx: 36, hz: 36, h: 6, margin: 34, ground: 'grass' }, { id: 'lodge', x: 170, z: -612, hx: 36, hz: 36, h: 8, margin: 34, ground: 'grass' },
+  { id: 'coral', x: 420, z: 780, hx: 36, hz: 36, h: 5, margin: 34, ground: 'grass' }, { id: 'emerald', x: -540, z: -420, hx: 36, hz: 36, h: 10.8, margin: 34, ground: 'grass' }, { id: 'nova', x: 500, z: 610, hx: 36, hz: 36, h: 11.8, margin: 34, ground: 'grass' },
   { id: 'alps', x: 330, z: -672, hx: 84, hz: 60, h: 9, margin: 62, ground: 'grass' }, { id: 'albatop', x: 449, z: -748, hx: 17.5, hz: 11, h: 104, margin: 18, ground: 'grass' },
   { id: 'cricket', x: -198, z: 522, hx: 80, hz: 66, h: 7, margin: 26, ground: 'grass' }, { id: 'football', x: 290, z: 512, hx: 62, hz: 68, h: 10, margin: 26, ground: 'grass' }, { id: 'tennis', x: 398, z: 98, hx: 40, hz: 38, h: 5.5, margin: 20, ground: 'grass' }, { id: 'tower', x: -384, z: 44, hx: 34, hz: 64, h: 7, margin: 32, ground: 'grass' }, { id: 'beachclub', x: 22, z: 750, hx: 15, hz: 9, h: 8.2, margin: 12, ground: 'grass' },
 ];
@@ -43,7 +44,8 @@ export const VIEWS: View[] = [
 /** The great houses. Each stands at the back of its own level plot and faces +z. */
 export interface Home { id: string; name: string; x: number; z: number; y: number; drive: [number, number][] }
 const home = (id: string, name: string, drive: [number, number][]): Home => { const p = PADS.find((q) => q.id === id)!; return { id, name, x: p.x, z: p.z, y: p.h, drive }; };
-export const HOMES: Home[] = [home('palace', 'Crown Palace', [[35, 562], [35, 590], [-12, 588], [-57, 572]]), home('azure', 'Villa Azure', [[-385, 764], [-346, 764], [-342, 700], [-330, 612]]), home('lodge', 'Ember Lodge', [[170, -596], [170, -574], [162, -540], [140, -506]])];
+export const HOMES: Home[] = [home('palace', 'Crown Palace', [[35, 562], [35, 590], [-12, 588], [-57, 572]]), home('azure', 'Villa Azure', [[-385, 764], [-346, 764], [-342, 700], [-330, 612]]), home('lodge', 'Ember Lodge', [[170, -596], [170, -574], [162, -540], [140, -506]]),
+  home('coral', 'Coral Deep', [[420, 802], [378, 802], [378, 735], [446, 698]]), home('emerald', 'Emerald Falls', [[-540, -404], [-540, -378], [-490, -353]]), home('nova', 'Nova House', [[500, 626], [500, 660], [496, 696]])];
 /** Half size of a great house, and the height of its roof terrace. */
 export const HOME_R = { hx: 16, hz: 11 }, HOME_H = 8.8;
 /** The raised pool beside a great house. */

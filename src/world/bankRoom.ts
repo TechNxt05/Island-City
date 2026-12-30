@@ -1,8 +1,8 @@
-import type { DecorGeo, Finish } from './decor';
+import type { DecorGeo, Finish } from './decorGeo';
 import type { RGB } from '../gfx/geo';
 
 const H = 5.2, HX = 10.8, HZ = 7.8, S2 = Math.SQRT1_2, FWD = { x: S2, y: 0, z: 0, w: S2 }, PI = Math.PI;
-const WHITE: RGB = [255, 255, 255], cream: Finish = { l: 1, m: 1.9, c: [246, 242, 236] }, black: Finish = { l: 2, m: 1.4, c: [225, 225, 230] }, wood: Finish = { l: 3, m: 1.5, c: [255, 240, 226] }, tall: Finish = { ...wood, up: true }, deep: Finish = { ...tall, c: [196, 178, 164] }, brass: Finish = { l: 4, m: 0.7, c: [232, 178, 88], metal: 1 }, steel: Finish = { l: 4, m: 1.1, c: [186, 192, 200], metal: 0.9 }, dull: Finish = { l: 4, m: 1.3, c: [112, 118, 128], metal: 0.7 }, plaster: Finish = { l: 0, m: 1, c: [226, 214, 190] }, white: Finish = { l: 0, m: 1, c: [240, 236, 226] }, velvet: Finish = { l: 5, m: 0.5, c: [150, 22, 34] }, navy: Finish = { l: 5, m: 0.8, c: [44, 62, 96] }, ink: Finish = { l: 0, m: 1, c: [26, 28, 32] };
+const WHITE: RGB = [255, 255, 255], cream: Finish = { l: 'cream', m: 1.9, c: [246, 242, 236] }, black: Finish = { l: 'black', m: 1.4, c: [225, 225, 230] }, wood: Finish = { l: 'walnut', m: 1.5, c: [255, 240, 226] }, tall: Finish = { ...wood, up: true }, deep: Finish = { ...tall, c: [196, 178, 164] }, brass: Finish = { l: 'metal', m: 0.7, c: [232, 178, 88], metal: 1 }, steel: Finish = { l: 'metal', m: 1.1, c: [186, 192, 200], metal: 0.9 }, dull: Finish = { l: 'metal', m: 1.3, c: [112, 118, 128], metal: 0.7 }, plaster: Finish = { l: 'plain', m: 1, c: [226, 214, 190] }, white: Finish = { l: 'plain', m: 1, c: [240, 236, 226] }, velvet: Finish = { l: 'carpet', m: 0.5, c: [150, 22, 34] }, navy: Finish = { l: 'carpet', m: 0.8, c: [44, 62, 96] }, ink: Finish = { l: 'plain', m: 1, c: [26, 28, 32] };
 /** Places that cannot be walked through: x, z, half sizes and height. Shared with the physics in interiors.ts. */
 export const BANK_SOLID: [number, number, number, number, number][] = [[-6.4, 3.2, 0.4, 0.4, H], [6.4, 3.2, 0.4, 0.4, H], [-8.6, 6.9, 0.92, 0.42, 0.7], [-8.6, 5.5, 0.6, 0.6, 0.5], [-10.2, 5.3, 0.42, 0.42, 0.8], [-6.95, 5.3, 0.42, 0.42, 0.8], [10.45, 0.4, 0.24, 0.34, 2.2], [-10, -0.6, 0.5, 0.5, 2], [10.1, 7.1, 0.35, 0.35, 0.8], [6.8, 7.2, 0.3, 0.3, 0.8], [-2.4, 7.3, 0.24, 0.24, 1.7], [2.4, 7.3, 0.24, 0.24, 1.7], [8.4, -2.75, 2.4, 0.45, H]];
 const ROPES = [-1.7, 1.7], POSTS = [0.3, 1.9, 3.5];
@@ -18,7 +18,7 @@ export const dressBank = {
     c.fillStyle = '#e9c078'; c.font = `700 58px ${F}`; c.textAlign = 'center'; c.fillText('VAULT', 406, 296, 190); c.restore();
   },
   build(g: DecorGeo) {
-    const print: Finish = { l: g.print, m: 1, c: WHITE };
+    const print: Finish = { l: 'print', m: 1, c: WHITE };
     // Walls: black skirting, walnut panels to chest height, plaster above, and a cornice with a gold line.
     const along = (n: number, half: number, f: (u: number) => void) => { for (let i = 0; i < n; i++) f(-half + ((i + 0.5) * 2 * half) / n); };
     for (const [yaw, dist, half] of [[0, -HZ, HX], [PI, HZ, HX], [PI / 2, -HX, HZ], [-PI / 2, HX, HZ]] as const) {

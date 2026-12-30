@@ -44,6 +44,10 @@ export class Homes {
       case 'royalbed': return mine ? { text: 'Sleep and save', run: () => g.sleep() } : { text, run: () => g.toast('Softest bed on the island. Buy the house to sleep here.', 'info') };
       case 'desk': return mine ? { text: 'Run your businesses', run: () => g.lifeMenus.estate() } : { text, run: () => g.toast('The owner keeps the accounts here', 'info') };
       case 'film': return { text, run: () => void g.hud.fade('', 'The Last Lighthouse', 'Two hours later, there is not a dry eye in the house.', () => { g.life.pass(2); g.sky.hour = (g.sky.hour + 2) % 24; g.player.stamina = 1; }, 1500) };
+      case 'throne': return { text, run: () => { g.player.char.act('talk', 1); g.toast(mine ? 'All rise for the ruler of the island' : 'The guards pretend not to see you', 'good'); g.audio.win(); } };
+      case 'tank': return { text, run: well(5, 'The clownfish race each other to the surface') };
+      case 'falls': return { text, run: well(30, 'The mist is cool on your face') };
+      case 'holo': return { text, run: () => { g.audio.check(); const f = PROPS.filter((q) => this.owns(q.id)).length; g.toast(`The globe turns to the island: ${f} of ${PROPS.length} properties are yours`, 'info'); } };
       case 'piano': return { text, run: () => g.audio.piano() };
     } return null;
   }

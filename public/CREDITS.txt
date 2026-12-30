@@ -81,13 +81,26 @@ People, moves and animals (CC0 1.0 except where marked)
 
 Surface textures (CC0 1.0, public domain)
   From Poly Haven, polyhaven.com. Resized and packed together.
-
-Furniture and finishes inside buildings (CC0 1.0, public domain). Simplified, recoloured, resized and packed together.
-  Poly Haven: sofa_02, modern_arm_chair_01, coffee_table_round_01, potted_plant_02, vintage_grandfather_clock_01,
-  marble_bust_01, bronze_whale_statue, fancy_picture_frame_01, fancy_picture_frame_02, Chandelier_02, security_camera_01
-  ambientCG, ambientcg.com: Marble014, Marble016, Wood027, Metal009, Carpet012
   - asphalt_02, concrete_floor_02, painted_plaster_wall, red_brick_03,
     leafy_grass, coast_sand_01, rock_face_03, forest_leaves_02
+
+Furniture and finishes inside buildings (CC0 1.0, public domain). Simplified, recoloured, resized and packed together.
+  Poly Haven: sofa_02, modern_arm_chair_01, coffee_table_round_01, potted_plant_02,
+  vintage_grandfather_clock_01, marble_bust_01, bronze_whale_statue, fancy_picture_frame_01,
+  fancy_picture_frame_02, Chandelier_02, security_camera_01, Sofa_01, ArmChair_01, sofa_03,
+  mid_century_lounge_chair, GreenChair_01, gallinera_chair, GothicBed_01, ClassicConsole_01, GothicCabinet_01,
+  chinese_cabinet, chinese_screen_panels, chinese_sofa, chinese_tea_table, chinese_armchair, Chandelier_03,
+  chinese_chandelier, lantern_chandelier_01, modern_ceiling_lamp_01, ornate_mirror_01, brass_vase_01,
+  antique_ceramic_vase_01, ceramic_vase_01, horse_statue_01, lion_head, bull_head, bronze_ray_statue,
+  bronze_shark_statue, lambis_shell, carved_wooden_elephant, concrete_cat_statue, modern_coffee_table_01,
+  gothic_coffee_table, industrial_coffee_table, modern_wooden_cabinet, treasure_chest, chess_set,
+  brass_candleholders, potted_plant_01, potted_plant_04, throw_pillows_01, Ottoman_01, kite_shield, tea_set_01,
+  mantel_clock_01, round_wooden_table_01, side_table_tall_01, bamboo_wall_02, castle_wall_slates, crepe_satin,
+  curly_teddy_checkered, curly_teddy_natural, herringbone_parquet
+  ambientCG, ambientcg.com: Bamboo001C, Carpet012, Chip001, Concrete034, Fabric004, Fabric023, Fabric030,
+  Leather030, Leather034C, Marble012, Marble014, Marble016, Marble021, Metal009, Onyx006, Onyx011, Onyx013,
+  Planks037A, Rock058, Rock063, Terrazzo018, Tiles107, Tiles138, Travertine009, Wallpaper001A, Wicker008A,
+  Wood021, Wood026, Wood027, WoodFloor043, WoodFloor062, WoodFloor070
 
 Made for this game
   Cars, vans, lorries and motorbikes (tools/cars, shaped with Blender). Their names
