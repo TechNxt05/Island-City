@@ -7,7 +7,7 @@ import { Range } from './range';
 
 Effect.ShadersStore.skyVertexShader = `precision highp float; attribute vec3 position; uniform mat4 viewProjection; uniform vec3 eye; varying vec3 d;
 void main(){ d=position; vec4 p=viewProjection*vec4(position*900.+eye,1.); gl_Position=p.xyww; }`;
-Effect.ShadersStore.skyFragmentShader = `precision highp float; varying vec3 d; uniform vec3 top,hor,sunC,sun; uniform float night,cloud,time,detail,storm; uniform vec3 bolt; uniform sampler2D weaveT;
+Effect.ShadersStore.skyFragmentShader = `precision highp float; varying vec3 d; uniform vec3 top,hor,sunC,sun; uniform float night,cloud,time,detail,storm,planets; uniform vec3 bolt; uniform sampler2D weaveT;
 ${ENV_GLSL}
 ${HEAP_GLSL}
 float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
@@ -23,6 +23,11 @@ void main(){ vec3 r=normalize(d); float y=max(r.y,0.);
   float mw=1.-abs(dot(r,normalize(vec3(.55,.35,-.75)))); c+=vec3(.07,.08,.13)*pow(max(mw,0.),5.)*texture2D(weaveT,r.xz*.9).g*night; }
  /* the moon: a lit ball with dark seas and a soft halo */
  { vec3 M=-sun,X=normalize(cross(M,vec3(0.,1.,.01))),Y=cross(X,M); float mz=dot(r,M); vec2 u=vec2(dot(r,X),dot(r,Y))/.030; float l=length(u); if(mz>0.&&l<1.){ float z=sqrt(1.-l*l),lit=smoothstep(-.05,.35,dot(vec3(u,z),normalize(vec3(.62,.25,.62)))),sea=smoothstep(.45,.75,texture2D(weaveT,u*.11+.63).r),pit=texture2D(weaveT,u*.42+.2).g; c=mix(c,vec3(.98,.96,.90)*(.10+1.05*lit*(1.-sea*.38)*(.82+.3*pit)),smoothstep(1.,.93,l)*night); } c+=vec3(.55,.65,.9)*(pow(max(mz,0.),420.)*.32+pow(max(mz,0.),30.)*.10)*night; }
+/* far worlds, only at night: a pale giant with rings, and a small red one */
+ if(night>.05&&planets>.5&&r.y>0.){ vec3 M=normalize(vec3(-.62,.62,-.52)),X=normalize(cross(M,vec3(0.,1.,.01))),Y=cross(X,M); if(dot(r,M)>.9){ vec2 u=vec2(dot(r,X),dot(r,Y))/.062; float cs=.906,sn=.423; u=vec2(u.x*cs-u.y*sn,u.x*sn+u.y*cs); float l=length(u); vec3 S=normalize(vec3(-.7,.35,.55)); vec2 g=vec2(u.x,u.y*3.6); float rr=length(g),ring=smoothstep(1.35,1.42,rr)*smoothstep(2.35,2.28,rr)*(.45+.55*sin(rr*34.))*(1.-.8*smoothstep(.03,.0,abs(rr-1.92))),front=step(u.y,0.);
+  if(l<1.){ float z=sqrt(1.-l*l),lit=smoothstep(-.12,.6,dot(vec3(u,z),S)),b=u.y*5.+.25*texture2D(weaveT,vec2(u.x*.12,u.y*.7)).r; vec3 k=mix(vec3(.86,.72,.54),vec3(.62,.50,.46),.5+.5*sin(b*3.3))*(.9+.2*texture2D(weaveT,u*vec2(.08,.5)).g); c=mix(c,c*.35+k*lit*.62,smoothstep(1.,.95,l)*night); }
+  if(l>1.||front>.5) c=mix(c,vec3(.80,.72,.62)*.62,ring*.6*night*(l<1.?.9:1.)); }
+  vec3 N=normalize(vec3(.35,.36,.86)); float nz=dot(r,N); if(nz>.99){ vec3 A=normalize(cross(N,vec3(0.,1.,.01))),B=cross(A,N); vec2 u=vec2(dot(r,A),dot(r,B))/.014; float l=length(u); if(l<1.) c=mix(c,vec3(.80,.36,.24)*(.7+.5*texture2D(weaveT,u*.2).g)*smoothstep(-.1,.7,dot(vec3(u,sqrt(1.-l*l)),normalize(vec3(.6,.3,.6)))),smoothstep(1.,.88,l)*night); } }
 #ifdef VOLUME
  /* Clouds with real depth: ten steps through the layer, each lit by how much cloud lies between it and the sun. */
  if(detail>.5&&r.y>.015){ vec2 q0=r.xz/(r.y+.10)*.085,to=sun.xz/(max(sun.y,0.)+.3)*.016; float th=mix(.60,.27,cloud),day=1.-night,T=1.,j=h(gl_FragCoord.xy); vec3 acc=vec3(0.),L=(sunC*.72+hor*.34+.16)*day+vec3(.11,.13,.20)*night,S=mix(hor,top,.4)*mix(.66,.42,storm)*(day*.9+.1)+vec3(.02,.025,.045)*night;
@@ -81,13 +86,15 @@ export class Sky {
     for (let j = 0; j <= 14; j++) for (let i = 0; i <= 24; i++) { const p = -0.35 + (j / 14) * (Math.PI / 2 + 0.35), a = (i / 24) * Math.PI * 2; pos.push(Math.cos(p) * Math.cos(a), Math.sin(p), Math.cos(p) * Math.sin(a)); }
     for (let j = 0; j < 14; j++) for (let i = 0; i < 24; i++) { const a = j * 25 + i, b = a + 25; idx.push(a, b, a + 1, b, b + 1, a + 1); }
     const v = new VertexData(); v.positions = pos; v.indices = idx; v.applyToMesh(m);
-    this.mat = new ShaderMaterial('sky', scene, 'sky', { attributes: ['position'], uniforms: ['viewProjection', 'eye', 'top', 'hor', 'sunC', 'sun', 'night', 'cloud', 'time', 'detail', 'storm', 'bolt'], samplers: ['weaveT', 'cumT'], uniformBuffers: ['Env'] }); this.mat.setTexture('weaveT', weave(scene)); this.mat.setTexture('cumT', cumulus(scene, matchMedia('(pointer: coarse)').matches)); this.mat.onBindObservable.add(() => env.bind(this.mat.getEffect()));
+    this.mat = new ShaderMaterial('sky', scene, 'sky', { attributes: ['position'], uniforms: ['viewProjection', 'eye', 'top', 'hor', 'sunC', 'sun', 'night', 'cloud', 'time', 'detail', 'storm', 'planets', 'bolt'], samplers: ['weaveT', 'cumT'], uniformBuffers: ['Env'] }); this.mat.setTexture('weaveT', weave(scene)); this.mat.setTexture('cumT', cumulus(scene, matchMedia('(pointer: coarse)').matches)); this.mat.onBindObservable.add(() => env.bind(this.mat.getEffect()));
     this.mat.backFaceCulling = false; this.mat.disableDepthWrite = true; m.material = this.mat; m.alwaysSelectAsActiveMesh = true; m.isPickable = false; m.applyFog = false;
     this.range = new Range(scene); scene.fogMode = Scene.FOGMODE_LINEAR; scene.clearColor = new Color4(0, 0, 0, 1); this.setDetail(true);
   }
   private detail = true;
   /** Clouds with real depth, an optional extra. */
   setVolume(on: boolean) { this.mat.setDefine('VOLUME', on); }
+  /** Far worlds in the night sky. */
+  setPlanets(on: boolean) { this.mat.setFloat('planets', on ? 1 : 0); }
   setDetail(on: boolean) { this.detail = on; this.mat.setFloat('detail', on ? 1 : 0); }
   /** Colour grading for the hour and weather, plus the light every shader reads. */
   private mood(top: Color3, hor: Color3, sun: Color3) {

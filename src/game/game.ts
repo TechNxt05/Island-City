@@ -30,6 +30,7 @@ import { Statics, TREE_LOD } from '../world/statics';
 import { SLAB, buildAvenue, buildCity } from '../world/city';
 import { Neon } from '../world/neon';
 import { Ambient } from './ambient';
+import type { Blasts } from '../gfx/blast';
 import { Nests } from './nests';
 import { buildLandmarks } from '../world/landmarks';
 import { buildNature } from '../world/nature';
@@ -126,7 +127,7 @@ export class Game {
     this.scene.skipFrustumClipping = false; progress(0.94, 'Drawing the map'); await tick(); await this.wire(); progress(0.97, 'Warming up'); await tick(); await this.warm(); progress(1, 'Ready');
   }
   /** Aircraft and boats arrive while the title screen is up, so the first download stays small. Simple shapes stand in if they fail. */
-  private craft = Promise.resolve(); private neon!: Neon; private ambient = new Ambient(this); nests = new Nests(this);
+  private craft = Promise.resolve(); private neon!: Neon; private ambient = new Ambient(this); private blasts: Blasts | null = null; nests = new Nests(this);
   decor: Decor | null = null;
   fetchMore() { this.decor = new Decor(this.scene, !this.preset.detail); void this.cast.want(this.state.d.skin).then((ok) => { if (ok) { this.player.setSkin(this.state.d.skin); /* prepared now, so nobody is missing when the wardrobe opens */ const m = this.player.char.mesh; void m.material?.forceCompilationAsync(m).catch(() => {}); } this.cast.more(); }); this.craft = loadPack('craft').catch((e) => console.warn('Detailed aircraft and boats did not load', e)); void this.craft.then(() => loadPack('sealife')).then(() => { this.sealife = new SeaLife(this); }).catch((e) => console.warn('Sea life did not load', e)); }
   /** Creates every gameplay system once the world exists. */
@@ -150,7 +151,7 @@ export class Game {
   }
   /** Heavy extras are fetched the first time one is switched on. */
   private extras: import('../gfx/effects').Effects | null = null;
-  private async applyExtras() { const q = this.settings, all = q.quality === 'ultra'; this.sky.setVolume(q.clouds || all); const s = { bloom: q.bloom || all, rays: q.rays || all, mirror: q.mirror || all, blur: q.blur || all, shade: q.shade || all || q.quality === 'high', focus: q.focus || all, fine: all }; { let n = this.eased.rest; for (const k of EXTRAS) if (n > 0 && s[k]) { s[k] = false; n--; } this.running = EXTRAS.filter((k) => s[k]).length; } if (!this.extras && (s.bloom || s.rays || s.mirror || s.blur || s.shade || s.focus)) { const { Effects } = await import('../gfx/effects'); this.extras ??= new Effects(this.scene, this.camera.cam, this.sky, this.water, this.cells); } this.extras?.set(s); }
+  private async applyExtras() { const q = this.settings, all = q.quality === 'ultra'; this.sky.setVolume(q.clouds || all); const s = { bloom: q.bloom || all, rays: q.rays || all, mirror: q.mirror || all, blur: q.blur || all, shade: q.shade || all || q.quality === 'high', focus: q.focus || all, streaks: q.streaks || all, fine: all }; this.sky.setPlanets(q.planets); if ((q.blast || all) && !this.blasts) { const { Blasts } = await import('../gfx/blast'); this.blasts ??= new Blasts(this.scene); } this.fx.deep = q.blast || all ? (p) => this.blasts?.add(p) : null; { let n = this.eased.rest; for (const k of EXTRAS) if (n > 0 && s[k]) { s[k] = false; n--; } this.running = EXTRAS.filter((k) => s[k]).length; } if (!this.extras && (s.bloom || s.rays || s.mirror || s.blur || s.shade || s.focus || s.streaks)) { const { Effects } = await import('../gfx/effects'); this.extras ??= new Effects(this.scene, this.camera.cam, this.sky, this.water, this.cells); } this.extras?.set(s); }
   /** Extras rested because the game was slow, and how many still run. */
   private eased = { rest: 0, slow: 0 }; private running = 0;
   applySettings() { this.eased = { rest: 0, slow: 0 }; { const c = this.camera, s = this.settings; c.action = s.action; c.foot = s.viewFoot; c.ride = s.viewRide; c.comfort = { steady: s.steady, shake: s.shake, tilt: s.tilt, centre: s.centre, bob: s.bob, width: s.width }; } void this.applyExtras(); this.input.sens = this.settings.sens; this.input.invertY = this.settings.invertY; this.audio.apply(); }
@@ -269,7 +270,7 @@ export class Game {
     if (this.started) { const esc = i.hitAny('pause'), map = i.hitAny('map'); if (esc || map) { if (this.menus.isOpen) { if (performance.now() - this.menuAt > 250) this.menus.close(); } else if (!this.busy) this.pauseMenu(map ? 'map' : undefined); } }
     if (!this.paused) {
       { const s = this.settings.season; this.sky.season = s === 'auto' ? seasonAt(this.state.d.life.hours) : Math.max(0, SEASONS.indexOf(s)); }
-      this.time += dt; if (this.started) this.play(dt); this.storeys(); this.furnish(dt); if (!this.inside) { this.traffic.update(dt); this.peds.update(dt); if (this.started) { this.police.update(dt); this.life.gangs.update(dt); this.drops.update(dt); } this.isle.update(dt); this.resort.update(dt); if (this.started) this.ambient.update(dt); }
+      this.time += dt; if (this.started) this.play(dt); this.storeys(); this.furnish(dt); if (!this.inside) { this.traffic.update(dt); this.peds.update(dt); if (this.started) { this.police.update(dt); this.life.gangs.update(dt); this.drops.update(dt); } this.isle.update(dt); this.resort.update(dt); } if (this.started) this.ambient.update(dt); this.blasts?.update(dt, this.camera.eye);
       this.update?.(dt); this.phys.update(dt); this.fleet.view(this.phys.alpha, dt); this.ride(dt); this.player.view(this.phys.alpha, dt); const pl = this.player;
       this.chute!.setEnabled(pl.chute); if (pl.chute) { const p = pl.at(this.phys.alpha); this.chute!.position.set(p.x, p.y, p.z); this.chute!.rotationQuaternion = null; this.chute!.rotation.y = pl.yaw; }
       const v = pl.vehicle, t = v ? v.root.position : pl.at(this.phys.alpha);
