@@ -16,10 +16,11 @@ export class Crowd {
   nearest(r: number) { let best: Live | null = null, d = r; for (const q of this.live) { const f = this.g.player.here, k = Math.hypot(q.x - f.x, q.z - f.z); if (k < d && Math.abs(q.e.y - f.y) < 1.5) { d = k; best = q; } } return best; }
   update(dt: number) {
     const g = this.g, f = g.player.here; this.wait -= dt; if (this.wait <= 0) {
-      this.wait = 0.12; const want = this.list.map((e) => ({ e, d: this.far(e) })).filter((q) => q.d < this.reach).sort((a, b) => a.d - b.d).slice(0, this.most).map((q) => q.e); const old = this.live.find((q) => !want.includes(q.e) && this.far(q.e) > this.reach * 0.6);
+      this.wait = 0.12; const want = this.list.map((e) => ({ e, d: this.far(e) })).filter((q) => q.d < this.reach).sort((a, b) => a.d - b.d).slice(0, this.most).map((q) => q.e); const old = this.live.find((q) => !q.c.busy && !want.includes(q.e) && this.far(q.e) > this.reach * 0.6);
       if (old) { this.free(old); this.live.splice(this.live.indexOf(old), 1); } const next = want.find((e) => !this.live.some((q) => q.e === e)); if (next && this.live.length < this.most) { const c = g.cast.make(next.skin, false, next.v ?? 0); this.put(c, next.x, next.y, next.z, next.yaw); c.lazy = 2; const worn = (next.wear ?? []).map(([bone, key, f]) => { const m = g.bank.instance('wear-' + key, f); m.parent = c.grip(bone); return m; }); this.live.push({ worn, e: next, c, x: next.x, z: next.z, yaw: next.yaw, i: 0, wait: 0, t: Math.random() * 4 }); }
     }
     for (const q of this.live) {
+      if (q.c.busy) continue;
       const near = Math.hypot(f.x - q.x, f.z - q.z) < 1.6 && Math.abs(f.y - q.e.y) < 1.5; if (q.e.way) { const [x, z] = q.e.way[q.i % q.e.way.length], dx = x - q.x, dz = z - q.z, d = Math.hypot(dx, dz); q.wait -= dt; let go = 0; if (near || q.wait > 0) { if (near) q.yaw += Math.max(-4 * dt, Math.min(4 * dt, wrapAngle(Math.atan2(f.x - q.x, f.z - q.z) - q.yaw))); } else if (d < 0.3) { q.i++; q.wait = 0.8 + Math.random() * 3; } else { go = 1.2; q.yaw += Math.max(-5 * dt, Math.min(5 * dt, wrapAngle(Math.atan2(dx, dz) - q.yaw))); q.x += (dx / d) * go * dt; q.z += (dz / d) * go * dt; } q.c.play(go ? 'walk' : 'idle', go ? 0.85 : 1); }
       else { q.t -= dt; if (q.e.talk && q.t <= 0 && !q.c.acting) { q.t = 3 + Math.random() * 4; q.c.act('talk', 1); } if (!q.c.acting) q.c.play(q.e.clip ?? 'idle'); } this.put(q.c, q.x, q.e.y, q.z, q.yaw); q.c.update(dt);
     }

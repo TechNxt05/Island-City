@@ -75,7 +75,8 @@ export class Cast {
   /** The pictures for a passer-by: some get another face. */
   private face(id: string, variant: number) { const tex = this.rig.pictures(id); if (!tex || !variant || variant % 2 || id.endsWith('Elder')) return tex; const sex = id.split('/')[0], all = [...new Set(this.here.filter((h) => h.startsWith(sex) && !h.endsWith('Elder')).map((h) => this.rig.pictures(h)![0]))]; return [all[(all.indexOf(tex[0]) + variant) % all.length], ...tex.slice(1)]; }
   /** variant 0 keeps the original colours. */
-  make(skin: string, cop = false, variant = 0) {
+  make(skin: string, cop = false, variant = 0) { const c = this.build(skin, cop, variant), l = readLook(skin); c.who = { skin, v: variant, her: l ? l.who.sex === 'women' : (LOOKS[skin] ?? skin).startsWith('women') }; return c; }
+  private build(skin: string, cop: boolean, variant: number) {
     if (!cop && isMade(skin)) { const r = readRecipe(skin); if (r && this.ready(skin)) { const c = new Character(this.rig, this.rig.body(skin, 'me'), r.sex, tallness(r.shape.tall), this.shadow, this.mask); c.sex = r.sex; c.sway = r.sex === 'women' ? 0.34 : 0.08; c.addFar(this.rig.body(skin + '#far', 'me')); c.heels = this.rig.heels(skin); c.face = this.rig.face(skin); this.trim(skin); return c; } skin = r?.sex === 'women' ? 'female-a' : 'male-a'; }
     const l = cop ? null : readLook(skin); if (l && this.ready(skin)) { const id = `${l.who.id}/${l.wear.id}`, key = 'd' + l.dye, paint = l.dye ? dyed(DYES[l.dye - 1].rgb) : undefined, c = new Character(this.rig, this.rig.body(id, key, paint), l.who.sex, 0.97, this.shadow, this.mask); c.addFar(this.rig.body(id + '#far', key, paint)); c.heels = this.rig.heels(id); c.face = this.rig.face(id); c.sex = l.who.sex; c.sway = l.who.sex === 'women' ? 0.34 : 0.08; this.trim(id); return c; }
     if (l) skin = l.who.sex === 'men' ? 'male-a' : 'female-a';
@@ -91,9 +92,9 @@ export class Character extends Animated {
   /** Everybody there is, so that nobody can be walked through. */ static all = new Set<Character>();
   constructor(...a: ConstructorParameters<typeof Animated>) { super(...a); Character.all.add(this); }
   override dispose() { Character.all.delete(this); super.dispose(); }
-  /** On their feet or in a seat of their own, where somebody could bump into them. */ get stands() { return this.root.isEnabled() && !this.root.parent && !/^(die|fall|knock|down|sleep|swim|tread)/.test(this.current); }
+  /** On their feet or in a seat of their own, where somebody could bump into them. */ get stands() { return !this.busy && this.root.isEnabled() && !this.root.parent && !/^(die|fall|knock|down|sleep|swim|tread)/.test(this.current); }
   override update(dt: number) { const cam = this.mesh.getScene().activeCamera; if (cam && this.root.isEnabled()) { const p = cam.globalPosition, q = this.root.parent ? this.root.absolutePosition : this.root.position, d = Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) * (cam.fov / 0.9); this.detail(d < (this.close ? 9.5 : 8.5)); this.close = d < 9.5; if (this.close && this.face) this.live(dt); if (d < 45) { this.layer ??= (q) => this.bearing(q); this.carry(dt); } else this.layer = null; } super.update(dt); }
-  /** Set for the player's own people, so clothes can change in place. */ sex = '';
+  /** Set for the player's own people, so clothes can change in place. */ sex = ''; /** Which body this is. */ who = { skin: '', v: 0, her: false }; /** Somebody else moves them for now, such as a dance partner. */ busy = false;
   private wink = 1 + Math.random() * 3; private gaze = 0; private aim2: [number, number] = [0, 0]; private say = Math.random() * 9;
   /** Blinks, glances about, and moves the jaw while talking. */
   private live(dt: number) {

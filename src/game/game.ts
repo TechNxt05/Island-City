@@ -59,6 +59,7 @@ import { Decor, DOORS, DRESSED } from '../world/decor';
 import { doorAt } from '../world/parade';
 import { nearestDoor } from '../world/doorsteps';
 import { Manners } from './manners';
+import { Partners } from './partners';
 import { buildInteriors, MOOD, ROOMS, type Room } from '../world/interiors';
 import { solidify } from '../world/solids';
 import { STEP, floorAt } from '../world/floors';
@@ -111,6 +112,7 @@ import { PAINTS, TRAFFIC } from '../entities/vehicleDefs';
 const tick = () => new Promise((r) => setTimeout(r, 0));
 export class Game {
   engine: Engine; scene: Scene; mats!: Mats; phys!: Physics; bank!: Bank; cast!: Cast; fx!: Fx; sky!: Sky; water!: Water; wakes!: Wakes; sealife: SeaLife | null = null; player!: Player; camera!: CameraRig; input: Input; fleet!: Fleet; bus = new Bus();
+  partners = new Partners(this);
   private line!: Line; rail!: Rail; state!: State; traffic!: Traffic; peds!: Peds; paths = new Paths(this); police!: Police; races!: Races; combat!: Combat; isle!: Isle; manners!: Manners; life!: Life; drops = new Drops(this); riders = new Riders(this); cabin = new Cabin(this); bonnet = new Bonnet(this); homes = new Homes(this); scenic = new Scenic(this); travel = new Travel(this); sea = new Sailing(this); resort = new Resort(this); romance = new Romance(this); lifeMenus!: LifeMenus; /** The ring of weapons. */ arsenal!: Arsenal; private cellSet!: Set<AbstractMesh>; story!: Story; jobs!: Jobs; garage!: Garage; showroom = new Showroom(this); sports = new Sports(this); interact!: Interact; audio!: Sound; map!: GameMap; hud!: Hud; touch!: Touch; menus!: Menus; signals!: Signals; glow!: Glow; wheel!: Wheel; markers!: Markers;
   /** Vehicles that clean-up must leave alone. */
   reserved = new Set<Vehicle>(); inside: { room: Room; back: V3; yaw: number } | null = null; started = false; startedAt = 0; frozen = false; lastAggro = -99; debug = new URLSearchParams(location.search).has('debug');
@@ -246,7 +248,7 @@ export class Game {
   hurt(n: number, attack = false, melee = false) { const pl = this.player; if (pl.dead || !this.started) return; if (attack) n = this.combat.soften(n, melee); if (n <= 0) return; pl.health = Math.max(0, pl.health - n); this.hurtAt = this.time; this.hud.flash(); if (pl.health <= 0) { pl.dead = true; this.bus.emit('wasted', undefined); void this.wasted(); } }
 
   /** Ends whatever the player was doing, before moving them elsewhere. */
-  private interrupt(why: string) { this.story.run?.fail(why); this.story.update(0); if (this.races.active) this.races.stop(); this.sports.stop(); this.scenic.reset(); this.sea.reset(); this.romance.reset(); this.jobs.cancel(); this.life.endJob(false, ''); this.police.clear(); this.bus.emit('wanted', 0); }
+  private interrupt(why: string) { this.story.run?.fail(why); this.story.update(0); if (this.races.active) this.races.stop(); this.sports.stop(); this.scenic.reset(); this.sea.reset(); this.partners.reset(); this.romance.reset(); this.jobs.cancel(); this.life.endJob(false, ''); this.police.clear(); this.bus.emit('wanted', 0); }
   private respawn(place: string) { const p = placeById(place), pl = this.player; if (pl.vehicle) { const v = pl.vehicle; v.driver = 'none'; pl.vehicle = null; } pl.dead = false; pl.health = 100; pl.air = pl.stamina = 1; pl.chute = false; pl.stun = 0; pl.crouch = false; this.combat.holster(); pl.leave({ x: p.x, y: this.groundAt(p.x, p.z) + 0.1, z: p.z }, 0); this.camera.cut(); void this.save(); }
   private async wasted() { if (this.busy) return; this.busy = true; const st = this.state, fate = this.fate; this.fate = null; st.count('wasted'); this.audio.lose(); await new Promise((r) => setTimeout(r, fate ? 2600 : 1500)); const bill = Math.min(st.money, 100 + Math.round(st.money * 0.04)); await this.hud.fade('dead', fate?.title ?? 'Wasted', fate ? `${fate.text}${bill ? `. Hospital bill $${bill}` : ''}` : bill ? `Hospital bill $${bill}` : 'The hospital treated you for free', () => { const isle = this.isle.here; this.interrupt('You did not make it'); st.lose(bill); this.respawn(isle ? 'dinocentre' : 'hospital'); }, 1900); this.busy = false; }
   private async busted() { if (this.busy || this.player.dead) return; this.busy = true; const st = this.state, stars = this.police.wanted.stars, jail = stars >= 3, f = jail ? 0 : fine(Math.max(1, stars), st.money); st.count('busted'); this.audio.lose(); this.frozen = true; await this.hud.fade('bust', 'Busted', jail ? 'They are taking you in' : `Fine $${f}`, () => { this.frozen = false; this.interrupt('You were arrested'); st.lose(f); this.respawn('police'); }, 1900); this.busy = false; if (jail) this.lifeMenus.jail(stars); }
@@ -270,7 +272,7 @@ export class Game {
     else if (!pl.dead && !this.busy) {
       if (i.hit('jump')) this.jumpHeld = true; if (i.hit('enter') && !this.inside && !this.races.active && !pl.carried && !pl.deck) this.toggleVehicle(); if (i.hit('camera')) this.nextView(); if (i.hit('shoulder') && !pl.deck) { this.camera.side *= -1; } if (i.hit('phone') && !this.inside && !this.races.active) { if (this.police.wanted.stars) this.toast('Lose the police first', 'bad'); else this.lifeMenus.phone(); }
       if (veh) { if (i.hit('flip')) veh.phys.upright(); if (i.hit('horn')) { if (veh.def.siren) veh.siren = !veh.siren; else veh.horn = 0.45; } if (i.hit('radio')) this.toast(this.audio.nextStation(), 'info'); }
-      if (pl.deck) this.sea.keys(); else this.combat.update(dt); this.interact.update(); this.life.update(dt); if (!pl.deck) { this.manners.update(dt); this.bonnet.update(dt); }
+      if (pl.deck) this.sea.keys(); else this.combat.update(dt); this.interact.update(); this.life.update(dt); this.partners.update(dt); if (!pl.deck) { this.manners.update(dt); this.bonnet.update(dt); }
     } else this.hud.prompt = null;
     if (pl.air <= 0) this.hurt(dt * 18); if (veh?.dead && veh.kind === 'car' && veh.pos.y < 0) this.toggleVehicle(); if (!pl.dead && pl.health < 60 && this.time - this.hurtAt > 7) pl.health = Math.min(60, pl.health + dt * 4);
     st.count('playtime', dt); if (veh) st.count('distance', Math.abs(veh.speed) * dt); this.story.update(dt); this.races.update(dt); this.jobs.update(dt); this.homes.update(dt); this.nests.update(); this.scenic.cable(dt); this.romance.walk(dt); this.garage.update(dt); this.showroom.update(dt); this.saveT -= dt; if (this.saveT <= 0) { this.saveT = 30; if (!this.inside) void this.save(); } this.weatherT -= dt; if (this.weatherT <= 0) this.rollWeather();

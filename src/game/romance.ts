@@ -6,10 +6,12 @@ import type { Geo, RGB } from '../gfx/geo';
 import { env } from '../gfx/env';
 import { PEOPLE, readLook } from './looks';
 import { DATES, DATE_IDS, PARTNERS, answer, chat, closer, feeling, freshHeart, gift, isAround, shared, went, type Close, type DateId, type Heart, type Partner } from './romanceRules';
+import { asPartner, type Met } from './met';
 import { ALL_PLACES, ROOF, VIEWS, placeById } from '../world/layout';
 import { heightAt } from '../world/terrain';
 import { clamp, dist2, lerp, smooth, type V3 } from '../core/math';
 
+/** Outings that friends enjoy too. */ const FUN: DateId[] = ['beach', 'sunset', 'wheel'];
 type P3 = [number, number, number];
 interface Scene { p: Partner; id: DateId; b: Character; t: number; len: number; act: 'date' | Close | 'bye'; asked: boolean; at: V3; yaw: number; props: InstancedMesh[]; from: number; to: number }
 const CLOTH: RGB = [246, 242, 234], WOOD: RGB = [104, 72, 48], GOLD: RGB = [214, 184, 116], ROSE: RGB = [196, 44, 62], GREEN: RGB = [58, 112, 62];
@@ -40,8 +42,11 @@ export class Romance {
   constructor(private g: Game) { addEventListener('pointerdown', () => { this.tap = true; }); }
   get active() { return !!this.scene || this.leaving; }
   private get now() { return this.g.state.d.life.hours; }
-  heart(id: string): Heart { return (this.g.state.d.life.love[id] ??= freshHeart()); }
-  private name(p: Partner) { return PEOPLE.find((q) => q.id === p.id)!.name; }
+  heart(id: string): Heart { return this.pal(id)?.heart ?? (this.g.state.d.life.love[id] ??= freshHeart()); }
+  /** Somebody met by chance, if this is one of them. */ private pal(id: string) { return this.g.state.d.life.met.find((m) => m.id === id); }
+  known(id: string) { return PARTNERS.find((p) => p.id === id) ?? null; }
+  /** No love stories while you play as somebody who really lives. */ get shy() { return !!readLook(this.g.player.skin)?.who.real; }
+  private name(p: Partner) { return this.pal(p.id)?.name ?? PEOPLE.find((q) => q.id === p.id)!.name; }
   /** Everybody but the one you are playing. */
   private get list() { const me = readLook(this.g.player.skin)?.who.id; return PARTNERS.filter((p) => p.id !== me); }
   // ---- Out and about ---------------------------------------------------
@@ -63,13 +68,20 @@ export class Romance {
     const g = this.g, h = this.heart(p.id), n = this.name(p), new_ = h.chat === -99; if (g.police.wanted.stars) return g.toast('Lose the police first', 'bad'); if (new_ && !g.state.d.seenHelp.includes('love')) g.state.d.seenHelp.push('love');
     g.menus.choose(`${n}, ${p.age}: ${feeling(h)}`, [{ name: 'Talk', note: new_ ? `"${p.hello}"` : 'Find out more about them.', run: () => g.menus.choose(n, p.topics.map((t, i) => ({ name: t.ask, note: '', run: () => { const was = h.fond, r = chat(p, h, i, this.now); this.say(p, r, () => { if (h.fond > was) g.toast(`${n} enjoyed that`, 'good'); else if (h.fond < was) g.toast(`${n} did not like that`, 'info'); }); } }))) },
       { name: 'Give flowers', note: '$60. A kind thought, not a promise.', run: () => { if (this.now - h.gift < 12) return this.say(p, 'The last ones are still fresh. Keep your money.'); if (!g.state.spend(60)) return g.toast('Not enough money', 'bad'); gift(h, this.now); g.audio.cash(); this.say(p, 'For me? They are lovely.'); } },
-      ...(h.friends ? [{ name: 'Say you would like more', note: 'If they feel the same.', run: () => { if (p.taken) return this.say(p, p.taken); h.friends = false; this.say(p, h.fond >= 35 ? 'I hoped you would say that.' : 'Let us see how it goes.'); } }] : [{ name: 'Ask them out', note: 'They may say yes or no.', run: () => this.invite(p) }, { name: 'Say you would rather be friends', note: 'You can change your mind later.', run: () => { h.friends = true; this.say(p, 'I am glad you told me. Friends, then.'); } }]), { name: 'Say goodbye', note: '', run: () => this.say(p, 'See you around.') }]);
+      ...(this.shy ? [] : h.friends ? [{ name: 'Say you would like more', note: 'If they feel the same.', run: () => { if (p.taken) return this.say(p, p.taken); h.friends = false; this.say(p, h.fond >= 35 ? 'I hoped you would say that.' : 'Let us see how it goes.'); } }] : [{ name: 'Ask them out', note: 'They may say yes or no.', run: () => this.invite(p) }, { name: 'Say you would rather be friends', note: 'You can change your mind later.', run: () => { h.friends = true; this.say(p, 'I am glad you told me. Friends, then.'); } }]), { name: 'Say goodbye', note: '', run: () => this.say(p, 'See you around.') }]);
   }
   private invite(p: Partner) {
     const g = this.g; if (g.story.run || g.life.busy) return g.toast('Finish what you are doing first', 'bad'); g.menus.choose(`Where would you take ${this.name(p)}?`, DATE_IDS.map((id) => ({ name: DATES[id].name, note: DATES[id].note, run: () => { const h = this.heart(p.id); if (g.state.money < DATES[id].cost) return g.toast('Not enough money', 'bad'); const no = answer(p, h, id, this.now); if (no) return this.say(p, no); this.say(p, p.likes === id ? 'That is my favourite place. Yes!' : 'I would like that.', () => { if (g.state.spend(DATES[id].cost)) this.start(p, id); }); } })));
   }
   /** The page on the phone: who is where, and how you get on. */
-  people() { const g = this.g; g.menus.choose('People', this.list.map((p) => { const q = placeById(p.at), h = g.state.d.life.love[p.id], out = isAround(p, g.sky.hour); return { name: `${this.name(p)}, ${p.age}`, note: `${h ? feeling(h) : 'You have not met'}. ${out ? 'Now at' : `From ${String(p.from).padStart(2, '0')}:00 at`} ${q.name}.`, run: () => { g.travel.head({ name: q.name, x: q.x, z: q.z }); g.toast(`Waypoint set to ${q.name}`, 'info'); } }; })); }
+  people() { const g = this.g; g.menus.choose('People', this.list.map((p) => { const q = placeById(p.at), h = g.state.d.life.love[p.id], out = isAround(p, g.sky.hour); return { name: `${this.name(p)}, ${p.age}`, note: `${h ? feeling(h) : 'You have not met'}. ${out ? 'Now at' : `From ${String(p.from).padStart(2, '0')}:00 at`} ${q.name}.`, run: () => { g.travel.head({ name: q.name, x: q.x, z: q.z }); g.toast(`Waypoint set to ${q.name}`, 'info'); } }; }).concat(g.state.d.life.met.map((m) => ({ name: `${m.name}, ${m.age}`, note: `${feeling(m.heart)}. You met on a dance floor. Call them.`, run: () => this.call(m) })))); }
+  /** A phone call to somebody you met by chance. */
+  private call(m: Met) {
+    const g = this.g, p = asPartner(m), h = m.heart, l = g.state.d.life; if (g.player.vehicle) return g.toast('Park first, then call', 'info'); const out = (id: DateId) => ({ name: DATES[id].name, note: DATES[id].cost ? `$${DATES[id].cost}. As friends.` : 'Free. As friends.', run: () => { if (this.now - h.out < 3) return this.say(p, 'We have only just been out! Soon, though.'); if (!g.state.spend(DATES[id].cost)) return g.toast('Not enough money', 'bad'); this.say(p, 'Good idea. I will be there!', () => this.start(p, id)); } });
+    g.menus.choose(`${m.name}, ${m.age}: ${feeling(h)}`, [{ name: 'Talk', note: `"${p.hello}"`, run: () => g.menus.choose(m.name, p.topics.map((t, i) => ({ name: t.ask, note: '', run: () => this.say(p, chat(p, h, i, this.now)) }))) },
+      ...(h.friends || this.shy ? [{ name: 'Do something together', note: 'An outing with a friend.', run: () => { if (g.story.run || g.life.busy) return g.toast('Finish what you are doing first', 'bad'); g.menus.choose(`Where would you like to go with ${m.name}?`, FUN.map(out)); } }, ...(this.shy ? [] : [{ name: 'Say you would like more', note: 'If they feel the same.', run: () => { const no = p.taken; if (no) return this.say(p, no); h.friends = false; this.say(p, h.fond >= 35 ? 'I hoped you would say that.' : 'Let us see how it goes.'); } }])] : [{ name: 'Ask them out', note: 'They may say yes or no.', run: () => this.invite(p) }, { name: 'Say you would rather be friends', note: 'You can change your mind later.', run: () => { h.friends = true; this.say(p, 'I am glad you told me. Friends, then.'); } }]),
+      { name: 'Remove their number', note: 'You will not hear from each other.', run: () => { l.met = l.met.filter((q) => q !== m); g.toast(`${m.name} is no longer in your phone`, 'info'); } }]);
+  }
   // ---- Dates -----------------------------------------------------------
   /** The place, and the way the pair faces. */
   private stage(id: DateId): { at: V3; yaw: number } {
@@ -80,7 +92,7 @@ export class Romance {
     const g = this.g, d = DATES[id], look = `${p.id}/${d.wear}`; this.leaving = true; g.combat.holster(); const load = g.cast.want(look);
     void g.hud.fade('', d.name, `With ${this.name(p)}`, () => {
       this.leaving = false; for (const m of this.met.values()) m.c?.dispose(); this.met.clear(); const s = this.stage(id), pl = g.player; g.life.pass((d.hour[0] - g.sky.hour + 24) % 24); g.sky.hour = d.hour[0]; g.sky.weather = 'clear'; g.sky.wet = 0; g.holdWeather(240);
-      pl.teleport({ x: s.at.x, y: (s.at.y || g.groundAt(s.at.x, s.at.z)) + 0.05, z: s.at.z }, s.yaw); pl.carried = true; const b = g.cast.make(g.cast.ready(look) ? look : `${p.id}/casual`), props: InstancedMesh[] = []; const put = (key: string, f: (q: Geo) => void) => { const m = g.bank.instance(key, f); m.position.set(s.at.x, s.at.y || g.groundAt(s.at.x, s.at.z), s.at.z); m.rotationQuaternion = null; m.rotation.y = s.yaw; props.push(m); }; if (id === 'dinner') put('date-table', table); if (id === 'dance') put('date-lanterns', lanterns);
+      pl.teleport({ x: s.at.x, y: (s.at.y || g.groundAt(s.at.x, s.at.z)) + 0.05, z: s.at.z }, s.yaw); pl.carried = true; const m = this.pal(p.id), b = m ? g.cast.make(m.skin, false, m.v) : g.cast.make(g.cast.ready(look) ? look : `${p.id}/casual`), props: InstancedMesh[] = []; const put = (key: string, f: (q: Geo) => void) => { const m = g.bank.instance(key, f); m.position.set(s.at.x, s.at.y || g.groundAt(s.at.x, s.at.z), s.at.z); m.rotationQuaternion = null; m.rotation.y = s.yaw; props.push(m); }; if (id === 'dinner') put('date-table', table); if (id === 'dance') put('date-lanterns', lanterns);
       this.scene = { p, id, b, t: 0, len: id === 'wheel' ? 24 : id === 'dance' ? 22 : 20, act: 'date', asked: false, at: s.at, yaw: s.yaw, props, from: d.hour[0], to: d.hour[1] }; pl.stage = (_, dt) => this.pose(dt); this.tap = false; g.hud.cinema(true); const h = this.heart(p.id); went(p, h, id, this.now);
     }, 700, load.then(() => undefined));
   }
@@ -92,6 +104,7 @@ export class Romance {
   }
   private ask() {
     const s = this.scene!, g = this.g, h = this.heart(s.p.id), n = this.name(s.p), go = (c: Close) => () => { const no = closer(s.p, h, c); if (no) { this.talking = true; g.hud.talk([{ who: n, text: no }], () => { this.talking = false; }); return; } shared(h, c); s.act = c; s.t = 0; g.audio.check(); };
+    if (h.friends || this.shy) return g.menus.choose(`${n} smiles`, [{ name: 'Hug', note: 'As good friends do.', run: () => { shared(h, 'hands'); s.act = 'hug'; s.t = 0; g.audio.check(); } }, { name: 'Say goodnight', note: 'It was a good evening.', run: () => this.finish() }]);
     g.menus.choose(`${n} looks at you`, [...(s.id === 'beach' || s.id === 'sunset' ? [] : [{ name: 'Hold hands', note: '', run: go('hands') }]), { name: 'Hug', note: '', run: go('hug') }, { name: 'Lean in for a kiss', note: 'They may lean in too, or not.', run: go('kiss') }, { name: 'Say goodnight', note: 'It was a good evening as it is.', run: () => this.finish() }]);
   }
   private finish() { const s = this.scene, g = this.g; if (!s || s.act === 'bye') return; s.act = 'bye'; const n = this.name(s.p), h = this.heart(s.p.id); void g.hud.fade('', feeling(h), `You and ${n}`, () => { this.end(); }, 700); }
@@ -106,8 +119,8 @@ export class Romance {
     if (moment === 'date') {
       a.posing = b.posing = null;
       if (s.id === 'beach' || s.id === 'sunset') {
-        const walk = s.id === 'beach'; if (walk) { const d = t * 1.15, x = O.x - d; let z = O.z - 14; while (z < O.z + 30 && heightAt(x, z) > 1.1) z += 0.25; this.edge = this.edge == null || t < 0.1 ? z : this.edge + (z - this.edge) * Math.min(1, dt * 0.8); O.x = x; O.z = this.edge; mid = G(O.x, O.z); }
-        const swing = walk ? Math.sin(t * 4.6) * 0.07 : 0, half = 0.29; for (const [c, q, side] of [[a, 1, 'R'], [b, -1, 'L']] as const) { put(c, half * q, 0, 0); c.clasp = { side, at: [-half * q, 0.84, 0.04 + swing] }; c.play(walk ? 'walk' : 'idle', 1.15 / 1.5); }
+        const walk = s.id === 'beach', pals = this.heart(s.p.id).friends || this.shy; if (walk) { const d = t * 1.15, x = O.x - d; let z = O.z - 14; while (z < O.z + 30 && heightAt(x, z) > 1.1) z += 0.25; this.edge = this.edge == null || t < 0.1 ? z : this.edge + (z - this.edge) * Math.min(1, dt * 0.8); O.x = x; O.z = this.edge; mid = G(O.x, O.z); }
+        const swing = walk ? Math.sin(t * 4.6) * 0.07 : 0, half = pals ? 0.42 : 0.29; for (const [c, q, side] of [[a, 1, 'R'], [b, -1, 'L']] as const) { put(c, half * q, 0, 0); c.clasp = pals ? null : { side, at: [-half * q, 0.84, 0.04 + swing] }; c.play(walk ? 'walk' : 'idle', 1.15 / 1.5); }
         const look = Math.sin(t * 0.55) > 0.1; if (look) b.regard = W(half, ha, 0.0); if (Math.sin(t * 0.55 + 0.6) > 0.35) a.regard = W(-half, hb, 0);
         if (walk) { if (k < 0.5) shot([3.4 - k * 1.2, 1.5, 2.6 - k * 2], [0, 1.15, 0], 0.72); else shot([0.5, 1.75, -3.4 - k], [0, 1.2, 3], 0.72); } else if (k < 0.45) shot([lerp(0.9, -0.3, k * 2), 1.65, -3.3], [0, 1.5, 8], 0.8); else shot([lerp(-1.5, -1.1, k), 1.62, lerp(1.75, 1.5, k)], [0, 1.45, 0], 0.6);
       } else if (s.id === 'dinner') { put(a, 0, -0.86, 0); put(b, 0, 0.86, Math.PI); a.play('sit'); b.play('sit'); a.regard = W(0, 1.62, 0.86); b.regard = W(0, 1.62, -0.86); /* both sit, so level eyes meet */ if (k < 0.4) shot([lerp(3.4, 2.8, k), 1.45, lerp(-1.4, -0.9, k)], [0, 0.85, 0.1], 0.62); else if (k < 0.7) shot([0.5, 1.28, -1.55], [-0.02, 1.08, 0.86], 0.5); else shot([-0.5, 1.28, 1.55], [0.02, 1.1, -0.86], 0.5); }
@@ -122,5 +135,5 @@ export class Romance {
     b.update(dt);
   }
   private last: 'date' | Close = 'date'; private edge: number | null = null;
-  private eyes(c: Character) { return (c.sex === 'women' ? 1.57 : 1.66) * c.root.scaling.x + c.heels; }
+  private eyes(c: Character) { return (c.sex === 'women' || c.who.her ? 1.57 : 1.66) * c.root.scaling.x + c.heels; }
 }

@@ -23,7 +23,7 @@ export class Player {
   /** Everybody near enough to bump into. */ folk: (() => Bulk[]) | null = null; private squeeze = 0;
   /** Leaning against something that can move: the body, the way pushed and the effort in newtons. */ onPush: ((body: RAPIER.RigidBody, x: number, z: number, effort: number, dt: number) => void) | null = null; /** Arm strength from training. */ might = 1; /** Seconds of pushing in a row. */ pushing = 0;
   /** Speed over the ground after walls and people had their say. */ going = 0;
-  /** A step into a blow: speed and seconds left. */ private dash = { x: 0, z: 0, t: 0 }; /** Seconds during which the feet stay planted. */ planted = 0; private flips = false;
+  /** A step into a blow: speed and seconds left. */ private dash = { x: 0, z: 0, t: 0 }; /** Seconds during which the feet stay planted. */ planted = 0; /** Held in a pose that counts from the ground, so high heels lift them. */ lift = false; private flips = false;
   /** Steps forward while striking. */
   lunge(x: number, z: number, t: number) { this.dash = { x, z, t }; }
   /** A backflip away from where the camera looks. */
@@ -91,7 +91,7 @@ export class Player {
   shove(x: number, y: number, z: number, t = 0.7) { this.vel.x += x; this.vel.y = Math.max(this.vel.y, y); this.vel.z += z; this.grounded = false; this.stun = t; }
 
   view(alpha: number, dt: number) {
-    const c = this.char; c.ground = this.grounded && !this.vehicle && !this.dead && !this.carried && !this.stage && !this.deck ? this.floor : null; c.update(dt); if (this.vehicle) return; const p = this.at(alpha), s = this.grounded && !this.swimming ? Math.min(this.speed, this.going + 0.25) : this.speed; if (this.stage) return this.stage(p, dt); c.place(p.x, p.y - 0.02 - (this.swimming ? 0.35 : 0), p.z, this.yaw); if (this.deck) lean(c.root, this.lying ?? this.deck, this.yaw);
+    const c = this.char; c.ground = this.grounded && !this.vehicle && !this.dead && !this.carried && !this.stage && !this.deck ? this.floor : null; c.update(dt); if (this.vehicle) return; const p = this.at(alpha), s = this.grounded && !this.swimming ? Math.min(this.speed, this.going + 0.25) : this.speed; if (this.stage) return this.stage(p, dt); c.place(p.x, p.y - 0.02 - (this.swimming ? 0.35 : 0) + (this.lift ? c.heels : 0), p.z, this.yaw); if (this.deck) lean(c.root, this.lying ?? this.deck, this.yaw);
     if (this.perch && !this.dead) { c.play(this.perch.clip); return; }
     if (this.dead) { if (c.current !== 'die') c.act('die', 1); return; } if (this.stun > 0) { c.play('fall', 1); return; }
     if (this.swimming) c.play(s > 0.6 ? 'swim' : 'tread', 1.1); else if (this.chute) c.play('fall', 0.5); else if (!this.grounded && Math.abs(this.vel.y) > 2.5) c.play(this.vel.y > 0 ? 'jump' : 'fall', 1); else if (this.crouch) { if (s > 0.3) c.play('sneak', this.back(s / 1.2)); else c.play('crouch'); } else if (s > 4.6) c.play('sprint', s / 6.6); else if (s > 2.3) c.play('jog', this.back(s / 3.4)); else if (s > 0.3) c.play('walk', this.back(s / 1.5)); else c.play(this.dance ? 'dance' : 'idle');

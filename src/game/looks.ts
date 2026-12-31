@@ -1,7 +1,7 @@
 /** Who the player can be and what they can wear. A look is written "person/outfit" or "person/outfit/colour". */
 import { isMade, readRecipe, writeRecipe } from './recipe';
 export type RGB = [number, number, number];
-export interface Person { id: string; name: string; sex: 'men' | 'women'; note: string; /** The outfit they arrive in and always own. */ own?: string }
+export interface Person { id: string; name: string; sex: 'men' | 'women'; note: string; /** The outfit they arrive in and always own. */ own?: string; /** Somebody who really lives: no love stories about them. */ real?: boolean }
 export const PEOPLE: Person[] = [
   { id: 'leo', name: 'Leo', sex: 'men', note: 'Tousled hair, new in town' }, { id: 'elena', name: 'Elena', sex: 'women', note: 'Long fair hair, never late' }, { id: 'mei', name: 'Mei', sex: 'women', note: 'Short bob, sharp eye' },
   { id: 'diego', name: 'Diego', sex: 'men', note: 'Messy hair and a full beard' }, { id: 'nadia', name: 'Nadia', sex: 'women', note: 'Long braid, maps old ruins', own: 'raider' }, { id: 'rafe', name: 'Rafe', sex: 'men', note: 'Stubble and a steady hand', own: 'outlaw' },

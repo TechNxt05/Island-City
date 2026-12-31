@@ -1,3 +1,4 @@
+import { FIRST_OUT } from './manners';
 import { bustle } from '../world/quarters';
 import { paradeZ } from '../world/roads';
 import type { Game } from './game';
@@ -22,7 +23,7 @@ export class Peds {
   private make() { if (this.pool.length && rnd() < 0.1) this.pool.shift()!.dispose(); return this.pool.pop() ?? this.g.cast.make(rnd() < 0.08 ? 'worker' : pick(rnd, this.g.cast.crowd), false, 1 + Math.floor(rnd() * 4)); }
   private drop(p: Ped) { this.list.splice(this.list.indexOf(p), 1); p.c.setVisible(false); p.c.clasp = null; p.c.nod = p.c.bow = 0; p.c.upper(''); if (this.pool.length < 8) this.pool.push(p.c); else p.c.dispose(); }
   private spawn(near: number) {
-    const g = this.g, c = g.focus; if (!g.cast.arrived) return; for (let t = 0; t < 14; t++) { const l = pick(rnd, loops), i = Math.floor(rnd() * 4), a = l.pts[i], b = l.pts[(i + 1) % 4], k = rnd(), x = a.x + (b.x - a.x) * k, z = a.z + (b.z - a.z) * k, d = dist2(x, z, c.x, c.z); if (d < near || d > 125 || (d < 85 && g.inView(x, z))) continue; const ch = this.make(); ch.setVisible(true); this.list.push({ c: ch, x, y: g.groundAt(x, z), z, yaw: rnd() * 6, vx: 0, vy: 0, vz: 0, loop: l, i: rnd() < 0.5 ? i : (i + 1) % 4, dir: 1, mode: 'walk', t: 0, down: 0, hp: 60, heed: 2.5 + rnd() * 5, speed: 1.3 + rnd() * 0.7, hitCd: 0, r: new Reel() }); const p = this.list[this.list.length - 1]; p.warm = rnd() < 0.2; p.dir = p.i === i ? -1 : 1; return; }
+    const g = this.g, c = g.focus; if (!g.cast.arrived) return; for (let t = 0; t < 14; t++) { const l = pick(rnd, loops), i = Math.floor(rnd() * 4), a = l.pts[i], b = l.pts[(i + 1) % 4], k = rnd(), x = a.x + (b.x - a.x) * k, z = a.z + (b.z - a.z) * k, d = dist2(x, z, c.x, c.z); if (d < near || d > 125 || (d < 85 && g.inView(x, z))) continue; const ch = this.make(); ch.setVisible(true); this.list.push({ c: ch, x, y: g.groundAt(x, z), z, yaw: rnd() * 6, vx: 0, vy: 0, vz: 0, loop: l, i: rnd() < 0.5 ? i : (i + 1) % 4, dir: 1, mode: 'walk', t: 0, down: 0, hp: 60, heed: 2.5 + rnd() * 5, speed: 1.3 + rnd() * 0.7, hitCd: 0, r: new Reel() }); const p = this.list[this.list.length - 1]; p.warm = rnd() < FIRST_OUT; p.dir = p.i === i ? -1 : 1; return; }
   }
   /** The driver of a stolen car runs off. */
   eject(v: import('../entities/vehicle').Vehicle) { this.join(this.make(), v.door(-1), v.yaw).mode = rnd() < 0.25 ? 'fight' : 'flee'; }

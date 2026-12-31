@@ -1,3 +1,4 @@
+import { repairMet, type Met } from './met';
 import { repairHearts, type Heart } from './romanceRules';
 import { clamp } from '../core/math';
 
@@ -16,13 +17,13 @@ export const SKILLS: Record<Skill, { name: string; note: string }> = {
   driving: { name: 'Driving', note: 'Less damage in crashes. Grows as you drive fast.' }, stealth: { name: 'Stealth', note: 'Fewer people notice your crimes. Grows as you sneak.' },
 };
 /** One saved record for everything added with city life. `hours` is total game time and drives cooldowns and income. */
-export interface LifeSave { hours: number; respect: number; gangs: Record<GangId, number>; turf: GangId[]; own: Record<string, number>; skills: Record<Skill, number>; wait: Record<string, number>; heists: number; /** How people feel about you. */ love: Record<string, Heart> }
-export const freshLife = (): LifeSave => ({ hours: 0, respect: 0, gangs: { kings: 0, owls: 0, riders: 0 }, turf: [], own: {}, skills: { stamina: 0, strength: 0, shooting: 0, driving: 0, stealth: 0 }, wait: {}, heists: 0, love: {} });
+export interface LifeSave { hours: number; respect: number; gangs: Record<GangId, number>; turf: GangId[]; own: Record<string, number>; skills: Record<Skill, number>; wait: Record<string, number>; heists: number; /** How people feel about you. */ love: Record<string, Heart>; /** People met by chance who stayed in touch. */ met: Met[] }
+export const freshLife = (): LifeSave => ({ hours: 0, respect: 0, gangs: { kings: 0, owls: 0, riders: 0 }, turf: [], own: {}, skills: { stamina: 0, strength: 0, shooting: 0, driving: 0, stealth: 0 }, wait: {}, heists: 0, love: {}, met: [] });
 /** Accepts missing or damaged data from older saves. */
 export function repairLife(d: unknown): LifeSave {
   const f = freshLife(), o = (d && typeof d === 'object' ? d : {}) as Partial<LifeSave>, num = (v: unknown, q = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : q), rec = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
   f.hours = Math.max(0, num(o.hours)); f.respect = Math.max(0, num(o.respect)); f.heists = Math.max(0, num(o.heists)); for (const g of GANG_IDS) f.gangs[g] = clamp(num(rec(o.gangs)[g]), -100, 100); f.turf = GANG_IDS.filter((g) => Array.isArray(o.turf) && o.turf.includes(g));
-  for (const p of PROPS) { const t = rec(o.own)[p.id]; if (typeof t === 'number' && Number.isFinite(t)) f.own[p.id] = Math.min(t, f.hours); } for (const s of Object.keys(f.skills) as Skill[]) f.skills[s] = clamp(num(rec(o.skills)[s]), 0, 100); for (const [k, v] of Object.entries(rec(o.wait))) if (typeof v === 'number' && Number.isFinite(v)) f.wait[k] = v; f.love = repairHearts(o.love, f.hours); return f;
+  for (const p of PROPS) { const t = rec(o.own)[p.id]; if (typeof t === 'number' && Number.isFinite(t)) f.own[p.id] = Math.min(t, f.hours); } for (const s of Object.keys(f.skills) as Skill[]) f.skills[s] = clamp(num(rec(o.skills)[s]), 0, 100); for (const [k, v] of Object.entries(rec(o.wait))) if (typeof v === 'number' && Number.isFinite(v)) f.wait[k] = v; f.love = repairHearts(o.love, f.hours); f.met = repairMet(o.met, f.hours); return f;
 }
 
 /** Helping one gang pleases it and annoys the others a little. */

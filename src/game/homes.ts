@@ -11,6 +11,7 @@ const rnd = rng(616), WAY: [number, number][][] = [[[1.6, -7.2], [-5.6, -1.2], [
 const tray = (food: boolean) => (g: Geo) => { g.cyl(0, 0, 0, 0.21, 0.23, 0.016, [214, 190, 120], { seg: 18 }); for (let i = 0; i < 6; i++) { const a = i * 1.05, x = Math.cos(a) * 0.13, z = Math.sin(a) * 0.13; if (food) { g.box(x, 0.032, z, 0.026, 0.014, 0.026, [236, 214, 170]); g.ball(x, 0.058, z, 0.022, 0.018, 0.022, i % 2 ? [226, 70, 60] : [246, 196, 90], { seg: 6 }); } else { g.cyl(x, 0.016, z, 0.024, 0.024, 0.005, [214, 230, 238], { seg: 7 }); g.cyl(x, 0.02, z, 0.004, 0.004, 0.08, [214, 230, 238], { seg: 4 }); g.cyl(x, 0.1, z, 0.014, 0.024, 0.09, [248, 216, 130], { seg: 7 }); } } };
 /** The great houses while you are there: the terrace party, its waiters, and going between the rooms, the roof and the garden. */
 export class Homes {
+  /** Guests who dance, without the DJ. */ get dancers() { return this.guests.filter((q, i) => i && q.clip === 'dance').map((q) => q.c); }
   private guests: Guest[] = []; private at: Home | null = null; private door: Guest | null = null; private look = 0; private fetched = false; private busy = false;
   constructor(private g: Game) {}
   owns(id: string) { return id in this.g.state.d.life.own; }
@@ -66,7 +67,7 @@ export class Homes {
     }
     if (!this.at) return; const Z = this.at.z - 12, Y = this.at.y + HOME_H + 0.03, pl = g.player.pos; if (this.door) { this.door.c.play('idle'); this.door.c.update(dt); }
     for (const q of this.guests) {
-      if (q.way) { const [a, b] = q.way[q.i % q.way.length], x = this.at.x + a, z = Z + b, dx = x - q.x, dz = z - q.z, d = Math.hypot(dx, dz), near = Math.hypot(pl.x - q.x, pl.z - q.z) < 1.5; q.wait -= dt; let sp = 0; if (near || q.wait > 0) { const w = Math.atan2(pl.x - q.x, pl.z - q.z); if (near) q.yaw += clamp(wrapAngle(w - q.yaw), -4 * dt, 4 * dt); } else if (d < 0.3) { q.i++; q.wait = 1.4 + rnd() * 2.6; } else { sp = 1.15; q.yaw += clamp(wrapAngle(Math.atan2(dx, dz) - q.yaw), -5 * dt, 5 * dt); q.x += (dx / d) * sp * dt; q.z += (dz / d) * sp * dt; } q.c.place(q.x, Y, q.z, q.yaw); q.c.play(sp ? 'walk' : 'idle', sp ? 0.85 : 1); }
+      if (q.c.busy) continue; if (q.way) { const [a, b] = q.way[q.i % q.way.length], x = this.at.x + a, z = Z + b, dx = x - q.x, dz = z - q.z, d = Math.hypot(dx, dz), near = Math.hypot(pl.x - q.x, pl.z - q.z) < 1.5; q.wait -= dt; let sp = 0; if (near || q.wait > 0) { const w = Math.atan2(pl.x - q.x, pl.z - q.z); if (near) q.yaw += clamp(wrapAngle(w - q.yaw), -4 * dt, 4 * dt); } else if (d < 0.3) { q.i++; q.wait = 1.4 + rnd() * 2.6; } else { sp = 1.15; q.yaw += clamp(wrapAngle(Math.atan2(dx, dz) - q.yaw), -5 * dt, 5 * dt); q.x += (dx / d) * sp * dt; q.z += (dz / d) * sp * dt; } q.c.place(q.x, Y, q.z, q.yaw); q.c.play(sp ? 'walk' : 'idle', sp ? 0.85 : 1); }
       else { q.t -= dt; if (q.talk && q.t <= 0 && !q.c.acting) { q.t = 3 + rnd() * 4; q.c.act('talk', 1); } if (!q.c.acting) q.c.play(q.clip); }
       q.c.update(dt);
     }
