@@ -1,3 +1,4 @@
+import type { IsleId } from '../world/trip';
 import type { Game } from '../game/game';
 import type { Geo, RGB } from '../gfx/geo';
 import { SURF } from '../gfx/surface';
@@ -14,7 +15,7 @@ import type { Land, Pond } from './ways';
 export function* raise(g: Game, l: Land): Generator<null> {
   const n = l.grid, f: Field = { cx: l.x, cz: l.z, half: l.half, grid: n, heights: new Float32Array(n * n), surface: new Uint8Array(n * n) };
   for (let j = 0; j < n; j++) { for (let i = 0; i < n; i++) { const q = l.ground(i * CELL - l.half, j * CELL - l.half); f.heights[j * n + i] = q.h; f.surface[j * n + i] = q.s; } yield null; }
-  yield* g.map.drawLand(l); fields.push(f); yield null; g.phys.world.createCollider(RAPIER.ColliderDesc.heightfield(n - 1, n - 1, rapierHeights(f), { x: f.half * 2, y: 1, z: f.half * 2 }).setTranslation(f.cx, 0, f.cz).setCollisionGroups(GROUPS.static).setFriction(0.9)); yield null;
+  yield* g.map.drawTile(l.id as IsleId); fields.push(f); yield null; g.phys.world.createCollider(RAPIER.ColliderDesc.heightfield(n - 1, n - 1, rapierHeights(f), { x: f.half * 2, y: 1, z: f.half * 2 }).setTranslation(f.cx, 0, f.cz).setCollisionGroups(GROUPS.static).setFriction(0.9)); yield null;
   for (const m of groundCells(g.scene, g.mats, g.preset.ground, f, l.color)) { if (m) g.addCells([m]); yield null; }
 }
 export function* finish(g: Game, s: Statics): Generator<null> { for (const m of s.pieces(g.scene, g.mats, g.preset.near)) { g.addCells([m], true); yield null; } }

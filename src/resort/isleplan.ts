@@ -57,6 +57,7 @@ export const PARKS = [
 export const CASTLE = 'Morrowlight Castle';
 export const HAL_PLACES = [
   { id: 'haldock', name: 'Halcyon Isle ferry', ...hal(0, -262), yaw: Math.PI, icon: 'boat' }, ...PARKS.map((p) => ({ id: 'hal' + p.id, name: p.name, ...hal(p.x, p.z), yaw: p.yaw, icon: 'flag' })),
+  { id: 'halcastle', name: CASTLE, ...hal(KEEP.x, KEEP.bridge - 12), yaw: 0, icon: 'home' },
 ];
 export function halRegion(x: number, z: number) { const a = x - HAL.x, b = z - HAL.z; if (Math.hypot(a, b) > 330) return 'Open Sea'; if (b < -205) return HAL.name; if (a > 14 && b < -20) return PARKS[1].name; if (a < -14 && b < -20) return PARKS[0].name; if (Math.hypot(a - KEEP.x, b - KEEP.z) < 62) return CASTLE; if (a < 0 && b > 20) return PARKS[2].name; if (a > 20 && b > 20) return PARKS[3].name; return HAL.name; }
 

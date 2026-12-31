@@ -99,6 +99,7 @@ import type { Spot } from './missions';
 import { Sound } from '../core/audio';
 import { eraseSave, loadSave, writeSave } from '../core/save';
 import { GameMap } from '../ui/map';
+import { Travel } from './travel';
 import { Hud } from '../ui/hud';
 import { Touch, fillScreen, turnScreen } from '../ui/touch';
 import { Menus } from '../ui/menus';
@@ -109,7 +110,7 @@ import { PAINTS, TRAFFIC } from '../entities/vehicleDefs';
 const tick = () => new Promise((r) => setTimeout(r, 0));
 export class Game {
   engine: Engine; scene: Scene; mats!: Mats; phys!: Physics; bank!: Bank; cast!: Cast; fx!: Fx; sky!: Sky; water!: Water; wakes!: Wakes; sealife: SeaLife | null = null; player!: Player; camera!: CameraRig; input: Input; fleet!: Fleet; bus = new Bus();
-  private line!: Line; rail!: Rail; state!: State; traffic!: Traffic; peds!: Peds; paths = new Paths(this); police!: Police; races!: Races; combat!: Combat; isle!: Isle; manners!: Manners; life!: Life; drops = new Drops(this); riders = new Riders(this); cabin = new Cabin(this); bonnet = new Bonnet(this); homes = new Homes(this); scenic = new Scenic(this); resort = new Resort(this); romance = new Romance(this); lifeMenus!: LifeMenus; /** The ring of weapons. */ arsenal!: Arsenal; private cellSet!: Set<AbstractMesh>; story!: Story; jobs!: Jobs; garage!: Garage; showroom = new Showroom(this); sports = new Sports(this); interact!: Interact; audio!: Sound; map!: GameMap; hud!: Hud; touch!: Touch; menus!: Menus; signals!: Signals; glow!: Glow; wheel!: Wheel; markers!: Markers;
+  private line!: Line; rail!: Rail; state!: State; traffic!: Traffic; peds!: Peds; paths = new Paths(this); police!: Police; races!: Races; combat!: Combat; isle!: Isle; manners!: Manners; life!: Life; drops = new Drops(this); riders = new Riders(this); cabin = new Cabin(this); bonnet = new Bonnet(this); homes = new Homes(this); scenic = new Scenic(this); travel = new Travel(this); resort = new Resort(this); romance = new Romance(this); lifeMenus!: LifeMenus; /** The ring of weapons. */ arsenal!: Arsenal; private cellSet!: Set<AbstractMesh>; story!: Story; jobs!: Jobs; garage!: Garage; showroom = new Showroom(this); sports = new Sports(this); interact!: Interact; audio!: Sound; map!: GameMap; hud!: Hud; touch!: Touch; menus!: Menus; signals!: Signals; glow!: Glow; wheel!: Wheel; markers!: Markers;
   /** Vehicles that clean-up must leave alone. */
   reserved = new Set<Vehicle>(); inside: { room: Room; back: V3; yaw: number } | null = null; started = false; startedAt = 0; frozen = false; lastAggro = -99; debug = new URLSearchParams(location.search).has('debug');
   onRecord: ((race: string, value: number) => void) | null = null; hasSave = false; private gems: { m: AbstractMesh; y: number }[] = []; private chute: AbstractMesh | null = null; private hurtAt = -99; private saveT = 30; private weatherT = 200; busy = false; private titleAt: V3 = { x: 0, y: 7, z: 190 };
@@ -171,7 +172,7 @@ export class Game {
   /** Leaves the title screen and drops the player into the world. */
   async begin(fresh = false, look = '') {
     await Promise.race([Promise.all([this.craft, Promise.race([this.cast.first, new Promise((r) => setTimeout(r, 1000))]), this.cast.want(look || (fresh ? START : this.state.d.skin))]), new Promise((r) => setTimeout(r, 15000))]);
-    if (fresh) { await eraseSave(); this.state.d = freshSave(); } if (look) { this.state.d.skin = look; if (this.newcomer?.look === look) this.state.d.made = [this.newcomer]; } const d = this.state.d, pl = this.player; this.drops.clear(); this.traffic.clear(); this.peds.clear(); pl.setSkin(d.skin); let { x, z } = d; if (heightAt(x, z) < 0.8 || Math.max(Math.abs(x), Math.abs(z)) > 1200) { x = -240; z = -211; } pl.teleport({ x, y: this.groundAt(x, z) + 0.1, z }, d.yaw); pl.health = 100; this.sky.hour = d.hour; this.camera.yaw = d.yaw; this.camera.cut(); this.started = true; this.startedAt = this.time; this.hud.show(true); this.setPaused(false); this.input.lock(); this.touch.awake(); this.map.setWay(null);
+    if (fresh) { await eraseSave(); this.state.d = freshSave(); } if (look) { this.state.d.skin = look; if (this.newcomer?.look === look) this.state.d.made = [this.newcomer]; } const d = this.state.d, pl = this.player; this.drops.clear(); this.traffic.clear(); this.peds.clear(); pl.setSkin(d.skin); let { x, z } = d; if (heightAt(x, z) < 0.8 || Math.max(Math.abs(x), Math.abs(z)) > 1200) { x = -240; z = -211; } pl.teleport({ x, y: this.groundAt(x, z) + 0.1, z }, d.yaw); pl.health = 100; this.sky.hour = d.hour; this.camera.yaw = d.yaw; this.camera.cut(); this.started = true; this.startedAt = this.time; this.hud.show(true); this.setPaused(false); this.input.lock(); this.touch.awake(); this.travel.head(null);
     if (!d.seenHelp.includes('kit')) { d.seenHelp.push('kit'); d.weapons.bat ??= freshWeapon('bat'); d.weapons.pistol ??= freshWeapon('pistol'); this.toast('You carry a bat and a pistol. Keys 2 and 3 take them out.', 'good'); }
   }
   setPaused(on: boolean) { this.paused = on; this.input.enabled = !on; this.audio.mute(on); if (on) this.input.unlock(); }

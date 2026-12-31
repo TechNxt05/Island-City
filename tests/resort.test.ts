@@ -19,7 +19,7 @@ describe('the cruise ship', () => {
 });
 describe('Halcyon Isle', () => {
   it('can be reached: it is inside the sea border', () => { for (const [x, z] of [[-280, -280], [280, -280], [-280, 280], [280, 280]]) expect(beyond(HAL.x + x, HAL.z + z)).toBeLessThan(0); });
-  it('has a place for the ferry and for every park, on firm ground', () => { expect(HAL_PLACES).toHaveLength(PARKS.length + 1); for (const p of PARKS) { const q = ALL_PLACES.find((e) => e.id === 'hal' + p.id)!; expect(inHal(q.x, q.z)).toBe(true); expect(halGround(p.x, p.z).h).toBeGreaterThan(3); } });
+  it('has a place for the ferry and for every park, on firm ground', () => { expect(HAL_PLACES).toHaveLength(PARKS.length + 2); for (const p of PARKS) { const q = ALL_PLACES.find((e) => e.id === 'hal' + p.id)!; expect(inHal(q.x, q.z)).toBe(true); expect(halGround(p.x, p.z).h).toBeGreaterThan(3); } });
   it('names each park where it lies', () => { for (const p of PARKS) expect(halRegion(HAL.x + p.x + Math.sign(p.x) * 20, HAL.z + p.z + Math.sign(p.z) * 10)).toBe(p.name); });
   it('keeps paths out of the pools and pools under the ground around them', () => { for (const p of POOLS) { expect(paved(p.x, p.z), p.id).toBe(false); expect(p.top).toBeLessThan(HAL.y); expect(halGround(p.x, p.z).h).toBeLessThan(p.floor); expect(poolAt(HAL.x + p.x, HAL.y, HAL.z + p.z)).toBeCloseTo(p.top); } });
   it('stands its visitors on land, not in water', () => { for (const v of VISITORS) for (const [x, z] of v.way ?? [[v.x, v.z]]) { expect(inPool(x - HAL.x, z - HAL.z), v.skin).toBeNull(); expect(tiled(x - HAL.x, z - HAL.z) || halGround(x - HAL.x, z - HAL.z).h > 3, `${x - HAL.x},${z - HAL.z}`).toBe(true); } });

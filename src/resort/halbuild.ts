@@ -27,7 +27,7 @@ function colour(wx: number, wz: number, h: number, _slope: number): C {
 export function* buildHalcyon(g: Game): Generator<null> {
   const n = HAL.grid, f: Field = { cx: HAL.x, cz: HAL.z, half: HAL.half, grid: n, heights: new Float32Array(n * n), surface: new Uint8Array(n * n) };
   for (let j = 0; j < n; j++) { for (let i = 0; i < n; i++) { const q = halGround(i * CELL - HAL.half, j * CELL - HAL.half); f.heights[j * n + i] = q.h; f.surface[j * n + i] = q.s; } if (j % 4 === 3) yield null; }
-  yield* g.map.drawHal(); fields.push(f); yield null; g.phys.world.createCollider(RAPIER.ColliderDesc.heightfield(n - 1, n - 1, rapierHeights(f), { x: f.half * 2, y: 1, z: f.half * 2 }).setTranslation(f.cx, 0, f.cz).setCollisionGroups(GROUPS.static).setFriction(0.9)); yield null;
+  yield* g.map.drawTile('hal'); fields.push(f); yield null; g.phys.world.createCollider(RAPIER.ColliderDesc.heightfield(n - 1, n - 1, rapierHeights(f), { x: f.half * 2, y: 1, z: f.half * 2 }).setTranslation(f.cx, 0, f.cz).setCollisionGroups(GROUPS.static).setFriction(0.9)); yield null;
   for (const m of groundCells(g.scene, g.mats, g.preset.ground, f, colour)) { if (m) g.addCells([m]); yield null; }
   const s = new Statics(g.phys), k = new Kit(s, HAL.x, HAL.y, HAL.z); arrival(k); yield null; yield* fair(k); yield* water(k); yield* vale(k); yield* harbour(k); yield* buildCone(k); yield* buildNacre(k); yield* buildCastle(k); yield* planting(s, g.preset.trees);
   for (const m of s.pieces(g.scene, g.mats, g.preset.near)) { g.addCells([m], true); yield null; }

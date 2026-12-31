@@ -30,7 +30,7 @@ export class Garage {
     return best;
   }
   deliver(i: number, kind: Kind) {
-    const g = this.g, o = g.state.d.garage[i]; if (!o) return; if (kind !== 'land') { this.sync(); const s = this.slots.find((q) => q.owned === o); g.map.setWay(s ? { x: s.x, z: s.z } : null); g.toast(kind === 'air' ? 'Waiting at the airfield' : 'Waiting at the marina', 'info'); return; }
+    const g = this.g, o = g.state.d.garage[i]; if (!o) return; if (kind !== 'land') { this.sync(); const s = this.slots.find((q) => q.owned === o); g.travel.head(s ? { name: DEFS[o.id].name, x: s.x, z: s.z } : null); g.toast(kind === 'air' ? 'Waiting at the airfield' : 'Waiting at the marina', 'info'); return; }
     const k = this.kerb(); if (!k) return g.toast('No road close enough for a delivery', 'bad'); this.recall(); const v = g.fleet.spawnAt(o.id, k.x, k.z, k.yaw, o.paint); this.bind(v, o); this.active = v; g.toast(`${v.def.name} is parked nearby`, 'good');
   }
   /** Gives every owned aircraft and boat a parking slot. */

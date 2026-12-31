@@ -69,7 +69,7 @@ export class Romance {
     const g = this.g; if (g.story.run || g.life.busy) return g.toast('Finish what you are doing first', 'bad'); g.menus.choose(`Where would you take ${this.name(p)}?`, DATE_IDS.map((id) => ({ name: DATES[id].name, note: DATES[id].note, run: () => { const h = this.heart(p.id); if (g.state.money < DATES[id].cost) return g.toast('Not enough money', 'bad'); const no = answer(p, h, id, this.now); if (no) return this.say(p, no); this.say(p, p.likes === id ? 'That is my favourite place. Yes!' : 'I would like that.', () => { if (g.state.spend(DATES[id].cost)) this.start(p, id); }); } })));
   }
   /** The page on the phone: who is where, and how you get on. */
-  people() { const g = this.g; g.menus.choose('People', this.list.map((p) => { const q = placeById(p.at), h = g.state.d.life.love[p.id], out = isAround(p, g.sky.hour); return { name: `${this.name(p)}, ${p.age}`, note: `${h ? feeling(h) : 'You have not met'}. ${out ? 'Now at' : `From ${String(p.from).padStart(2, '0')}:00 at`} ${q.name}.`, run: () => { g.map.setWay({ x: q.x, z: q.z }); g.toast(`Waypoint set to ${q.name}`, 'info'); } }; })); }
+  people() { const g = this.g; g.menus.choose('People', this.list.map((p) => { const q = placeById(p.at), h = g.state.d.life.love[p.id], out = isAround(p, g.sky.hour); return { name: `${this.name(p)}, ${p.age}`, note: `${h ? feeling(h) : 'You have not met'}. ${out ? 'Now at' : `From ${String(p.from).padStart(2, '0')}:00 at`} ${q.name}.`, run: () => { g.travel.head({ name: q.name, x: q.x, z: q.z }); g.toast(`Waypoint set to ${q.name}`, 'info'); } }; })); }
   // ---- Dates -----------------------------------------------------------
   /** The place, and the way the pair faces. */
   private stage(id: DateId): { at: V3; yaw: number } {

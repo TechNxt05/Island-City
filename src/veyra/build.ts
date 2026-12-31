@@ -68,7 +68,7 @@ function* planting(s: Statics, density: number): Generator<null> {
 export function* buildVeyra(g: Game): Generator<null> {
   const n = VEY.grid, f: Field = { cx: VEY.x, cz: VEY.z, half: VEY.half, grid: n, heights: new Float32Array(n * n), surface: new Uint8Array(n * n) };
   for (let j = 0; j < n; j++) { for (let i = 0; i < n; i++) { const q = veyGround(i * CELL - VEY.half, j * CELL - VEY.half); f.heights[j * n + i] = q.h; f.surface[j * n + i] = q.s; } if (j & 1) yield null; }
-  yield* g.map.drawVey(); fields.push(f); yield null; g.phys.world.createCollider(RAPIER.ColliderDesc.heightfield(n - 1, n - 1, rapierHeights(f), { x: f.half * 2, y: 1, z: f.half * 2 }).setTranslation(f.cx, 0, f.cz).setCollisionGroups(GROUPS.static).setFriction(0.9)); yield null;
+  yield* g.map.drawTile('vey'); fields.push(f); yield null; g.phys.world.createCollider(RAPIER.ColliderDesc.heightfield(n - 1, n - 1, rapierHeights(f), { x: f.half * 2, y: 1, z: f.half * 2 }).setTranslation(f.cx, 0, f.cz).setCollisionGroups(GROUPS.static).setFriction(0.9)); yield null;
   for (const m of groundCells(g.scene, g.mats, g.preset.ground, f, veyColor)) { if (m) g.addCells([m]); yield null; }
   const s = new Statics(g.phys), k = new Kit(s, VEY.x, 0, VEY.z); village(k, s); yield null; mountain(k); yield null; pearl(k); yield null; cove(k); yield null; dock(k); yield null; yield* planting(s, g.preset.trees);
   for (const m of s.pieces(g.scene, g.mats, g.preset.near)) { g.addCells([m], true); yield null; }

@@ -5,6 +5,7 @@ import type { Geo } from '../gfx/geo';
 import { mixStrike, type Strike } from '../entities/rig';
 import { FIELDS, placeById } from '../world/layout';
 import { clamp, lerp, smooth, type V3 } from '../core/math';
+import { coming, onNow, until } from './fixtures';
 import { bat, delivery, FIELDERS, GOALS, keeper, MATCH_FEE, MATCH_PRIZE, matchGrade, penalty, returns, stroke, TENNIS_TO, type MatchId, type Shot } from './matchRules';
 
 const P = (o: Partial<Strike> & Pick<Strike, 'hips' | 'hand' | 'foot'>): Strike => ({ lean: 0, toe: 0, look: [0, 0], ...o });
@@ -29,7 +30,7 @@ export class Matches {
   constructor(private g: Game) {}
   menu(id: MatchId) {
     const g = this.g, b = g.state.d.best['match-' + id], m = GOALS[id], T: Record<MatchId, [string, string, string]> = { cricket: ['Bat for an over', 'Six balls. Time your swing, aim for the gaps, and hold forward to hit it in the air.', 'runs'], football: ['Penalty shoot-out', 'Five kicks. Pick your spot and shoot before you lose your nerve.', 'goals'], tennis: ['Play a match', `First to ${TENNIS_TO} points. Run to the ball and hit it as it reaches you.`, 'points ahead'] }, [name, note, unit] = T[id];
-    g.menus.choose(placeById(id).name, [{ name: `${name}, $${MATCH_FEE}`, note: `${note} Gold ${m[0]} ${unit}, silver ${m[1]}, bronze ${m[2]}.${b != null ? ` Your best: ${b}.` : ''}`, run: () => this.start(id) }, { name: 'Just look around', note: 'Walk in through the gate.', run: () => {} }]);
+    g.menus.choose(placeById(id).name, [{ name: `${name}, $${MATCH_FEE}`, note: `${note} Gold ${m[0]} ${unit}, silver ${m[1]}, bronze ${m[2]}.${b != null ? ` Your best: ${b}.` : ''}`, run: () => this.start(id) }, ...coming(g.sky.hour, 24).filter((q) => q.f.id === id).slice(0, 1).map((q) => ({ name: q.f.name, note: q.wait ? `${until(q.wait)}. Prizes are doubled while it is on.` : 'On now: everything you win is doubled.', run: () => { if (q.wait) g.toast(until(q.wait), 'info'); else this.start(id); } })), { name: 'Just look around', note: 'Walk in through the gate.', run: () => {} }]);
   }
   start(id: MatchId) {
     const g = this.g, pl = g.player; if (g.police.wanted.stars) return g.toast('Lose the police first', 'bad'); if (g.story.run || g.life.busy || g.jobs.kind || g.races.active) return g.toast('Finish what you are doing first', 'bad'); if (pl.vehicle) return g.toast('Get out of your vehicle first', 'bad'); if (!g.state.spend(MATCH_FEE)) return g.toast('Not enough money', 'bad');
@@ -109,7 +110,7 @@ export class Matches {
   private point(won: boolean, why: string) { if (won) { this.score++; this.g.audio.cheer(0.8); } else { this.lost++; this.g.audio.cheer(0.3); } this.say(why, false); this.step = 'point'; this.t = 0; }
 
   private finish(v: number) {
-    const g = this.g, id = this.id!, m = matchGrade(id, v), k = 'match-' + id, best = g.state.d.best[k], unit = { cricket: 'runs', football: 'goals', tennis: 'points ahead' }[id]; if (best == null || v > best) g.state.d.best[k] = v; if (m) { g.state.earn(MATCH_PRIZE[m]); g.audio.win(); g.audio.cheer(1); } else g.audio.lose(); g.hud.big(['Good try', 'Bronze', 'Silver', 'Gold'][m], 3.4, `${id === 'tennis' ? `${this.score} to ${this.lost}` : `${v} ${unit}`}${m ? ` · $${MATCH_PRIZE[m]}` : ''}`); this.stop(); void g.save();
+    const g = this.g, id = this.id!, m = matchGrade(id, v), k = 'match-' + id, best = g.state.d.best[k], unit = { cricket: 'runs', football: 'goals', tennis: 'points ahead' }[id]; if (best == null || v > best) g.state.d.best[k] = v; const day = onNow(id, g.sky.hour), prize = MATCH_PRIZE[m] * (day ? 2 : 1); if (m) { g.state.earn(prize); g.audio.win(); g.audio.cheer(1); } else g.audio.lose(); g.hud.big(['Good try', 'Bronze', 'Silver', 'Gold'][m], 3.4, `${id === 'tennis' ? `${this.score} to ${this.lost}` : `${v} ${unit}`}${m ? ` · $${prize}${day ? ', doubled for match day' : ''}` : ''}`); this.stop(); void g.save();
   }
   stop() {
     if (!this.id) return; const g = this.g, pl = g.player, id = this.id, p = placeById(id); this.id = null; for (const c of this.cast) { for (const [k, o] of this.tools) if (o.owner === c) { o.m.parent = null; g.bank.release(o.m); this.tools.delete(k); } c.dispose(); } this.cast = []; for (const o of this.tools.values()) o.m.setEnabled(false); for (const b of [this.ball, this.mark]) if (b) g.bank.release(b); this.ball = this.mark = null; pl.mover = pl.stage = null; pl.ghost = false; pl.char.posing = null; g.camera.shot = null; const s = g.sports; s.panel = []; s.text = s.label = ''; g.audio.wind(0); if (!pl.dead) pl.teleport({ x: p.x, y: g.groundAt(p.x, p.z) + 0.1, z: p.z }, p.yaw); g.camera.cut();

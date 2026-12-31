@@ -30,7 +30,7 @@ export class Nests {
   owns(id: string) { return id in this.all; }
   /** Homes to buy, for the estate agent's list. */
   list() {
-    const g = this.g, gr = el('div', '', { cls: 'grid' }); for (const a of NESTS) { const n = this.all[a.id]; gr.append(el('button', `<b>${a.name}</b><span>${a.about}</span><span>${n ? `${built(n)} of ${a.max} rooms, comfort ${comfort(n)} of 5` : `Up to ${a.max} rooms`}</span><em>${n ? 'Yours. Show the way' : `${cash(a.price)}. Show the way`}</em>`, { cls: 'card' + (n ? ' on' : ''), on: () => { g.menus.close(); g.map.setWay({ x: a.x, z: a.z }); g.toast(`The way to ${a.name} is on your map`, 'good'); } })); } return gr;
+    const g = this.g, gr = el('div', '', { cls: 'grid' }); for (const a of NESTS) { const n = this.all[a.id]; gr.append(el('button', `<b>${a.name}</b><span>${a.about}</span><span>${n ? `${built(n)} of ${a.max} rooms, comfort ${comfort(n)} of 5` : `Up to ${a.max} rooms`}</span><em>${n ? 'Yours. Show the way' : `${cash(a.price)}. Show the way`}</em>`, { cls: 'card' + (n ? ' on' : ''), on: () => { g.menus.close(); g.travel.head({ name: a.name, x: a.x, z: a.z }); g.toast(`The way to ${a.name} is on your map`, 'good'); } })); } return gr;
   }
   /** At the front door. */
   menu(a: Address) {
