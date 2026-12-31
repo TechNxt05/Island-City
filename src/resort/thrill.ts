@@ -24,6 +24,8 @@ export class Thrill {
   snow(dt: number, p: V3, f: V3, v: number) { const g = this.g; this.mist -= dt; if (v > 5 && this.mist <= 0) { this.mist = 0.05; g.fx.powder({ x: p.x - f.x * 0.9, y: p.y + 0.15, z: p.z - f.z * 0.9 }, Math.round(2 + v * 0.35)); } this.yell -= dt; if (this.yell <= 0 && f.y < -0.42 && v > 13) { this.yell = 6; g.audio.whoop(); } }
   /** The hum of a zip line starting. */ line(dt: number, v: number) { this.yell -= dt; if (this.yell <= 0 && v > 9) { this.yell = 30; this.g.audio.whoop(); } }
   /** Water thrown up by a slide or a boat. `wall` is the splash at the bottom. */
+  /** Clatter in the tunnel, sparks from the wheels and a shout on the way down. */ private rattle = 0; private down = false;
+  mine(dt: number, v: number, p: V3, fall: number) { this.top = Math.max(this.top, v); this.rattle -= dt * v; if (this.rattle < 0) { this.rattle = 2.7; this.g.audio.thud(p, 1.2); } if (v > 12 && Math.random() < dt * 14) this.g.fx.sparks({ x: p.x, y: p.y + 0.1, z: p.z }, 3); if (fall > 0.3 && !this.down) { this.down = true; this.g.audio.whoop(); } if (fall < 0) this.down = false; }
   water(dt: number, p: V3, f: V3, v: number, deep: boolean, size: number, boat: boolean) {
     const g = this.g; if (deep) { this.mist -= dt; if (this.mist <= 0) { this.mist = 0.35; g.fx.bubbles({ x: p.x - f.x * 1.4, y: p.y, z: p.z - f.z * 1.4 }, 7); } return; }
     this.mist -= dt; if (v > 4 && this.mist <= 0) { this.mist = 0.06; const yaw = Math.atan2(f.x, f.z), s = size * 0.55; for (const q of [-1, 1]) g.fx.spray({ x: p.x + f.z * q * s + f.x * 0.5, y: p.y + 0.1, z: p.z - f.x * q * s + f.z * 0.5 }, yaw + q * 1.2, v * 0.8); }

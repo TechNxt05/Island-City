@@ -12,6 +12,13 @@ export const KEEP = { x: 0, z: 254, r: 44, moat: 57, bridge: 196, dock: [18, 200
 export const HALL = { a: 0, e: -8, r: 17, lift: [13.2, 2.5] as [number, number], top: 62 };
 /** The same place in the island's directions. */
 export const inKeep = (a: number, e: number) => ({ x: KEEP.x - a, z: KEEP.z - e });
+/** Mount Cinderwake, the hollow mountain on the harbour's east side, and its radius at a height. */
+export const CONE = { x: 204, z: 36, r: 38, top: 42 };
+export const CONE_R = (y: number) => 9 + 29 * Math.pow(Math.max(0, 1 - Math.max(0, y) / CONE.top), 1.55);
+/** Nacre Palace on the harbour floor: middle, floor level, radius of the dry hall, its lift, and the bell on the dive dock. */
+export const NACRE = { x: 136, z: 132, y: -14.6, r: 7, lift: [0, 5.1] as [number, number], top: [60.6, 113.4] as [number, number] };
+/** Inside the glass of the palace, where there is air to breathe. Takes world places. */
+export const inNacre = (x: number, y: number, z: number) => Math.hypot(x - HAL.x - NACRE.x, z - HAL.z - NACRE.z, Math.max(0, y - HAL.y - NACRE.y)) < NACRE.r + 0.3 && y < HAL.y + NACRE.y + NACRE.r;
 export interface Pool { id: string; x: number; z: number; hx: number; hz: number; /** Water level and floor above the sea. */ top: number; floor: number }
 const HP = Math.PI / 2, G = HAL.y, W = G - 0.16;
 export const LAZY = { x: 112, z: -65, hx: 44, hz: 29, w: 3 };
@@ -31,7 +38,7 @@ export const lifted = (x: number, z: number) => { const p = POOLS[1]; if (Math.a
 const into = (x: number, z: number, p: Pool) => Math.max(Math.abs(x - p.x) - p.hx, Math.abs(z - p.z) - p.hz);
 export const inPool = (x: number, z: number, m = 0) => POOLS.find((p) => into(x, z, p) < m) ?? null;
 /** Straight paved ways: from, to and half width. */
-export const PATHS: [number, number, number, number, number][] = [[0, -232, 0, 197, 6], [-219, -20, 214, -20, 5], [-168, -20, -168, 190, 4], [-100, 62, -100, 124, 5], [-100, 112, -52, 112, 3], [-62, 112, -62, 170, 3], [-120, 60, 44, 60, 4], [44, 56, 150, 56, 4], [0, -170, 84, -170, 4], [60, -198, 60, -6, 4], [60, -198, 204, -198, 4], [-196, -92, 0, -92, 4], [44, 40, 44, 206, 5], [44, 206, 150, 206, 4], [0, 188, -168, 188, 4], [204, -198, 204, -20, 4], [60, -110, 204, -110, 3.4]];
+export const PATHS: [number, number, number, number, number][] = [[0, -232, 0, 197, 6], [-219, -20, 214, -20, 5], [-168, -20, -168, 190, 4], [-100, 62, -100, 124, 5], [-100, 112, -52, 112, 3], [-62, 112, -62, 170, 3], [-120, 60, 44, 60, 4], [44, 56, 150, 56, 4], [150, 56, 149, 44, 4], [0, -170, 84, -170, 4], [60, -198, 60, -6, 4], [60, -198, 204, -198, 4], [-196, -92, 0, -92, 4], [44, 40, 44, 206, 5], [44, 206, 150, 206, 4], [0, 188, -168, 188, 4], [204, -198, 204, -20, 4], [60, -110, 204, -110, 3.4]];
 export const PLAZAS: [number, number, number][] = [[0, -190, 24], [0, -20, 26], [-118, -60, 24], [-112, 62, 20], [30, 60, 14], [-60, -56, 16], [0, 174, 18], [112, -110, 10]];
 export function paved(x: number, z: number, m = 0): boolean {
   for (const [a, b, r] of PLAZAS) if (Math.hypot(x - a, z - b) < r + m) return true; for (const [a, b, c, d, w] of PATHS) { const L = Math.hypot(c - a, d - b), t = clamp(((x - a) * (c - a) + (z - b) * (d - b)) / (L * L), 0, 1); if (Math.hypot(x - a - (c - a) * t, z - b - (d - b) * t) < w + m) return true; } return false;
@@ -45,7 +52,7 @@ export function halGround(x: number, z: number): { h: number; s: number } {
 }
 export const PARKS = [
   { id: 'fair', name: 'Comet Fair', about: 'Coaster, big wheel, drop tower, carousel and swings.', x: -100, z: -92, yaw: -Math.PI / 2, color: '#ffd84a' }, { id: 'water', name: 'Blue Canyon Water Park', about: 'Three slides, a wave pool and a lazy river.', x: 66, z: -170, yaw: Math.PI / 2, color: '#6fd0ff' },
-  { id: 'tale', name: 'Emberwood Vale', about: 'A copper-roofed castle, a village and lantern balloons.', x: -100, z: 60, yaw: -Math.PI / 2, color: '#ffb46a' }, { id: 'sea', name: 'Tideglass Harbour', about: 'A tall ship, a lighthouse and a dive below the harbour.', x: 44, z: 70, yaw: Math.PI / 2, color: '#7fe0d0' },
+  { id: 'tale', name: 'Emberwood Vale', about: 'A copper-roofed castle, a village and lantern balloons.', x: -100, z: 60, yaw: -Math.PI / 2, color: '#ffb46a' }, { id: 'sea', name: 'Tideglass Harbour', about: 'A smoking mountain with a train inside, a palace under the water and a tall ship.', x: 44, z: 70, yaw: Math.PI / 2, color: '#7fe0d0' },
 ] as const;
 export const CASTLE = 'Morrowlight Castle';
 export const HAL_PLACES = [
@@ -69,6 +76,10 @@ export function track(p: [number, number, number][], loop: boolean, v0: number, 
 /** Place, heading and way up, a distance along a track. */
 export function along(t: Track, d: number) { const N = t.pts.length - 1, q = (t.loop ? ((d % t.len) + t.len) % t.len : clamp(d, 0, t.len)) / t.len * N, i = Math.min(N - 1, Math.floor(q)), u = q - i, m = (a: V3, b: V3): V3 => ({ x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u, z: a.z + (b.z - a.z) * u }); return { p: m(t.pts[i], t.pts[i + 1]), f: norm(m(t.f[i], t.f[i + 1])), up: norm(m(t.up[i], t.up[i + 1])) }; }
 
+/** The mine railway: out of the station, up round the inside of the mountain, out near the top and down its flank. Heights are above the ground. */
+export const EMBER_PTS: [number, number, number][] = [[160, 1.1, 58], [160, 1.1, 46], [160, 1.1, 32], [163, 1.2, 20], [171, 1.5, 13], ...Array.from({ length: 17 }, (_, i): [number, number, number] => { const u = i / 16, a = -2.36 + u * 9.55, y = 2.1 + u * 22, r = CONE_R(y) - 5 - (1 - u) * 2.5; return [CONE.x + Math.cos(a) * r, y, CONE.z + Math.sin(a) * r]; }), [203, 24.6, 51], [193, 21, 61], [182, 12.5, 70], [171, 5, 75], [162.5, 1.9, 70]];
+/** The way of the parade: from the gate to the castle, stepping round the brass globe. */
+export const PARADE_PTS: [number, number, number][] = [[0, 0, -186], [0, 0, -130], [0, 0, -70], [0, 0, -46], [4, 0, -38], [12, 0, -30], [14.5, 0, -20], [12, 0, -10], [4, 0, -2], [0, 0, 6], [0, 0, 60], [0, 0, 120], [0, 0, 162]];
 const ring = (x: number, z: number, y: number, r: number, n: number, a0: number, a1: number, rise = 0): [number, number, number][] => Array.from({ length: n }, (_, i) => { const u = i / (n - 1), a = a0 + (a1 - a0) * u; return [x + Math.cos(a) * r, y + rise * u, z + Math.sin(a) * r]; });
 /** Starchaser: station, chain lift, first drop, a loop, hills and a spiral back. Heights are above the ground. */
 export const COASTER_PTS: [number, number, number][] = [
@@ -83,7 +94,7 @@ export const SLIDES: { id: string; name: string; col: [number, number, number]; 
   { id: 'wide', name: 'Raft Run', col: [226, 70, 110], pts: [[200.5, 17.6, -166], [201.5, 17.2, -174], [199, 15.6, -186], [188, 13, -192], [174, 11, -186], [164, 8.8, -178], [150, 7, -182], [144, 5, -176], [138, 2.4, -172], [127, 0.6, -171]] },
 ];
 /** Below the harbour: down past the reef, through an arch, and back up. Heights here are above the sea. */
-export const DIVE_PTS: [number, number, number][] = [[74, -0.6, 104], [84, -1.4, 98], [98, -4, 98], [112, -6.6, 106], [126, -8.2, 118], [142, -8.6, 122], [158, -8, 114], [172, -7.4, 122], [174, -7.6, 138], [160, -8.4, 150], [144, -8.8, 146], [130, -8.6, 138], [116, -8, 146], [102, -6.4, 154], [88, -4.4, 146], [78, -2.4, 130], [72, -0.9, 116]];
+export const DIVE_PTS: [number, number, number][] = [[74, -0.6, 104], [84, -1.4, 98], [98, -4, 98], [112, -6.6, 106], [126, -8.2, 112], [143, -8.6, 114], [158, -8, 113], [172, -7.4, 122], [174, -7.6, 138], [161, -8.4, 150], [146, -8.8, 151], [128, -8.6, 148], [114, -8, 149], [102, -6.4, 154], [88, -4.4, 146], [78, -2.4, 130], [72, -0.9, 116]];
 /** A boat ride up inside the lighthouse rocks and down into the harbour. */
 export const FALLS_PTS: [number, number, number][] = [[58, 4.3, 176], [64, 4.3, 186], [78, 4.4, 191], [92, 5, 193], [104, 9, 193], [118, 14.5, 193], [130, 17.4, 190], [137, 17.5, 183], [137, 16, 176], [133, 7, 167], [130, 0.9, 158], [121, 0.35, 150], [108, 0.35, 148], [94, 0.5, 150], [83, 1.8, 156], [71, 3.9, 162], [61, 4.3, 168]];
 /** Once round the moat by boat, under the bridge. Heights here are above the sea. */

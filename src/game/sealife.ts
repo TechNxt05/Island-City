@@ -1,3 +1,4 @@
+import { HAL, NACRE } from '../resort/isleplan';
 import type { Game } from './game';
 import { clamp, damp, wrapAngle, type V3 } from '../core/math';
 import { heightAt } from '../world/terrain';
@@ -80,7 +81,7 @@ export class SeaLife {
   /** Coral on shallow ground and kelp a little deeper, laid out on a grid round the player. */
   private grow(e: V3) {
     const C = 5, N = 13, cx = Math.floor(e.x / C), cz = Math.floor(e.z / C); if (cx === this.reefAt[0] && cz === this.reefAt[1]) return false; this.reefAt = [cx, cz]; const H = this.herd; H.coral.n = H.brain.n = H.kelp.n = 0; if (e.y > 25 || this.gardens.here) return true;
-    for (let r = 0; r <= N; r++) for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) { if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue; const a = cx + i, b = cz + j, bed = hash(Math.floor(a / 6), Math.floor(b / 6), 9), h = hash(a, b, 1); if (bed < 0.45 || h > 0.62) continue; const x = (a + hash(a, b, 2)) * C, z = (b + hash(a, b, 3)) * C, d = deep(x, z); if (d < 2.6 || d > 34) continue; const s = 0.7 + hash(a, b, 4) * 0.9, tint = hash(a, b, 5), yaw = tint * TAU; if (d > 5.5 && bed > 0.72) H.kelp.put(x, -d - 0.1, z, yaw, 0, 0, Math.min(1.5, (d - 1) / 4) * (0.7 + tint * 0.6), tint * 9, 1, tint); else if (h < 0.3) H.coral.put(x, -d - 0.05, z, yaw, 0, 0, s * 1.3, 0, 0, [0.02, 0.09, 0.86, 0.75, 0.55][Math.floor(tint * 5)]); else H.brain.put(x, -d - 0.12, z, yaw, 0, 0, s * 1.4, 0, 0, tint); }
+    for (let r = 0; r <= N; r++) for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) { if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue; const a = cx + i, b = cz + j, bed = hash(Math.floor(a / 6), Math.floor(b / 6), 9), h = hash(a, b, 1); if (bed < 0.45 || h > 0.62) continue; const x = (a + hash(a, b, 2)) * C, z = (b + hash(a, b, 3)) * C; if (Math.hypot(x - HAL.x - NACRE.x, z - HAL.z - NACRE.z) < 14) continue; const d = deep(x, z); if (d < 2.6 || d > 34) continue; const s = 0.7 + hash(a, b, 4) * 0.9, tint = hash(a, b, 5), yaw = tint * TAU; if (d > 5.5 && bed > 0.72) H.kelp.put(x, -d - 0.1, z, yaw, 0, 0, Math.min(1.5, (d - 1) / 4) * (0.7 + tint * 0.6), tint * 9, 1, tint); else if (h < 0.3) H.coral.put(x, -d - 0.05, z, yaw, 0, 0, s * 1.3, 0, 0, [0.02, 0.09, 0.86, 0.75, 0.55][Math.floor(tint * 5)]); else H.brain.put(x, -d - 0.12, z, yaw, 0, 0, s * 1.4, 0, 0, tint); }
     return true;
   }
 }
