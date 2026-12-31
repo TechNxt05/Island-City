@@ -51,6 +51,7 @@ export class RigSet {
 }
 /** For bodies without marks for a face: everything follows the head. */
 const STILL: Face = { l: [0, 0, 0], r: [0, 0, 0], jaw: [0, 0, 0], shut: 0 }, REST: Mood = { shut: 0, jaw: 0, look: [0, 0], brow: 0 };
+const LEADS = new Map<string, number>();
 export class Animated {
   root: TransformNode; mesh: Mesh; private sk: PosedSkeleton; private pose: Pose; private from: Pose; private up: Pose; private joints: Float32Array; private cur = ''; private t = 0; private rate = 1; private loop = true; private once = 0; private blend = 1; private fadeT = 0.16; private skel: string;
   private upClip = ''; private upT = 0; private upRate = 1; private upLoop = true; private upW = 0; private upOn = false; /** Up and down aim in radians. */ pitch = 0; private held: { node: TransformNode; bone: number }[] = [];
@@ -83,8 +84,13 @@ export class Animated {
   shift(clip: string) { const h = hipsAt(this.rig.data, this.skel, clip), k = this.root.scaling.x; return { x: (this.pose.h[0] - h[0]) * k, z: (this.pose.h[2] - h[2]) * k }; }
   play(name: string, speed = 1, loop = true, fade = 0.16) {
     if (!this.rig.data.has(name, this.skel)) return; if (this.cur === name && loop) { this.rate = speed; return; } if (this.once > 0 && loop) return;
-    this.from.copy(this.pose); this.blend = this.cur ? 0 : 1; this.fadeT = fade; this.cur = name; this.t = 0; this.rate = speed; this.loop = loop; this.once = loop ? 0 : this.rig.data.length(name, this.skel) / speed;
+    /* from one pace to another the same foot stays in front, so nobody stumbles */ const GAIT = /^(walk|jog|sprint)$/, step = loop && GAIT.test(name) && GAIT.test(this.cur); const at = step ? (((this.t / this.rig.data.length(this.cur, this.skel) - this.lead(this.cur)) % 1) + 1 + this.lead(name)) % 1 : 0; if (step) fade = Math.max(fade, 0.24);
+    this.from.copy(this.pose); this.blend = this.cur ? 0 : 1; this.fadeT = fade; this.cur = name; this.t = at * this.rig.data.length(name, this.skel); this.rate = speed; this.loop = loop; this.once = loop ? 0 : this.rig.data.length(name, this.skel) / speed;
   }
+  /** The point of a stride, from 0 to 1, at which the left foot is furthest forward. */
+  private lead(clip: string) { const k = this.skel + clip; let v = LEADS.get(k); if (v == null) { const d = this.rig.data, p = new Pose(d.n, !!d.get(this.skel).pos), L = d.length(clip, this.skel); let best = -9; v = 0; for (let i = 0; i < 24; i++) { sample(d, this.skel, clip, (i / 24) * L, true, p); const z = footAt(d, this.skel, p, 'L')[2]; if (z > best) { best = z; v = i / 24; } } LEADS.set(k, v); } return v; }
+  /** How much higher the left foot is than the right one, in the body's units. */
+  protected lifted(p: Pose) { return footAt(this.rig.data, this.skel, p, 'L')[1] - footAt(this.rig.data, this.skel, p, 'R')[1]; }
   /** Plays once, then returns to normal animation. */
   act(name: string, speed = 1.3) { this.once = 0; this.play(name, speed, false, 0.08); }
   /** Plays on the upper body only, over whatever the legs are doing. Empty name lowers the arms again. */

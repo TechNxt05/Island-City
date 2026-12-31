@@ -85,9 +85,9 @@ export function strike(d: RigData, skel: string, p: Pose, r: Strike, scale: numb
   (['L', 'R'] as const).forEach((s, i) => { const k = i ? -1 : 1; limb(d, off, p, d.bone('UpperArm.' + s), d.bone('LowerArm.' + s), d.bone('Hand.' + s), at(r.hand[i]), [e[0] * k, e[1], e[2]]); const f = d.bone('Foot.' + s); limb(d, off, p, d.bone('UpperLeg.' + s), d.bone('LowerLeg.' + s), f, at(r.foot[i]), [q[0] * k, q[1], q[2]]); setQ(p, f, tip(r.toe)); });
 }
 /** Two-handed hold. `right` is the right hand from the chest, turned with the aim; `left` is the left hand from the right one, in the right hand's own directions. */
-export interface Stance { right: V; left: V | null }
+export interface Stance { right: V; left: V | null; /** Set in first person: the eye, in metres from the feet. `right` is then measured from there, so the hands follow the view. */ eye?: V }
 export function shoulder(d: RigData, skel: string, p: Pose, s: Stance, pitch: number, k: number) {
-  const off = d.get(skel).off, R = d.bone('Hand.R'), L = d.bone('Hand.L'), q = getQ(p, R), now = jointAt(d, off, p, R), want = plus(jointAt(d, off, p, d.bone('Chest')), turn(tip(-pitch), s.right)), goal = plus(now, less(want, now), k);
+  const off = d.get(skel).off, R = d.bone('Hand.R'), L = d.bone('Hand.L'), q = getQ(p, R), now = jointAt(d, off, p, R), want = plus(s.eye ?? jointAt(d, off, p, d.bone('Chest')), turn(tip(-pitch), s.right)), goal = plus(now, less(want, now), k);
   limb(d, off, p, d.bone('UpperArm.R'), d.bone('LowerArm.R'), R, goal, [-0.7, -1, -0.3]); setQ(p, R, q); if (!s.left) return; const from = jointAt(d, off, p, L), to = plus(jointAt(d, off, p, R), turn(q, s.left)); limb(d, off, p, d.bone('UpperArm.L'), d.bone('LowerArm.L'), L, plus(from, less(to, from), k), [0.6, -1, -0.1]);
   const palm = getQ(p, L), axis = turn(palm, offset(off, L)), n = Math.sin(1.05 * k) / (len(axis) || 1); setQ(p, L, mul([axis[0] * n, axis[1] * n, axis[2] * n, Math.cos(1.05 * k)], palm)); // palm up, under the barrel
 }

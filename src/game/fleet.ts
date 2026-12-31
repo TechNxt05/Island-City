@@ -37,7 +37,7 @@ export class Fleet {
   }
   /** Drops a vehicle on the ground, or on the sea for boats. */
   spawnAt(def: string, x: number, z: number, yaw: number, paint: string | null = null) { const k = DEFS[def].craft?.kind, y = k === 'boat' || k === 'sub' ? 0.2 : this.g.groundAt(x, z) + 0.25; return this.spawn(def, { x, y, z }, yaw, paint); }
-  remove(v: Vehicle) { const i = this.list.indexOf(v); if (i >= 0) { this.list.splice(i, 1); this.g.riders.drop(v); v.dispose(); } }
+  remove(v: Vehicle) { const i = this.list.indexOf(v); if (i >= 0) { this.list.splice(i, 1); this.g.riders.drop(v); this.g.cabin.gone(v); v.dispose(); } }
   nearest(p: V3, max: number, ok: (v: Vehicle) => boolean = () => true) { let best: Vehicle | null = null, bd = max; for (const v of this.list) { const q = v.pos, d = Math.hypot(q.x - p.x, (q.y - p.y) * 0.6, q.z - p.z) - v.length * 0.32; if (d < bd && ok(v)) { bd = d; best = v; } } return best; }
 
   surface(v: Vehicle, x: number, z: number, y: number) { const off = v.def.handling?.offroad ?? 1, s = surfaceAt(x, z), wet = 1 - this.g.sky.wet * 0.16; if (s === 1 || s === 3 || onPavedPad(x, z) || y > heightAt(x, z) + 0.6) return wet; return (s === 2 ? lerp(0.82, 1, off) : lerp(0.6, 1, off)) * wet; }

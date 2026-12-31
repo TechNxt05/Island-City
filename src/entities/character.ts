@@ -3,6 +3,8 @@ import { Surface } from '../gfx/surface';
 import { dropPicture, picture, pictureNow } from '../gfx/pictures';
 import type { Casters } from '../gfx/casters';
 import { Animated, RigSet } from './animated';
+import { sway, tilt, twist, type Pose } from './rig';
+import { wrapAngle } from '../core/math';
 import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture';
 import { DYES, readLook } from '../game/looks';
 import { isMade, readRecipe, writeRecipe } from '../game/recipe';
@@ -74,23 +76,37 @@ export class Cast {
   private face(id: string, variant: number) { const tex = this.rig.pictures(id); if (!tex || !variant || variant % 2 || id.endsWith('Elder')) return tex; const sex = id.split('/')[0], all = [...new Set(this.here.filter((h) => h.startsWith(sex) && !h.endsWith('Elder')).map((h) => this.rig.pictures(h)![0]))]; return [all[(all.indexOf(tex[0]) + variant) % all.length], ...tex.slice(1)]; }
   /** variant 0 keeps the original colours. */
   make(skin: string, cop = false, variant = 0) {
-    if (!cop && isMade(skin)) { const r = readRecipe(skin); if (r && this.ready(skin)) { const c = new Character(this.rig, this.rig.body(skin, 'me'), r.sex, tallness(r.shape.tall), this.shadow, this.mask); c.sex = r.sex; c.addFar(this.rig.body(skin + '#far', 'me')); c.heels = this.rig.heels(skin); c.face = this.rig.face(skin); this.trim(skin); return c; } skin = r?.sex === 'women' ? 'female-a' : 'male-a'; }
-    const l = cop ? null : readLook(skin); if (l && this.ready(skin)) { const id = `${l.who.id}/${l.wear.id}`, key = 'd' + l.dye, paint = l.dye ? dyed(DYES[l.dye - 1].rgb) : undefined, c = new Character(this.rig, this.rig.body(id, key, paint), l.who.sex, 0.97, this.shadow, this.mask); c.addFar(this.rig.body(id + '#far', key, paint)); c.heels = this.rig.heels(id); c.face = this.rig.face(id); c.sex = l.who.sex; this.trim(id); return c; }
+    if (!cop && isMade(skin)) { const r = readRecipe(skin); if (r && this.ready(skin)) { const c = new Character(this.rig, this.rig.body(skin, 'me'), r.sex, tallness(r.shape.tall), this.shadow, this.mask); c.sex = r.sex; c.sway = r.sex === 'women' ? 0.34 : 0.08; c.addFar(this.rig.body(skin + '#far', 'me')); c.heels = this.rig.heels(skin); c.face = this.rig.face(skin); this.trim(skin); return c; } skin = r?.sex === 'women' ? 'female-a' : 'male-a'; }
+    const l = cop ? null : readLook(skin); if (l && this.ready(skin)) { const id = `${l.who.id}/${l.wear.id}`, key = 'd' + l.dye, paint = l.dye ? dyed(DYES[l.dye - 1].rgb) : undefined, c = new Character(this.rig, this.rig.body(id, key, paint), l.who.sex, 0.97, this.shadow, this.mask); c.addFar(this.rig.body(id + '#far', key, paint)); c.heels = this.rig.heels(id); c.face = this.rig.face(id); c.sex = l.who.sex; c.sway = l.who.sex === 'women' ? 0.34 : 0.08; this.trim(id); return c; }
     if (l) skin = l.who.sex === 'men' ? 'male-a' : 'female-a';
     const ask = cop ? LOOKS.police : LOOKS[skin] ?? (skin.includes('/') ? skin : LOOKS['male-a']), k = Object.values(LOOKS).indexOf(ask), salt = k < 0 ? 15 + MORE.indexOf(ask) : k, id = this.stand(ask, salt + variant), tall = variant ? 0.945 + ((variant * 7 + salt * 5) % 6) * 0.01 : 0.97, paint = variant ? vary(variant, salt) : undefined, tex = this.face(id, variant), key = 'v' + variant + '.' + salt, c = new Character(this.rig, this.rig.body(id, key, paint, tex), id.split('/')[0], tall, this.shadow, this.mask);
-    c.addFar(this.rig.body(id + '#far', key, paint, tex)); c.heels = this.rig.heels(id); c.face = this.rig.face(id); return c;
+    c.addFar(this.rig.body(id + '#far', key, paint, tex)); c.heels = this.rig.heels(id); c.face = this.rig.face(id); c.sway = id.startsWith('women') ? 0.3 : 0.08; return c;
   }
 }
 const tallness = (v = 0) => 0.97 * (1 + 0.05 * v);
 /** Swaps to a simpler body with distance. Zooming in brings the detail back. */
 export class Character extends Animated {
-  override update(dt: number) { const cam = this.mesh.getScene().activeCamera; if (cam && this.root.isEnabled()) { const p = cam.globalPosition, q = this.root.position, d = Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) * (cam.fov / 0.9); this.detail(d < (this.close ? 9.5 : 8.5)); this.close = d < 9.5; if (this.close && this.face) this.live(dt); } super.update(dt); }
+  override update(dt: number) { const cam = this.mesh.getScene().activeCamera; if (cam && this.root.isEnabled()) { const p = cam.globalPosition, q = this.root.parent ? this.root.absolutePosition : this.root.position, d = Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) * (cam.fov / 0.9); this.detail(d < (this.close ? 9.5 : 8.5)); this.close = d < 9.5; if (this.close && this.face) this.live(dt); if (d < 45) { this.layer ??= (q) => this.bearing(q); this.carry(dt); } else this.layer = null; } super.update(dt); }
   /** Set for the player's own people, so clothes can change in place. */ sex = '';
   private wink = 1 + Math.random() * 3; private gaze = 0; private aim2: [number, number] = [0, 0]; private say = Math.random() * 9;
   /** Blinks, glances about, and moves the jaw while talking. */
   private live(dt: number) {
-    const m = this.mood; this.wink -= dt; if (this.wink < -0.17) this.wink = Math.random() < 0.15 ? 0.12 : 1.8 + Math.random() * 3.8; const w = this.wink < 0 ? Math.sin((-this.wink / 0.17) * Math.PI) : 0; m.shut = Math.max(/^die/.test(this.current) ? 1 : 0, w); this.gaze -= dt; if (this.gaze < 0) { this.gaze = 0.6 + Math.random() * 2.4; const still = Math.random() < 0.55; this.aim2 = still ? [0, 0] : [(Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.14]; if (!still && Math.random() < 0.3) this.wink = Math.min(this.wink, 0); }
+    const m = this.mood; this.wink -= dt; if (this.wink < -0.17) this.wink = Math.random() < 0.15 ? 0.12 : 1.8 + Math.random() * 3.8; const w = this.wink < 0 ? Math.sin((-this.wink / 0.17) * Math.PI) : 0; /* rested eyes are open a little wider than the scan */ m.shut = /^die/.test(this.current) ? 1 : -0.16 + w * 1.16; this.gaze -= dt; if (this.gaze < 0) { this.gaze = 0.6 + Math.random() * 2.4; const still = Math.random() < 0.55; this.aim2 = this.regard && Math.random() < 0.8 ? [(Math.random() - 0.5) * 0.06, 0] : still ? [0, 0] : [(Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.14]; if (!still && Math.random() < 0.3) this.wink = Math.min(this.wink, 0); }
     const k = Math.min(1, dt * 22); m.look[0] += (this.aim2[0] - m.look[0]) * k; m.look[1] += (this.aim2[1] - m.look[1]) * k; this.say += dt; const s = this.say, talk = this.current === 'talk' ? Math.max(0, Math.sin(s * 11) * 0.6 + Math.sin(s * 17.3) * 0.4) * (Math.sin(s * 1.7) > -0.55 ? 0.07 : 0) : 0; m.jaw += (talk - m.jaw) * Math.min(1, dt * 18); m.brow += ((this.current === 'talk' ? Math.max(0, Math.sin(s * 2.3)) * 0.0016 : 0) - m.brow) * Math.min(1, dt * 6);
   }
   private close = true; override lift = 0.2;
+  /** Somebody or something to look at, or null. */ regard: { x: number; y: number; z: number } | null = null;
+  private was = { x: 0, z: 0, yaw: 0, v: 0 }; private lean = [0, 0]; private neck = [0, 0]; private bones: Uint8Array[] | null = null;
+  /** Leans into a start, a stop and a bend, and turns the head towards whatever is being looked at. */
+  private carry(dt: number) {
+    const r = this.root, q = r.rotationQuaternion!, yaw = 2 * Math.atan2(q.y, q.w), p = r.position, w = this.was, free = !r.parent && !this.posing && !this.riding, step = Math.max(dt, 0.004), v = Math.hypot(p.x - w.x, p.z - w.z) / step, a = (v - w.v) / step, spin = wrapAngle(yaw - w.yaw) / step, k = Math.min(1, dt * 5), ok = free && v < 12; w.x = p.x; w.z = p.z; w.yaw = yaw; w.v += (Math.min(v, 12) - w.v) * Math.min(1, dt * 9);
+    this.lean[0] += ((ok ? Math.max(-0.1, Math.min(0.13, a * 0.011)) : 0) - this.lean[0]) * k; this.lean[1] += ((ok ? Math.max(-0.1, Math.min(0.1, spin * w.v * 0.008)) : 0) - this.lean[1]) * k;
+    let ty = 0, tp = 0; const g = this.regard; if (g && free && !this.acting) { const dx = g.x - p.x, dz = g.z - p.z, d = Math.hypot(dx, dz), to = wrapAngle(Math.atan2(dx, dz) - yaw); if (Math.abs(to) < 1.5) { ty = Math.max(-1.05, Math.min(1.05, to)); tp = Math.max(-0.35, Math.min(0.35, Math.atan2(p.y + 1.6 - g.y, Math.max(0.6, d)))); } } const n = Math.min(1, dt * 4.5); this.neck[0] += (ty - this.neck[0]) * n; this.neck[1] += (tp - this.neck[1]) * n;
+  }
+  private bearing(p: Pose) {
+    const [f, s] = this.lean, [y, n] = this.neck; const on = (r: RegExp) => Uint8Array.from(this.rigData.file.bones, (b) => (r.test(b) ? 1 : 0)), B = (this.bones ??= [on(/^(?!.*(Leg|Foot))/), on(/Neck|Head/), on(/^Head$/), on(/^Hips$/), on(/^(Abdomen|Torso)$/)]);
+    if (Math.abs(f) + Math.abs(s) > 0.003) { tilt(p, f, B[0]); sway(p, s, B[0]); tilt(p, -f * 0.7, B[1]); } if (Math.abs(y) + Math.abs(n) > 0.004) { twist(p, y * 0.4, B[1]); twist(p, y * 0.6, B[2]); tilt(p, n * 0.8, B[2]); }
+    if (this.close && this.sway && this.current === 'walk') { const h = Math.max(-0.075, Math.min(0.075, this.lifted(p) * this.sway)); sway(p, h, B[3]); sway(p, -h * 0.45, B[4]); }
+  }
+  /** How much the hips swing in a walk. */ sway = 0;
 }

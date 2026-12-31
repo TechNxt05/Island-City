@@ -43,7 +43,7 @@ export class Player {
   ride(p: V3, yaw: number) { this.carried = true; this.pos = { ...p }; this.prev = { ...p }; this.vel = { x: 0, y: 0, z: 0 }; this.yaw = yaw; this.fallFrom = p.y; this.grounded = true; this.swimming = false; this.crouch = false; }
   enter(v: Vehicle) { this.vehicle = v; this.col.setEnabled(false); this.attach(v); }
   private attach(v: Vehicle) { const c = this.char, s = v.seat; if (s && v.openTop) { c.setVisible(true); c.root.parent = v.anchor; c.riding = v.ride; if (c.riding) c.place(0, 0, 0, 0); else c.place(s[0], s[1], s[2], 0); c.play(v.def.cls === 'boat' && !v.ride ? 'idle' : 'drive'); } else c.setVisible(false); }
-  leave(p: V3, yaw: number) { this.vehicle = null; this.char.riding = null; this.char.root.parent = null; this.char.setVisible(true); this.col.setEnabled(true); this.teleport(p, yaw); }
+  leave(p: V3, yaw: number) { this.vehicle = null; this.char.riding = null; this.char.posing = null; this.char.root.parent = null; this.char.setVisible(true); this.col.setEnabled(true); this.teleport(p, yaw); }
 
   step(dt: number, m: Move, water: number) {
     if (this.carried) { this.body.setNextKinematicTranslation({ x: this.pos.x, y: this.pos.y + TALL / 2, z: this.pos.z }); return; } this.prev = { ...this.pos }; if (this.vehicle) return; if (this.hold) { const k = damp(14, dt), h = this.hold; this.pos = { x: lerp(this.pos.x, h.x, k), y: lerp(this.pos.y, h.y, k), z: lerp(this.pos.z, h.z, k) }; this.vel = { x: 0, y: 0, z: 0 }; this.fallFrom = this.pos.y; this.body.setNextKinematicTranslation({ x: this.pos.x, y: this.pos.y + TALL / 2, z: this.pos.z }); return; }

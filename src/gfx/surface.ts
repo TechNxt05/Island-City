@@ -69,7 +69,7 @@ varying vec4 vDeco; varying vec2 vDuv; uniform highp sampler2DArray decoA; unifo
 #define MIRRORS
 uniform sampler2D mirT;
 #endif
-#ifdef K_PERSON\nvarying vec3 vCan; varying float vTag;\n#endif
+#ifdef K_PERSON\nvarying vec3 vCan; varying float vTag; float catchL=0.;\n#endif
 #ifdef K_PICS
 uniform sampler2D skinP; uniform sampler2D headP; uniform sampler2D wearP; uniform sampler2D foldP; float pic=-1.; /* kind of a point that shows a photograph */
 #endif
@@ -173,11 +173,11 @@ ${FACADE_GLSL}
 { float tg=floor(vTag*255.+.5); if(tg>127.5){ float m=mod(tg,16.); bool dye=m>7.5; pic=mod(m,8.); vec2 uv=vCan.xy,gx=dFdx(uv),gy=dFdy(uv); if(!gl_FrontFacing) normalW=-normalW;
  float thick=pic==5.&&tg<=223.?1.7:1.; /* lashes are read as one soft line, or they sparkle */ vec4 t=pic<.5?textureGrad(skinP,uv,gx,gy):pic==1.||pic==4.||pic==5.?textureGrad(headP,uv,gx*thick,gy*thick):textureGrad(wearP,uv,gx,gy);
  bool brow=pic==5.&&tg>223.; float cut=brow?.24:pic==5.?.34:pic==1.?mix(.42,.22,smoothstep(2.,12.,eyeD)):.4; if(pic!=4.&&pic>.5&&t.a<cut) discard;
- vec3 a=t.rgb; if(pic<.5&&!gl_FrontFacing) a=vec3(.13,.03,.03); /* the inside of the mouth */ float lum=dot(a,vec3(.3,.59,.11)); if(dye){ float k=lum/max(vCan.z,.03); if(pic==1.) k=min(.34+.66*pow(k,.85),1.6); a=mix(clamp(k,.22,1.9)*baseColor.rgb,a,pic==1.||pic==5.?0.:smoothstep(2.4,3.6,k)*step(.55,lum)); } else a*=baseColor.rgb; if(brow){ a=mix(textureGrad(skinP,vec2(.815,.517),vec2(.004,0.),vec2(0.,.004)).rgb,a,smoothstep(.12,.70,t.a)); } /* The city's strong colours would turn photographed skin and hair orange. */ if(pic<.5||brow){ a=mix(vec3(dot(a,vec3(.3,.59,.11))),a,.86)*vec3(1.05,1.055,1.06); a=mix(a,sqrt(max(a,0.)),.10); } else if(pic==1.) a=mix(vec3(dot(a,vec3(.3,.59,.11))),a,.72); float near=1.-smoothstep(3.,9.,eyeD);
+ vec3 a=t.rgb; if(pic<.5&&!gl_FrontFacing) a=vec3(.13,.03,.03); /* the inside of the mouth */ float lum=dot(a,vec3(.3,.59,.11)); if(dye){ float k=lum/max(vCan.z,.03); if(pic==1.) k=min(.34+.66*pow(k,.85),1.6); a=mix(clamp(k,.22,1.9)*baseColor.rgb,a,pic==1.||pic==5.?0.:smoothstep(2.4,3.6,k)*step(.55,lum)); } else a*=baseColor.rgb; if(brow){ a=mix(textureGrad(skinP,vec2(.815,.517),vec2(.004,0.),vec2(0.,.004)).rgb,a,smoothstep(.12,.70,t.a)); } /* The city's strong colours would turn photographed skin and hair orange. */ if(pic<.5||brow){ a=mix(vec3(dot(a,vec3(.3,.59,.11))),a,.86)*vec3(1.05,1.055,1.06); a=mix(a,sqrt(max(a,0.)),.13); a=mix(vec3(dot(a,vec3(.3,.59,.11))),a,.93); } else if(pic==1.) a=mix(vec3(dot(a,vec3(.3,.59,.11))),a,.72); float near=1.-smoothstep(3.,9.,eyeD);
  vec3 dp1=dFdx(vPositionW),dp2=dFdy(vPositionW),r1=cross(dp2,normalW),r2=cross(normalW,dp1); vec3 T=r1*gx.x+r2*gy.x,B=r1*gx.y+r2*gy.y; float inv=1./max(sqrt(max(dot(T,T),dot(B,B))),1e-9);
  if(pic<.5){ gloss=.55; rough=.46; f0=.03; float wet=clamp((1.-t.a)*2.,0.,1.); gloss=mix(gloss,1.,wet); rough=mix(rough,.16,wet); f0=mix(f0,.06,wet); float l0=dot(textureGrad(skinP,uv,gx*4.,gy*4.).rgb,vec3(.3,.59,.11)),dh=(lum-l0)*.0014*near; vec3 g=sign(dot(dp1,r1))*(dFdx(dh)*r1+dFdy(dh)*r2); normalW=normalize(abs(dot(dp1,r1))*normalW-g); }
  else if(pic==1.){ gloss=.35; rough=.5; f0=.04; hairT=normalize(B*inv*sign(gx.x*gy.y-gy.x*gx.y)+vec3(1e-4)); a*=mix(.72,1.,smoothstep(.1,.8,t.a)); }
- else if(pic==4.){ a=mix(vec3(lum),a,.8)*1.18; gloss=1.; rough=.05; f0=.04; }
+ else if(pic==4.){ a=mix(vec3(lum),a,.92)*1.5+.012; gloss=1.; rough=.05; f0=.04; vec3 up=normalize(vec3(.25,.75,0.)+viewDirectionW); catchL=pow(max(dot(normalize(normalW),up),0.),220.)*near; }
  else if(pic==5.){ gloss=0.; rough=.7; }
  else { vec3 n=textureGrad(foldP,uv,gx,gy).xyz*2.-1.; normalW=normalize(normalW*max(n.z,.25)+(T*n.x-B*n.y)*inv*1.25*(1.-.7*smoothstep(6.,30.,eyeD))); gloss=.08; rough=.86; f0=.035;
   if(pic==3.){ gloss=.45; rough=.47; f0=.04; } else if(pic==6.){ gloss=1.; rough=.20; f0=.16; pTint=min(a*1.5+.2,vec3(1.)); } else if(pic==7.){ float nv=max(dot(normalW,viewDirectionW),0.); a*=.62+1.2*pow(1.-nv,2.); } }
@@ -318,7 +318,8 @@ if(eRoom.z>0.){ vec2 rel=vPositionW.xz-eRoom.xy,d=max(eRoom.zw-abs(rel),0.),c=(f
  else color.rgb+=baseColor.rgb*eHor.rgb*rm*.28;
  if(dot(hairT,hairT)>.01){ vec3 T3=normalize(hairT),L3=eKey.w>0.?eKey.xyz:eRoom.z>0.?normalize(vec3(.2,1.,.1)+V*.3):eSun.xyz,hh=normalize(V+L3); float a1=dot(normalize(T3+normalW*.10),hh),a2=dot(normalize(T3-normalW*.22),hh); color.rgb+=lit*(vec3(.11)*pow(sqrt(max(1.-a1*a1,0.)),110.)+baseColor.rgb*.42*pow(sqrt(max(1.-a2*a2,0.)),26.))*smoothstep(-.1,.4,dot(normalW,L3)); }
 }
-{ float tk=floor(vTag*255.+.5); tk=tk>127.5?(mod(tk,16.)<.5?1.:0.):mod(tk,16.); if(tk==1.){ float nl=dot(normalW,eSun.xyz); color.rgb+=baseColor.rgb*vec3(.42,.12,.07)*eSunC.rgb*exp(-pow((nl-.02)*4.2,2.))*(1.-eSun.w)*.55; } }
+color.rgb+=vec3(1.,.98,.95)*catchL*(eRoom.z>0.?.8:1.1*(1.-eSun.w*.5));
+{ float tk=floor(vTag*255.+.5); tk=tk>127.5?(mod(tk,16.)<.5?1.:0.):mod(tk,16.); if(tk==1.){ float nl=dot(normalW,eSun.xyz); color.rgb+=baseColor.rgb*vec3(.34,.15,.10)*eSunC.rgb*exp(-pow((nl-.02)*3.4,2.))*(1.-eSun.w)*.34; /* light from the sky and the street softens the shaded side of a face */ color.rgb+=baseColor.rgb*(eHor.rgb*.16+vec3(.03,.026,.024))*(.35+.65*max(dot(normalW,V),0.))*(1.-smoothstep(4.,14.,eyeD))*(1.-eSun.w*.5); } }
 #endif
 color.rgb+=baseColor.rgb*eSunC.rgb*vec3(.55,.50,.42)*(.5-.5*normalW.y)*max(eSun.y,0.)*(1.-eSun.w)*(1.-eSunC.w*.6)*.24; /* sunlight bounced up off the ground */
 #if !defined(K_SKIN) || defined(K_SCALY) || defined(K_PERSON)
