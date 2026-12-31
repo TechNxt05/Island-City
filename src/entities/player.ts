@@ -39,7 +39,7 @@ export class Player {
   /** A sport that flies, surfs or dives the player: gives the speed to move at. `ghost` ignores obstacles. */ mover: ((dt: number, m: Move, water: number) => V3) | null = null; ghost = false; /** Places the body after its move is chosen. */ stage: ((p: V3, dt: number) => void) | null = null;
   /** Where something holds the player off the ground, such as a pair of jaws. */ hold: V3 | null = null;
   /** True while a train carries the player. */
-  carried = false;
+  carried = false; /** Water that carries a swimmer along. */ current: { x: number; z: number } | null = null;
   ride(p: V3, yaw: number) { this.carried = true; this.pos = { ...p }; this.prev = { ...p }; this.vel = { x: 0, y: 0, z: 0 }; this.yaw = yaw; this.fallFrom = p.y; this.grounded = true; this.swimming = false; this.crouch = false; }
   enter(v: Vehicle) { this.vehicle = v; this.col.setEnabled(false); this.attach(v); }
   private attach(v: Vehicle) { const c = this.char, s = v.seat; if (s && v.openTop) { c.setVisible(true); c.root.parent = v.anchor; c.riding = v.ride; if (c.riding) c.place(0, 0, 0, 0); else c.place(s[0], s[1], s[2], 0); c.play(v.def.cls === 'boat' && !v.ride ? 'idle' : 'drive'); } else c.setVisible(false); }
@@ -52,7 +52,7 @@ export class Player {
     const mag = this.dead || this.stun > 0 ? 0 : Math.min(1, Math.hypot(m.x, m.y)), deep = water - this.pos.y, was = this.swimming; this.swimming = deep > (was ? 1.15 : 1.35); if (this.swimming && !was && v.y < -4) this.onSplash?.();
     const run = m.sprint && this.aim == null && this.stamina > 0.02 && mag > 0.1; this.stamina = clamp(this.stamina + dt * (run ? -0.07 * this.fit : 0.16), 0, 1);
     const top = this.swimming ? (run ? 4.2 : 2.6) : run ? 7.6 : this.crouch ? 1.7 : this.aim != null ? 2.5 : 3.4, dir = Math.atan2(-m.x, m.y) + m.camYaw, slow = this.planted > 0 ? 0.12 : 1, tx = mag > 0.05 ? Math.sin(dir) * top * mag * slow : 0, tz = mag > 0.05 ? Math.cos(dir) * top * mag * slow : 0, a = damp(this.swimming ? 4 : this.grounded ? 14 : 3, dt);
-    if (run) this.crouch = false; if (this.roll > 0) { const q = this.flips ? 4.6 : 6.8; v.x = Math.sin(this.rollYaw) * q; v.z = Math.cos(this.rollYaw) * q; if (!this.flips) this.yaw += wrapAngle(this.rollYaw - this.yaw) * damp(20, dt); } else if (this.dash.t > 0) { v.x = this.dash.x; v.z = this.dash.z; } else { v.x += (tx - v.x) * a; v.z += (tz - v.z) * a; }
+    if (run) this.crouch = false; if (this.roll > 0) { const q = this.flips ? 4.6 : 6.8; v.x = Math.sin(this.rollYaw) * q; v.z = Math.cos(this.rollYaw) * q; if (!this.flips) this.yaw += wrapAngle(this.rollYaw - this.yaw) * damp(20, dt); } else if (this.dash.t > 0) { v.x = this.dash.x; v.z = this.dash.z; } else { const c = this.swimming ? this.current : null; v.x += (tx + (c?.x ?? 0) - v.x) * a; v.z += (tz + (c?.z ?? 0) - v.z) * a; }
     if (this.roll > 0) { /* direction is fixed */ } else if (this.aim != null) this.yaw += wrapAngle(this.aim - this.yaw) * damp(18, dt); else if (this.face != null) this.yaw += wrapAngle(this.face - this.yaw) * damp(22, dt); else if (mag > 0.05) this.yaw += wrapAngle(dir - this.yaw) * damp(13, dt);
     if (this.swimming) this.chute = false; if (this.swimming) { const want = m.up !== 0 ? m.up * 3 : 0, surf = deep - 1.3; v.y = lerp(v.y, want < 0 || surf > 0.4 ? (want || Math.min(1.6, surf * 1.2)) : (surf) * 3, damp(5, dt)); if (surf < 0.05 && v.y > 0.6) v.y = 0.6; if (m.jump && surf < 0.3) v.y = 6.4; this.fallFrom = this.pos.y; }
     else {

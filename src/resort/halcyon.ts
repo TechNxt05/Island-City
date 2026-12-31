@@ -5,6 +5,7 @@ import { GLOW } from './kit';
 import { Crowd, type Extra } from './crowd';
 import { MASCOTS, Troupe } from './mascots';
 import { Rides } from './rides';
+import { Waters } from './thrill';
 import { HAL, PARKS, hal } from './isleplan';
 
 const HP = Math.PI / 2, Y = HAL.y + 0.05, FARE = 20, BONUS = 5000;
@@ -24,8 +25,8 @@ class Sky { private m: { b: InstancedMesh; t: number; x: number; y: number; z: n
     this.wait -= dt; if (on && this.wait <= 0) { this.wait = 0.35 + Math.random() * 0.9; const q = this.m.find((e) => e.t > 2.4); if (q) { q.t = 0; q.x = HAL.x - 100 + (Math.random() - 0.5) * 90; q.y = HAL.y + 58 + Math.random() * 34; q.z = HAL.z + 160 + (Math.random() - 0.5) * 50; g.audio.thud({ x: q.x, z: q.z }, 5); } } for (const q of this.m) { q.t += dt; const vis = q.t < 2.2; if (q.b.isEnabled() !== vis) q.b.setEnabled(vis); if (!vis) continue; const s = 17 * (1 - Math.exp(-q.t * 3)) * (q.t > 1.5 ? 1 : 1), f = q.t > 1.3 ? Math.max(0.01, 1 - (q.t - 1.3) / 0.9) : 1; q.b.position.set(q.x, q.y - q.t * q.t * 1.6, q.z); q.b.rotationQuaternion = null; q.b.rotation.y = q.x; q.b.scaling.set(s, s * (0.4 + f * 0.6), s); } } }
 /** Runs the island while the player is on it. */
 export class Halcyon {
-  rides: Rides; troupe: Troupe; private crowd: Crowd; private sky: Sky; private told = false;
-  constructor(private g: Game) { this.rides = new Rides(g); this.troupe = new Troupe(g); this.crowd = new Crowd(g, 60); this.crowd.list = VISITORS; this.sky = new Sky(g); this.rides.done = (r) => this.mark('ride:' + r.info.id, `${r.info.name} done`); }
+  waters: Waters; rides: Rides; troupe: Troupe; private crowd: Crowd; private sky: Sky; private told = false;
+  constructor(private g: Game) { this.rides = new Rides(g); this.waters = new Waters(g); this.troupe = new Troupe(g); this.crowd = new Crowd(g, 60); this.crowd.list = VISITORS; this.sky = new Sky(g); this.rides.done = (r) => this.mark('ride:' + r.info.id, `${r.info.name} done`); }
   private get log() { return this.g.state.d.fun; }
   private count(k: string) { return this.log.filter((q) => q.startsWith(k)).length; }
   private mark(id: string, text: string) { const g = this.g, l = this.log; if (l.includes(id)) return; l.push(id); const met = this.count('meet:'), rode = this.count('ride:'), all = this.rides.list.length; g.toast(id.startsWith('meet:') ? `${text}. ${met} of ${MASCOTS.length} characters met.` : `${text}. ${rode} of ${all} rides.`, 'good'); if (met === MASCOTS.length && rode === all && !l.includes('all')) { l.push('all'); g.state.earn(BONUS); g.hud.big('Friend of Halcyon Isle', 4, `Every ride and every character. $${BONUS.toLocaleString('en-US')}`); g.audio.win(); } g.save(); }
@@ -38,6 +39,6 @@ export class Halcyon {
     const x = g.player.pos.x - HAL.x, z = g.player.pos.z - HAL.z, y = g.player.pos.y - HAL.y; if (Math.hypot(x - 128, z - 101) < 2 && y > 1) return { text: 'Take the helm', run: () => { g.audio.shipHorn(); g.toast('The Brass Heron would sail, if it were not tied up', 'info'); } }; const q = this.crowd.nearest(2); return q?.e.line ? { text: `Talk to the ${q.e.name!.toLowerCase()}`, run: () => { q.c.act('talk', 1); g.toast(`${q.e.name}: ${q.e.line}`, 'info'); } } : null;
   }
   private meet(m: NonNullable<ReturnType<Troupe['nearest']>>) { const g = this.g, face = () => { g.player.yaw = Math.atan2(HAL.x + m.x - g.player.pos.x, HAL.z + m.z - g.player.pos.z); }; g.menus.choose(m.m.name, [{ name: 'Say hello', note: `The ${m.m.who}.`, run: () => { face(); m.wave = 2.4; g.player.char.act('talk', 1); g.toast(`${m.m.name}: ${m.m.lines[m.line++ % m.m.lines.length]}`, 'info'); this.mark('meet:' + m.m.id, `You met ${m.m.name}`); } }, { name: 'Hug', note: 'Warm, soft and slightly squeaky.', run: () => { face(); m.hug = 2.6; g.player.health = Math.min(100, g.player.health + 25); this.mark('meet:' + m.m.id, `You met ${m.m.name}`); } }, { name: 'Take a photo together', note: 'For the album.', run: () => { face(); m.wave = 3; const p = g.player.pos, a = Math.atan2(HAL.x + m.x - p.x, HAL.z + m.z - p.z) + HP, cx = (HAL.x + m.x + p.x) / 2, cz = (HAL.z + m.z + p.z) / 2; g.camera.shot = { eye: { x: cx + Math.sin(a) * 3.6, y: p.y + 1.7, z: cz + Math.cos(a) * 3.6 }, at: { x: cx, y: p.y + 1.15, z: cz }, fov: 0.75 }; setTimeout(() => { g.audio.shutter(); g.hud.shutter(); }, 900); setTimeout(() => { g.camera.shot = null; g.camera.cut(); this.mark('meet:' + m.m.id, `You met ${m.m.name}`); }, 1900); } }]); }
-  update(dt: number) { const g = this.g, h = g.sky.hour, night = h >= 19.2 && h < 22.5, dusk = h >= 16 && h < 19.2; this.rides.update(dt); this.troupe.show = dusk && Math.floor(g.time / 45) % 2 === 0; this.troupe.update(dt); this.crowd.update(dt); this.sky.update(dt, night); if (night && !this.told) { this.told = true; g.toast('Evening show: fireworks over Emberwood Keep', 'info'); } if (!night) this.told = false; }
-  hide() { this.rides.hide(); this.troupe.hide(); this.crowd.clear(); this.sky.update(9, false); }
+  update(dt: number) { const g = this.g, h = g.sky.hour, night = h >= 19.2 && h < 22.5, dusk = h >= 16 && h < 19.2; this.rides.update(dt); this.waters.update(dt); this.troupe.show = dusk && Math.floor(g.time / 45) % 2 === 0; this.troupe.update(dt); this.crowd.update(dt); this.sky.update(dt, night); if (night && !this.told) { this.told = true; g.toast('Evening show: fireworks over Emberwood Keep', 'info'); } if (!night) this.told = false; }
+  hide() { this.rides.hide(); this.waters.hide(); this.troupe.hide(); this.crowd.clear(); this.sky.update(9, false); }
 }

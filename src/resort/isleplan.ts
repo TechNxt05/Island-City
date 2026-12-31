@@ -16,6 +16,12 @@ export const POOLS: Pool[] = [
 /** Tiled floors round the pools: x from, x to, z from, z to. */
 export const TILED = [[84, 140, -194, -120], [58, 166, -104, -25.2]] as const;
 export const tiled = (x: number, z: number) => TILED.some(([a, b, c, d]) => x > a && x < b && z > c && z < d) && !inPool(x, z);
+/** The clock the waves run by. */
+export const tide = { t: 0 };
+/** One of three waves: where its crest is and how high. They rise at the far wall and fade before the shallow side. */
+export function swell(i: number, t: number) { const k = ((t / 11 + i / 3) % 1 + 1) % 1; return { x: 136 - k * 48, h: 0.85 * smooth(0, 0.16, k) * (1 - smooth(0.62, 1, k)) }; }
+/** How far the waves lift the water of the wave pool. */
+export const lifted = (x: number, z: number) => { const p = POOLS[1]; if (Math.abs(x - p.x) >= p.hx || Math.abs(z - p.z) >= p.hz) return 0; let h = 0; for (let i = 0; i < 3; i++) { const w = swell(i, tide.t), d = Math.abs(x - w.x) / 3.4; if (d < 1) h = Math.max(h, w.h * Math.cos(d * Math.PI * 0.5) ** 2); } return h; };
 const into = (x: number, z: number, p: Pool) => Math.max(Math.abs(x - p.x) - p.hx, Math.abs(z - p.z) - p.hz);
 export const inPool = (x: number, z: number, m = 0) => POOLS.find((p) => into(x, z, p) < m) ?? null;
 /** Straight paved ways: from, to and half width. */
