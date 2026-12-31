@@ -1,7 +1,7 @@
 import { Mesh, VertexBuffer, VertexData, type Scene } from '../gfx/babylon';
 import type { Mats } from '../gfx/materials';
 import { clamp, fbm, lerp, noise, smooth, type V3 } from '../core/math';
-import { ALBA, CELL, CIRCUIT_WIDTH, IND_X, LAKE, NODES, PADS, PEAK, RUNWAY, TAXI } from './layout';
+import { brookAt, ALBA, CELL, CIRCUIT_WIDTH, IND_X, LAKE, NODES, PADS, PEAK, RUNWAY, TAXI } from './layout';
 import { circuitLine, links, roads } from './roads';
 import { MAIN, heightAt, type Field } from './terrain';
 
@@ -17,7 +17,7 @@ export function groundColor(x: number, z: number, h: number, slope: number): C {
   if (h < 0.5) c = mix(c, SEA, smooth(0, -14, h));
   const mount = 1 - smooth(PEAK.r * 0.8, PEAK.r * 1.2, Math.hypot(x - PEAK.x, z - PEAK.z));
   c = mix(c, ROCK, Math.max(smooth(0.5, 0.85, slope), mount * smooth(45, 80, h + noise(x / 14, z / 14) * 14)));
-  const alp = 1 - smooth(ALBA.r * 0.95, ALBA.r * 1.5, Math.hypot(x - ALBA.x, z - ALBA.z)); if (alp > 0) { c = mix(c, [0.38, 0.68, 0.26], alp * 0.7 * smooth(3, 7, h) * smooth(0.7, 0.4, slope)); c = mix(c, ROCK, alp * Math.max(smooth(0.55, 0.95, slope), smooth(38, 66, h + noise(x / 16, z / 16) * 20))); c = mix(c, SNOW, alp * smooth(0, 1, (h + noise(x / 13, z / 13) * 26 - 78) / 26 - smooth(0.9, 2, slope) * 0.75)); const l = Math.hypot((x - LAKE.x) / LAKE.rx, (z - LAKE.z) / LAKE.rz); c = mix(c, [0.62, 0.6, 0.54], smooth(1.18, 1.04, l)); }
+  const alp = 1 - smooth(ALBA.r * 0.95, ALBA.r * 1.5, Math.hypot(x - ALBA.x, z - ALBA.z)); if (alp > 0) { c = mix(c, [0.38, 0.68, 0.26], alp * 0.7 * smooth(3, 7, h) * smooth(0.7, 0.4, slope)); c = mix(c, ROCK, alp * Math.max(smooth(0.55, 0.95, slope), smooth(38, 66, h + noise(x / 16, z / 16) * 20))); c = mix(c, SNOW, alp * smooth(0, 1, (h + noise(x / 13, z / 13) * 26 - 78) / 26 - smooth(0.9, 2, slope) * 0.75)); const l = Math.hypot((x - LAKE.x) / LAKE.rx, (z - LAKE.z) / LAKE.rz); c = mix(c, [0.62, 0.6, 0.54], smooth(1.18, 1.04, l)); const bk = brookAt(x, z); if (bk) c = mix(c, [0.56, 0.54, 0.5], smooth(6.5, 3.5, bk.d)); }
   c = mix(c, SNOW, (1 - alp) * smooth(94, 104, h + noise(x / 11, z / 11) * 12) * (1 - 0.6 * smooth(0.9, 1.6, slope)));
   for (const p of PADS) if (p.ground === 'concrete' && Math.abs(x - p.x) < p.hx + 2 && Math.abs(z - p.z) < p.hz + 2) c = CONC;
   const n = 0.93 + noise(x / 5, z / 5) * 0.14;

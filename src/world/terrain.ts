@@ -1,5 +1,5 @@
 import { clamp, eroded, fbm, lerp, noise, smooth } from '../core/math';
-import { ALBA, CELL, CIRCUIT_WIDTH, COAST, GRID, HALF, ISLET, LAKE, NODES, PADS, PEAK } from './layout';
+import { brookAt, ALBA, CELL, CIRCUIT_WIDTH, COAST, GRID, HALF, ISLET, LAKE, NODES, PADS, PEAK } from './layout';
 import { circuitLine, roads } from './roads';
 
 const superR = (x: number, z: number) => Math.sqrt(Math.sqrt(x ** 4 + z ** 4));
@@ -31,6 +31,7 @@ export function baseHeight(x: number, z: number): number {
   if (id < ISLET.r * 2.2) h = Math.max(h, lerp(13, -46, smooth(0, ISLET.r * 2.2, id)) + 2 * noise(x / 18, z / 18));
   for (const p of PADS) { const d = padDist(x, z, p); if (d < p.margin) h = lerp(p.h, h, smooth(0, p.margin, d)); }
   const ld = Math.hypot((x - LAKE.x) / LAKE.rx, (z - LAKE.z) / LAKE.rz); if (ld < 1.2) h -= 4.2 * smooth(1.18, 0.6, ld);
+  const bk = brookAt(x, z); if (bk && bk.d < 13 && ld > 0.95) h = lerp(Math.min(h, bk.y - 1), h, smooth(2.5, 13, bk.d));
   return h;
 }
 

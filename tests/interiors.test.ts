@@ -12,7 +12,7 @@ describe('cabin themes', () => {
   it('give every car, truck, aircraft and boat its own', () => { const need = DEF_LIST.filter((d) => d.cls !== 'bike' && d.id !== 'jetski' && !('rider' in d)).map((d) => d.id), missing = need.filter((id) => !themeOf(id)); expect(missing).toEqual([]); });
   it('have different names and colours', () => { const all = Object.values(THEMES), look = all.map((t) => [t.top, t.seat, t.trim, t.wheel].join('|')); expect(new Set(all.map((t) => t.name)).size).toBe(all.length); expect(new Set(look).size).toBe(all.length); });
   it('keep the road in view and build a wheel for everyone who needs one', () => {
-    for (const [id, t] of Object.entries(THEMES)) { const g = new Geo(), lit = furnish(g, room, t), n = g.n; expect(n, id).toBeGreaterThan(50); expect(lit.some((p) => p.use === 'cluster'), id).toBe(true); for (let i = 0; i < n * 3; i++) expect(Number.isFinite(g.pos[i])).toBe(true);
+    for (const [id, t] of Object.entries(THEMES)) { const g = new Geo(), lit = furnish(g, room, t), n = g.n; expect(n, id).toBeGreaterThan(50); expect(lit.some((p) => p.use === 'cluster'), id).toBe(true); let bad = 0; for (let i = 0; i < n * 3; i++) if (!Number.isFinite(g.pos[i])) bad++; expect(bad, id).toBe(0);
       const idx = Array.from(g.idx.subarray(0, g.t)), part = { pos: g.pos, idx: Uint16Array.from(idx) } as unknown as Part; expect(cast(part, eye, { x: 0, y: -0.02, z: 1 }, 5), id).toBe(Infinity); const w = new Geo(); steering(w, t, 0.185); expect(w.n > 0, id).toBe(t.wheel !== 'none'); }
   });
 });

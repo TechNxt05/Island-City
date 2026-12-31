@@ -6,6 +6,7 @@ import { pick, rng } from '../core/math';
 import { BLOCKS, CITY_X, CITY_Z, IND_X, IND_Z, SUB_X, SUB_Z, isDowntown } from './layout';
 import { halo, meridian, skyline, twist } from './towers';
 import type { Statics } from './statics';
+import { OLD_TOWN, inNeonRow, inOldTown } from './quarters';
 
 const SHOPS = 'abcdefghijkn'.split('').map((c) => `com/building-${c}`);
 const TOWERS = ['com/building-l', 'com/building-m', 'com/building-n', ...'abcde'.split('').map((c) => `com/building-skyscraper-${c}`)];
@@ -36,8 +37,26 @@ function slab(s: Statics, cx: number, cz: number, hx: number, hz: number, h: num
   if (inner !== PAVE) s.both(cx, cz, (g) => { const a = hx - walk, b = hz - walk, Y = y + 0.03; g.quad({ x: cx - a, y: Y, z: cz + b }, { x: cx + a, y: Y, z: cz + b }, { x: cx + a, y: Y, z: cz - b }, { x: cx - a, y: Y, z: cz - b }, inner); });
 }
 function lamp(s: Statics, x: number, z: number, y: number, nx: number, nz: number) {
+  if (inOldTown(x, z)) return oldLamp(s, x, z, y, nx, nz);
   const g = s.near(x, z); g.cyl(x, y, z, 0.11, 0.07, 6.6, DARK, { seg: 6 }); g.box(x + nx * 1.1, y + 6.6, z + nz * 1.1, Math.abs(nx) * 1.2 + 0.09, 0.07, Math.abs(nz) * 1.2 + 0.09, DARK); g.box(x + nx * 2, y + 6.5, z + nz * 2, 0.3, 0.06, 0.3, [255, 244, 214]);
   s.phys.cylinder(x, y + 1.5, z, 1.5, 0.14); lamps.push({ x: x + nx * 2, z: z + nz * 2, y: y + 6.4 });
+}
+/** Kaleido Row has lanterns where other streets have trees. */
+const bare = { model() {} } as unknown as Statics;
+/** A cast iron post with two lanterns. */
+function oldLamp(s: Statics, x: number, z: number, y: number, nx: number, nz: number) {
+  const g = s.near(x, z), I: RGB = [28, 40, 38]; g.cyl(x, y, z, 0.26, 0.2, 0.5, I, { seg: 8 }); g.cyl(x, y + 0.5, z, 0.13, 0.07, 3.6, I, { seg: 8 }); g.ball(x, y + 1.3, z, 0.15, 0.1, 0.15, I, { seg: 8 }); g.ball(x, y + 4.1, z, 0.13, 0.13, 0.13, I, { seg: 8 }); g.box(x, y + 4.15, z, Math.abs(nx) * 0.85 + 0.035, 0.035, Math.abs(nz) * 0.85 + 0.035, I); g.cyl(x, y + 4.1, z, 0.05, 0.02, 1.3, I, { seg: 6 });
+  for (const k of [-1, 1]) { const a = x + nx * 0.85 * k, b = z + nz * 0.85 * k; g.cyl(a, y + 4.1, b, 0.13, 0.22, 0.5, [255, 236, 190], { seg: 6, flag: 252 }); g.cyl(a, y + 4.6, b, 0.27, 0.05, 0.24, I, { seg: 6 }); g.cyl(a, y + 4.02, b, 0.06, 0.14, 0.08, I, { seg: 6 }); }
+  s.phys.cylinder(x, y + 1.5, z, 1.5, 0.2); lamps.push({ x: x + nx * 0.6, z: z + nz * 0.6, y: y + 4.4 });
+}
+/** Café tables under parasols and flower tubs along Auberon Avenue. */
+export function buildAvenue(s: Statics) {
+  const Y = 6 + SLAB, z = OLD_TOWN.street;
+  const r = rng(63), IRON: RGB = [30, 34, 36], SUN: RGB[] = [[156, 36, 46], [240, 232, 214], [32, 82, 68]];
+  for (const side of [-1, 1]) for (let x = OLD_TOWN.x0 + 24; x < OLD_TOWN.x1 - 20; x += 7.4) { if (Math.abs(x + 180) < 14 || (side > 0 && x > -180) || r() < 0.18) continue; const q = z + side * 10.1, g = s.near(x, q);
+    if (r() < 0.62) { g.cyl(x, Y, q, 0.24, 0.2, 0.04, IRON, { seg: 8 }); g.cyl(x, Y, q, 0.03, 0.03, 0.72, IRON, { seg: 6 }); g.cyl(x, Y + 0.72, q, 0.36, 0.36, 0.035, [236, 232, 224], { seg: 14 }); s.phys.cylinder(x, Y + 0.4, q, 0.4, 0.36); for (const k of [-1, 1]) { const c = x + k * 0.68; g.cyl(c, Y + 0.44, q, 0.21, 0.21, 0.04, [170, 122, 78], { seg: 10 }); for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) g.box(c + a * 0.14, Y + 0.22, q + b * 0.14, 0.014, 0.22, 0.014, IRON); g.box(c + k * 0.2, Y + 0.72, q, 0.015, 0.27, 0.18, [170, 122, 78]); } const p = SUN[Math.floor(r() * 3)]; g.cyl(x, Y + 0.75, q, 0.025, 0.025, 1.75, [230, 226, 216], { seg: 6 }); g.cyl(x, Y + 2.12, q, 1.3, 0.05, 0.5, p, { seg: 8 }); g.cyl(x, Y + 0.76, q, 0.06, 0.04, 0.14, [214, 70, 84], { seg: 6 }); }
+    else { g.cyl(x, Y, q, 0.3, 0.4, 0.55, [176, 104, 72], { seg: 12 }); s.phys.cylinder(x, Y + 0.4, q, 0.4, 0.4); for (let i = 0; i < 16; i++) { const a = r() * 6.28, d = r() * 0.36, c = 0.08 + r() * 0.07; g.ball(x + Math.cos(a) * d, Y + 0.6 + r() * 0.35, q + Math.sin(a) * d, c, c, c, i % 2 ? ([[222, 56, 84], [246, 150, 176], [250, 244, 236]] as RGB[])[i % 3] : [66, 120, 58], { seg: 5 }); } }
+  }
 }
 /** Bins, hydrants, post boxes, meters, planters, a bus shelter and drains along one side of a block. */
 function furniture(s: Statics, cx: number, cz: number, y: number, k: number, r: () => number, busy: boolean) {
@@ -81,7 +100,7 @@ export function buildCity(s: Statics) {
     // Street furniture along the kerb.
     for (let k = 0; k < 4; k++) { const S = SIDE[k]; for (const a of [-36, 0, 36]) { const x = cx + S.nx * 52.8 + (k % 2 ? 0 : a), z = cz + S.nz * 52.8 + (k % 2 ? a : 0); lamp(s, x, z, Y, S.nx, S.nz); }
       furniture(s, cx, cz, Y, k, rng(i * 97 + j * 31 + k * 7 + 5), (i + j * 2 + k) % 5 === 0);
-      for (const a of [-45, -24, -12, 12, 24, 45]) { const x = cx + S.nx * 52 + (k % 2 ? 0 : a), z = cz + S.nz * 52 + (k % 2 ? a : 0); if (r() < 0.62) s.model(pick(r, ['nature/tree_default', 'nature/tree_oak', 'nature/tree_detailed']), { x, y: Y, z, yaw: r() * 6, s: 3.4 + r() * 1.2 }, { far: 'none', collide: 'trunk' }); }
+      for (const a of [-45, -24, -12, 12, 24, 45]) { const x = cx + S.nx * 52 + (k % 2 ? 0 : a), z = cz + S.nz * 52 + (k % 2 ? a : 0); if (r() < 0.62) (inNeonRow(x, z) ? bare : s).model(pick(r, ['nature/tree_default', 'nature/tree_oak', 'nature/tree_detailed']), { x, y: Y, z, yaw: r() * 6, s: 3.4 + r() * 1.2 }, { far: 'none', collide: 'trunk' }); }
       for (const a of [-30, 18, 30]) if (r() < 0.55) parking.push({ x: cx + S.nx * 55.2 + (k % 2 ? 0 : a), z: cz + S.nz * 55.2 + (k % 2 ? a : 0), yaw: k % 2 ? (S.nx > 0 ? 0 : Math.PI) : S.nz > 0 ? -Math.PI / 2 : Math.PI / 2, zone: 'city' });
     }
     if (kind === 'park') { park(s, cx, cz, Y, r); continue; }

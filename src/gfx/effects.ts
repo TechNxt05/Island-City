@@ -1,4 +1,5 @@
 // Optional extras. This file is only downloaded when one of them is switched on.
+import { lakeNear } from '../world/layout';
 import { DefaultRenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline';
 import { MirrorTexture } from '@babylonjs/core/Materials/Textures/mirrorTexture';
 import { Constants } from '@babylonjs/core/Engines/constants';
@@ -90,10 +91,10 @@ export class Effects {
     if (this.speed) { const want = Math.min(1, Math.max(0, (v - 20) / 34)); this.rush += (want - this.rush) * Math.min(1, dt * 3); }
     if (this.rays) { const e = this.cam.position, s = this.sky, p = Vector3.Project(new Vector3(e.x + s.dir.x * 500, e.y + s.dir.y * 500, e.z + s.dir.z * 500), Matrix.IdentityReadOnly, this.scene.getTransformMatrix(), this.cam.viewport), f = this.cam.getTarget().subtract(e).normalize(), facing = Vector3.Dot(f, s.dir); this.sun.set(p.x, 1 - p.y, Math.max(0, (facing - 0.2) / 0.8) * (1 - s.night) * (1 - s.wet) * (s.indoor || s.underwater ? 0 : 1)); }
     if (this.mirror) {
-      const en = this.scene.getEngine(), s = this.sky, near = !s.indoor && this.cam.position.y > 0 && this.water.near(this.cam.position), floor = s.indoor ? 60 + s.storey : ground, on = s.indoor ? 0.75 : !near && s.wet > 0.15 && !s.underwater ? s.wet : 0;
+      const en = this.scene.getEngine(), s = this.sky, near = !s.indoor && this.cam.position.y > 0 && this.water.near(this.cam.position), lake = s.indoor || s.underwater || this.cam.position.y > 60 ? 0 : lakeNear(this.cam.position.x, this.cam.position.z), floor = s.indoor ? 60 + s.storey : lake || ground, on = s.indoor ? 0.75 : lake ? 1 : !near && s.wet > 0.15 && !s.underwater ? s.wet : 0;
       env.vec('eMir', on, floor, 1 / en.getRenderWidth(), 1 / en.getRenderHeight()); this.mirror.mirrorPlane.d = near ? 0 : floor + 0.01;
       this.t -= dt; if (this.t <= 0 || this.inside !== s.indoor) { this.t = 0.4; this.inside = s.indoor; const e = this.cam.position, sky = this.scene.getMeshByName('sky'), far = (m: AbstractMesh, d: number) => m.isEnabled() && Vector3.Distance(m.getBoundingInfo().boundingSphere.centerWorld, e) < d + Math.min(60, m.getBoundingInfo().boundingSphere.radiusWorld);
-        this.mirror.renderList = near ? [...(sky ? [sky] : []), ...this.cells.filter((m) => far(m, 380))] : on ? this.scene.meshes.filter((m) => m === sky ? !s.indoor : m.isVisible && !!m.material && !this.water.owns(m) && (m.alwaysSelectAsActiveMesh ? m.isEnabled() : far(m, s.indoor ? 45 : 150))) : []; this.water.mirrorOn = near; }
+        this.mirror.renderList = near ? [...(sky ? [sky] : []), ...this.cells.filter((m) => far(m, 380))] : on ? this.scene.meshes.filter((m) => m === sky ? !s.indoor : m.isVisible && !!m.material && !this.water.owns(m) && (m.alwaysSelectAsActiveMesh ? m.isEnabled() : far(m, s.indoor ? 45 : lake ? 420 : 150))) : []; this.water.mirrorOn = near; }
     }
   }
 }

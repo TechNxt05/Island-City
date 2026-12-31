@@ -1,3 +1,4 @@
+import { NEON_ROW, OLD_TOWN, inNeonRow, inOldTown } from './quarters';
 import type { V2 } from '../core/math';
 import { HAL, HAL_PLACES, lifted, POOLS as HAL_POOLS, hal, halRegion, inHal, inNacre } from '../resort/isleplan';
 import { GANGWAY, SHIP, SHIP_POOL, aboard, onShip } from '../resort/plan';
@@ -31,6 +32,12 @@ export const CLUB = { ...padAt('beachclub'), hx: 7, hz: 4, top: padAt('beachclub
 /** Mount Alba, the sharp snowy peak, and the lake at its foot. */
 export const ALBA = { x: 520, z: -776, r: 225, h: 262 };
 export const LAKE = { x: 314, z: -690, rx: 48, rz: 32, y: 8.62 };
+/** The brook that runs from Mirror Lake down its valley to the northern shore: x, z and the height of the water. */
+export const BROOK: [number, number, number][] = [[268, -704, 8.6], [252, -709, 8.5], [236, -713, 7.7], [220, -719, 6.4], [205, -729, 5.2], [194, -742, 4.4], [186, -760, 4.0], [179, -782, 3.8], [173, -806, 3.6], [175, -832, 3.3], [181, -858, 2.7], [185, -882, 1.5], [188, -906, 0.5], [190, -930, 0.1]];
+/** Distance to the brook and the height of its water at the nearest spot. */
+export function brookAt(x: number, z: number) {
+  if (x < 150 || x > 290 || z < -945 || z > -685) return null; let d = 1e9, y = 0; for (let i = 1; i < BROOK.length; i++) { const [ax, az, ay] = BROOK[i - 1], [bx, bz, by] = BROOK[i], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))), q = Math.hypot(x - ax - dx * t, z - az - dz * t); if (q < d) { d = q; y = ay + (by - ay) * t; } } return { d, y };
+}
 /** Chalets: place, heading and size. */
 export const ALPS: [number, number, number, number][] = [[268, -634, 0.35, 1], [292, -628, 0.1, 1.15], [368, -621, -0.2, 1], [394, -628, -0.35, 1.1], [404, -690, -1.5, 1], [398, -716, -1.4, 1.1], [256, -690, 1.5, 1.05]];
 /** The cable car: height is that of the cable at each station. */
@@ -174,6 +181,7 @@ export function regionAt(x: number, z: number): string {
   if (x > 690 && x < 915 && Math.abs((x - 664.5) * 0.5 - (z - 692.6) * 0.866) < 14) return 'Lantern Bridge';
   if (x > 340 && x < 870 && z > -560 && z < -20) return 'Island Raceway';
   if (x > 440 && z > 130 && z < 560) return x > 830 ? 'Harbour' : 'Industrial District';
+  if (inNeonRow(x, z)) return NEON_ROW.name; if (inOldTown(x, z) || (x > OLD_TOWN.x0 && x < OLD_TOWN.x1 && Math.abs(z - OLD_TOWN.street) < 13)) return OLD_TOWN.name;
   if (Math.abs(x) < 330 && z > -110 && z < 430) return Math.abs(x) < 190 && z > 20 && z < 300 ? 'Downtown' : 'City Outskirts';
   if (x > -355 && x < 235 && z > -375 && z <= -110) return 'Maple Suburb';
   if (x < -480 && z > -230 && z < 530) return 'Airport';
@@ -205,3 +213,6 @@ export const JUMPS = [{ x: -300, z: 730, yaw: HP }, { x: 118, z: 735, yaw: -HP }
 export const TREASURE: { x: number; z: number; y?: number }[] = [{ x: 0, z: 232 }, { x: -640, z: -428 }, { x: -158, z: -744 }, { x: 963, z: 868 }, { x: 180, z: 1004 }, { x: -200, z: 953 }, { x: 1012, z: 338 }, { x: 806, z: 278 }, { x: -540, z: 128 }, { x: 556, z: 1075, y: -1 }, { x: 700, z: 1050, y: -1 }, { x: -820, z: 60 }, { x: 610, z: -300 }, { x: -420, z: 566 }, { x: 240, z: -20 }];
 /** Craft that wait at the airfield and marina, free for anyone bold enough. */
 export const AMBIENT: { def: string; x: number; z: number; yaw: number; paint?: string }[] = [{ def: 'heli', x: -590, z: -80, yaw: -HP, paint: '#2f6fd0' }, { def: 'prop', x: -582, z: 40, yaw: -HP, paint: '#d8433f' }, { def: 'prop', x: -582, z: 2, yaw: -HP, paint: '#2fa36b' }, { def: 'jet', x: -585, z: 250, yaw: Math.PI, paint: '#f4f4f6' }, { def: 'cargoheli', x: -590, z: 395, yaw: -HP, paint: '#f0b429' }, { def: 'speedboat', x: -190, z: 880, yaw: 0 }, { def: 'raceboat', x: -212, z: 880, yaw: 0 }, { def: 'jetski', x: -190, z: 905, yaw: 0, paint: '#f0b429' }, { def: 'jetski', x: 165, z: 905, yaw: 0, paint: '#d8433f' }, { def: 'fishing', x: -212, z: 905, yaw: 0 }, { def: 'sub', x: 985, z: 372, yaw: 0 }, { def: 'formula', x: 584, z: -66, yaw: HP, paint: '#d8433f' }, { def: 'dirtbike', x: -632, z: -436, yaw: 0, paint: '#2fa36b' }, { def: 'tractor', x: 90, z: 470, yaw: 1 }, { def: 'limo', x: 21, z: 562, yaw: 0.5, paint: '#1a1a1f' }, { def: 'hyper', x: -399, z: 756, yaw: 0.6, paint: '#1f5fd0' }, { def: 'sports', x: -407, z: 760, yaw: 0.6, paint: '#f4f4f6' }, { def: 'suvlux', x: 156, z: -598, yaw: 0.6, paint: '#20302a' }, ...DINO_AMBIENT];
+
+/** Height of a still lake close by, or 0. */
+export const lakeNear = (x: number, z: number) => (Math.hypot(x - LAKE.x, z - LAKE.z) < 130 ? LAKE.y : Math.hypot(x - VEY.x - TARN.x, z - VEY.z - TARN.z) < 100 ? TARN.y : 0);

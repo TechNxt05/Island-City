@@ -65,7 +65,7 @@ export class Sky {
   viewDist = 900;
   /** How hard it blows, 0 to 1, and how thick the fog is. */
   gale = 0; haze = 0; /** 1 where the camera stands high enough for rain to fall as snow. */ cold = 0; /** Called when lightning strikes: heading, and distance in metres. */ onBolt: ((a: number, d: number) => void) | null = null; private boltT = 6; private since = 9; private bolt = new Vector3(); /** Gentle light for people who asked their device for less motion. */ private calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  private range: Range; private cloud = 0.25; private rainT = 0; /** How much snow lies on the ground, and whether it is snowing, from 0 to 1. */ cover = 0; flurry = 0; private mat: ShaderMaterial; private t = 0;
+  private range: Range; private cloud = 0.25; private rainT = 0; /** How much snow lies on the ground, and whether it is snowing, from 0 to 1. */ cover = 0; flurry = 0; /** Light thrown back by glass towers. */ glint = true; private mat: ShaderMaterial; private t = 0;
   constructor(private scene: Scene) {
     this.sun = new DirectionalLight('sun', new Vector3(-1, -2, -1), scene); this.hemi = new HemisphericLight('hemi', new Vector3(0, 1, 0), scene);
     this.sun.specular = new Color3(0.7, 0.7, 0.7); this.hemi.specular = Color3.Black();
@@ -84,7 +84,7 @@ export class Sky {
   /** Colour grading for the hour and weather, plus the light every shader reads. */
   private mood(top: Color3, hor: Color3, sun: Color3) {
     const h = this.hour, gold = Math.max(1 - Math.abs(h - 6.6) / 1.5, 1 - Math.abs(h - 18.3) / 1.7, 0) * (1 - this.rainT), n = this.night, r = this.rainT, wet = this.indoor || this.underwater ? 0 : this.wet * (1 - this.flurry);
-    env.color('eTop', top); env.color('eHor', hor, this.indoor || this.underwater || !this.detail ? 0 : clamp(1 - Math.abs(this.cloud - 0.42) * 1.5, 0, 1) * (1 - r) * (1 - this.haze)); env.vec('eSnow', this.indoor || this.underwater ? 0 : this.cover, 0, 0); env.sun(this.dir, n); env.color('eSunC', this.underwater || this.indoor ? Color3.Black() : sun, wet);
+    env.color('eTop', top); env.color('eHor', hor, this.indoor || this.underwater || !this.detail ? 0 : clamp(1 - Math.abs(this.cloud - 0.42) * 1.5, 0, 1) * (1 - r) * (1 - this.haze)); env.vec('eSnow', this.indoor || this.underwater ? 0 : this.cover, this.detail && this.glint ? 1 : 0, 0); env.sun(this.dir, n); env.color('eSunC', this.underwater || this.indoor ? Color3.Black() : sun, wet);
     env.vec('eGrade', this.indoor ? 1 : 1.04 + gold * 0.04 + n * 0.12, (1.12 + gold * 0.1) * (1 - r * 0.26) * (1 - n * 0.1), this.indoor ? 0.2 : 0.48 - n * 0.22);
     env.vec('eLift', gold * 0.012 + r * 0.008, 0.004 + r * 0.012 + n * 0.006, 0.018 + n * 0.03 + r * 0.018 - gold * 0.006, this.indoor ? this.storey : 0); env.vec('eGain', 1.012 + gold * 0.05 - n * 0.06 - r * 0.03, 1 - gold * 0.005 - n * 0.02, 1 - gold * 0.07 + n * 0.06 + r * 0.03, this.club ? 1 : 0); env.vec('eCloud', this.t * 0.0016, this.t * 0.0011, this.detail && !this.indoor && !this.underwater ? 0.34 * (1 - r) * (1 - n * 0.6) : 0, 0.0011); const day = this.indoor ? 0 : (0.12 + 0.88 * (1 - n)) * (1 - r * 0.4); env.vec('eSea', (0.55 + this.sun.diffuse.r * 0.55) * day, (0.6 + this.sun.diffuse.g * 0.5) * day, (0.65 + this.sun.diffuse.b * 0.45) * day, this.underwater ? 1 : 0); env.push();
   }

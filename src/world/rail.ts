@@ -9,7 +9,8 @@ import { lamps } from './city';
 import type { Statics } from './statics';
 import { Passengers } from './passengers';
 
-const STEEL: RGB = [62, 74, 72], RUST: RGB = [104, 72, 56], RAIL: RGB = [156, 160, 164], TIE: RGB = [84, 68, 54], STONE: RGB = [186, 184, 176], WHITE: RGB = [236, 238, 236], DARK: RGB = [46, 50, 56], LIT: RGB = [255, 240, 206];
+/** Old iron, painted park green. */
+const STEEL: RGB = [58, 104, 82], RUST: RGB = [104, 72, 56], RAIL: RGB = [156, 160, 164], TIE: RGB = [84, 68, 54], STONE: RGB = [186, 184, 176], WHITE: RGB = [236, 238, 236], DARK: RGB = [46, 50, 56], LIT: RGB = [255, 240, 206];
 type Ground = (x: number, z: number) => number;
 
 /** Draws the track, its supports and its stations. `skip` keeps supports out of junctions, rivers and paths. */
@@ -22,6 +23,7 @@ export function buildLine(s: Statics, l: Line, ground: Ground, skip: (x: number,
       s.both(m.x, m.z, (g) => { drawBeam(g, beam(a, b, 1.75, -0.32, -0.2), DARK, { top: TIE }); for (const k of [-1.55, 1.55]) drawBeam(g, beam(a, b, 0.16, -1.35, -0.1, k), STEEL); });
       for (const k of [-0.72, 0.72]) drawBeam(near, beam(a, b, 0.05, -0.2, 0, k), RAIL); for (let k = 0; k < 6; k++) { const t = (k + 0.5) / 6, c = { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t }; near.box(c.x, a.y + (b.y - a.y) * t - 0.17, c.z, 1.3, 0.05, 0.14, TIE, { yaw: Math.atan2(b.x - a.x, b.z - a.z) }); }
       const q = pose(l, (i + 1) * l.step); for (const k of [-1, 1]) { const o = beside(q, 1, 0, 1.62 * k); near.box(o.x, q.y - 0.72, o.z, 0.02, 0.5, 0.09, RUST, { yaw: q.yaw }); }
+      /* lattice along both sides, like an old iron viaduct */ for (const k of [-1.78, 1.78]) { s.both(m.x, m.z, (g) => drawBeam(g, beam(a, b, 0.07, 0.86, 0.98, k), STEEL)); const w = Math.atan2(b.x - a.x, b.z - a.z), L = Math.hypot(b.x - a.x, b.z - a.z), c = Math.cos(w), d = Math.sin(w), at = (t: number, y: number) => ({ x: a.x + (b.x - a.x) * t + c * k, y: a.y + (b.y - a.y) * t + y, z: a.z + (b.z - a.z) * t - d * k }), parts = Math.max(1, Math.round(L / 1.5)); for (let e = 0; e < parts; e++) { tube(near, at(e / parts, -0.15), at((e + 1) / parts, 0.9), 0.035, STEEL, 4); tube(near, at(e / parts, 0.9), at((e + 1) / parts, -0.15), 0.035, STEEL, 4); } }
     }
   }
   for (let i = 0; i < n; i += 4) hull(s.phys, beam(P(i), P(Math.min(i + 4, n)), l.mono ? 0.42 : 1.75, l.mono ? -1.15 : -1.35, l.mono ? 0 : -0.2));

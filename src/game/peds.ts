@@ -1,3 +1,4 @@
+import { bustle } from '../world/quarters';
 import type { Game } from './game';
 import { Reel, face, type MoveDef, type Outcome } from './brawl';
 import type { Character } from '../entities/character';
@@ -34,7 +35,7 @@ export class Peds {
   /** Knocks a pedestrian over. Returns true on a knockout. */
   hit(p: Ped, dmg: number, ix: number, iy: number, iz: number) { p.hp -= dmg; p.vx += ix; p.vz += iz; p.vy = iy; if (p.hp <= 0 || iy > 3) { p.down = p.hp <= 0 ? 14 : 4; p.r.reset(); p.c.upper(''); p.c.act('fall_back', 1.3); if (p.hp <= 0) { this.g.bus.emit('ko', { at: { x: p.x, y: p.y, z: p.z }, cop: false }); return true; } } else { p.mode = rnd() < 0.35 ? 'fight' : 'flee'; p.t = 9; } return false; }
   update(dt: number) {
-    const g = this.g, f = g.focus, pl = g.player, night = g.sky.night, max = Math.round(g.preset.peds * this.density * (1 - night * 0.45) * (1 - g.sky.wet * 0.4)); this.timer -= dt; if (this.timer <= 0) { this.timer = 0.12; if (this.list.length < max && g.camera.eye.y < 60) this.spawn(this.list.length < 4 ? 15 : 45); }
+    const g = this.g, f = g.focus, pl = g.player, night = g.sky.night, max = Math.round(g.preset.peds * this.density * bustle(f.x, f.z, night) * (1 - night * 0.45) * (1 - g.sky.wet * 0.4)); this.timer -= dt; if (this.timer <= 0) { this.timer = 0.12; if (this.list.length < max && g.camera.eye.y < 60) this.spawn(this.list.length < 4 ? 15 : 45); }
     for (const p of [...this.list]) {
       const d = dist2(p.x, p.z, f.x, f.z); if (d > 150 || (p.down > 0 && p.hp <= 0 && p.down < 1 && !g.inView(p.x, p.z)) || (p.hp <= 0 && p.down < 0.1)) { this.drop(p); continue; } p.hitCd -= dt;
       // Vehicles knock people over.

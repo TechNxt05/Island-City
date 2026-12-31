@@ -20,6 +20,8 @@ export interface CarSpec {
   /** Extra grip away from tarmac, 0..1. */
   offroad: number;
   suspension?: number;
+  /** How stiff the springs are. Worked out from the car's grip when left out: racing cars ride hard, family cars ride soft. */
+  spring?: number;
   bike?: boolean;
 }
 export interface Controls { throttle: number; steer: number; brake: number; handbrake: boolean; boost?: boolean; /** Climb or dive, for aircraft and submarines. */ lift: number }
@@ -30,6 +32,14 @@ export interface Drivable {
   body: RAPIER.RigidBody; controls: Controls; speed: number; slip: number; grounded: number; power: number;
   step(dt: number): void; upright(): void; place(p: V3, yaw: number): void; dispose(): void;
 }
+
+/** What one tyre is doing: weight on it and forces in newtons, share of its grip in use, spring from 0 hanging to 1 squeezed. */
+export interface Tyre { load: number; drive: number; side: number; used: number; spring: number; touch: boolean }
+/** The world pulls a little harder than the real one, so jumps stay lively. */
+export const PULL = 14;
+/** A tyre pressed twice as hard grips less than twice as much, so weight thrown onto one end costs grip overall. */
+export const loadGrip = (load: number, usual: number) => clamp(1 - 0.11 * (load / usual - 1), 0.8, 1.08);
+export const springOf = (s: Pick<CarSpec, 'grip' | 'spring' | 'bike'>) => s.spring ?? (s.bike ? 34 : clamp(34 + (s.grip - 2.2) * 13, 30, 54));
 
 /** Wheel order: front left, front right, rear left, rear right. Left is +X when facing +Z. */
 export class CarBody implements Drivable {
@@ -47,6 +57,9 @@ export class CarBody implements Drivable {
   surface = 1;
   /** Scales engine output, reduced by damage. */
   power = 1;
+  readonly tyres: Tyre[] = [0, 1, 2, 3].map(() => ({ load: 0, drive: 0, side: 0, used: 0, spring: 0, touch: false }));
+  /** Push felt by the driver, in g: to the left and ahead. */
+  gSide = 0; gAhead = 0;
   private idle = 0;
 
   constructor(private phys: Physics, public spec: CarSpec, pos: V3, yaw = 0) {
@@ -68,10 +81,11 @@ export class CarBody implements Drivable {
     for (const [x, z] of [[tx, s.front], [-tx, s.front], [tx, s.rear], [-tx, s.rear]]) {
       this.vc.addWheel({ x, y: s.wheelR + rest * 0.75, z }, { x: 0, y: -1, z: 0 }, { x: -1, y: 0, z: 0 }, rest, s.wheelR);
     }
+    const stiff = springOf(s), damp = Math.sqrt(stiff / 34); // dampers matched to the springs
     for (let i = 0; i < 4; i++) {
-      this.vc.setWheelSuspensionStiffness(i, 34);
-      this.vc.setWheelSuspensionCompression(i, 3.4);
-      this.vc.setWheelSuspensionRelaxation(i, 4.4);
+      this.vc.setWheelSuspensionStiffness(i, stiff);
+      this.vc.setWheelSuspensionCompression(i, 3.4 * damp);
+      this.vc.setWheelSuspensionRelaxation(i, 4.4 * damp);
       this.vc.setWheelMaxSuspensionTravel(i, rest);
       this.vc.setWheelMaxSuspensionForce(i, s.mass * 60);
       this.vc.setWheelSideFrictionStiffness(i, 1);
@@ -113,17 +127,19 @@ export class CarBody implements Drivable {
 
     const front = s.drive !== 'rear', rear = s.drive !== 'front', n = (front ? 2 : 0) + (rear ? 2 : 0);
     const grip = s.grip * this.surface;
-    this.grounded = 0;
+    this.grounded = 0; const usual = (s.mass * PULL) / 4;
     for (let i = 0; i < 4; i++) {
+      const press = s.bike || !this.tyres[i].touch ? 1 : loadGrip(this.tyres[i].load, usual);
       const isFront = i < 2, driven = isFront ? front : rear;
       this.vc.setWheelSteering(i, isFront ? this.steerAngle : 0);
       this.vc.setWheelEngineForce(i, driven ? (drive * s.mass) / n : 0);
       const hb = c.handbrake && !isFront;
       this.vc.setWheelBrake(i, (hb ? s.brake * 0.6 : brake * (isFront ? 1.15 : 0.85)) * s.mass * dt * 0.25);
-      this.vc.setWheelFrictionSlip(i, hb ? grip * 0.42 : grip * (isFront ? 1 : 1.06));
+      this.vc.setWheelFrictionSlip(i, press * (hb ? grip * 0.42 : grip * (isFront ? 1 : 1.06)));
       if (this.vc.wheelIsInContact(i)) this.grounded++;
     }
     this.vc.updateVehicle(dt, undefined, GROUPS.hitSolid, (col) => col.parent()?.handle !== b.handle);
+    this.feel(dt);
     const after = b.linvel(), turn = b.angvel();
     if (!Number.isFinite(after.x + after.y + after.z + turn.x + turn.y + turn.z)) { b.setLinvel(vel, true); b.setAngvel({ x: 0, y: 0, z: 0 }, true); }
     if (!b.isEnabled()) b.setEnabled(true); // the engine switches off a body with an invalid speed
@@ -149,6 +165,11 @@ export class CarBody implements Drivable {
 
     this.idle = !active && v < 0.15 && this.grounded === 4 ? this.idle + dt : 0;
     if (this.idle > 1.2) { this.idle = 0; if (!this.jostled()) b.sleep(); }
+  }
+  /** Reads back what each tyre did in this step. */
+  private feel(dt: number) {
+    const rest = this.spec.suspension ?? 0.3; let a = 0, f = 0; for (let i = 0; i < 4; i++) { const t = this.tyres[i], vc = this.vc; t.touch = vc.wheelIsInContact(i) ?? false; t.load = t.touch ? vc.wheelSuspensionForce(i) ?? 0 : 0; t.drive = t.touch ? (vc.wheelForwardImpulse(i) ?? 0) / dt : 0; t.side = t.touch ? (vc.wheelSideImpulse(i) ?? 0) / dt : 0; const most = t.load * (vc.wheelFrictionSlip(i) ?? 1); t.used = most > 1 ? Math.min(1, Math.hypot(t.drive, t.side) / most) : 0; t.spring = clamp(1.25 - (vc.wheelSuspensionLength(i) ?? rest) / (rest * 1.6), 0, 1); a += t.side; f += t.drive; }
+    const k = Math.min(1, dt * 12), m = this.spec.mass * 9.81; this.gSide += (a / m - this.gSide) * k; this.gAhead += (f / m - this.gAhead) * k;
   }
   /** Touching something that is still moving or being driven. Resting then would switch off the suspension while the other one keeps this body awake. */
   private jostled() { let on = false; this.phys.world.contactPairsWith(this.collider, (c) => { const o = c.parent(); if (o && o.isDynamic() && !o.isSleeping()) on = true; }); return on; }

@@ -1,3 +1,4 @@
+import { inOldTown, outlines } from './quarters';
 import { Geo, type Place3, type RGB } from '../gfx/geo';
 import { part, size } from '../gfx/models';
 import type { Mesh, Scene } from '../gfx/babylon';
@@ -38,7 +39,7 @@ export class Statics {
       const k = typeof at.s === 'number' ? at.s : 1; plant(name, at.x, at.y, at.z, size(name)[1] * k, c.near, c.leaf, this.far(at.x, at.z), rng(Math.abs(Math.round(at.x * 7) * 31 + Math.round(at.z * 7) * 17) + 1)); if (o.collide) this.phys.cylinder(at.x, at.y + 2, at.z, 2, 0.32); return;
     }
     if (/^(com|sub|ind)\/building/.test(name)) {
-      const s = at.s ?? 1, [sx, sy, sz] = typeof s === 'number' ? [s, s, s] : s, [w, h, d] = size(name), yaw = at.yaw ?? 0, mx = ((p.min[0] + p.max[0]) / 2) * sx, mz = ((p.min[2] + p.max[2]) / 2) * sz, plot = { x: at.x + mx * Math.cos(yaw) + mz * Math.sin(yaw), y: at.y, z: at.z + mz * Math.cos(yaw) - mx * Math.sin(yaw), hx: (w * sx * 0.94) / 2, hz: (d * sz * 0.94) / 2, h: h * sy, yaw };
+      const s = at.s ?? 1, [sx, sy, sz] = typeof s === 'number' ? [s, s, s] : s, [w, h, d] = size(name), yaw = at.yaw ?? 0, mx = ((p.min[0] + p.max[0]) / 2) * sx, mz = ((p.min[2] + p.max[2]) / 2) * sz, plot = { x: at.x + mx * Math.cos(yaw) + mz * Math.sin(yaw), y: at.y, z: at.z + mz * Math.cos(yaw) - mx * Math.sin(yaw), hx: (w * sx * 0.94) / 2, hz: (d * sz * 0.94) / 2, h: h * sy, yaw }; if (kind === 'com' && inOldTown(plot.x, plot.z)) plot.h = Math.max(15.6, Math.min(22, plot.h + 3)); if (kind === 'com') { const c = Math.abs(Math.cos(yaw)), n = Math.abs(Math.sin(yaw)); outlines.push({ x: plot.x, z: plot.z, ex: plot.hx * c + plot.hz * n, ez: plot.hx * n + plot.hz * c, y: plot.y, h: plot.h }); }
       building(name, plot, o.wall ?? o.tint ?? [214, 208, 198], c.near, c.far, this.walls(plot.x, plot.z)); if (o.collide) this.phys.box(plot.x, plot.y + plot.h / 2, plot.z, plot.hx, plot.h / 2, plot.hz, yaw); return;
     }
     // Warm-coloured buildings read as brick, the rest as plaster.

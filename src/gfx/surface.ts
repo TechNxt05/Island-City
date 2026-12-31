@@ -152,7 +152,7 @@ vec3 roomE=vec3(0.);
 #ifdef K_WORLD
 #ifndef TONED
 if(eRoom.z>0.&&surf==0) surf=24;
-if(surf==29){ vec2 w=vPositionW.xz; float t=eMisc.x*.35; normalW=normalize(vec3((vnoise(w*.9+t)-.5)*.035+(vnoise(w*2.7-t)-.5)*.02,1.,(vnoise(w*.8+9.-t)-.5)*.035)); baseColor.rgb*=.8+.3*vnoise(w*.05); gloss=1.; rough=.04; f0=.06; }
+if(surf==29){ vec2 w=vPositionW.xz; float t=eMisc.x*.35; float cm=1./(1.+eyeD*.035); normalW=normalize(vec3(((vnoise(w*.9+t)-.5)*.035+(vnoise(w*2.7-t)-.5)*.02)*cm,1.,(vnoise(w*.8+9.-t)-.5)*.035*cm)); baseColor.rgb*=.8+.3*vnoise(w*.05); gloss=1.; rough=.04; f0=.06; }
 if(surf>20){ vec2 p=vPositionW.xz; float w=length(fwidth(p)),k=1.-smoothstep(.02,.12,w);
  if(surf==21){ vec2 q=p*vec2(5.6,.62); float row=floor(q.x); q.y+=hash2(vec2(row,3.))*7.; vec2 id=vec2(row,floor(q.y)),f=fract(q); float g=vnoise(vec2(p.x*70.,p.y*3.5)+id*13.)*.6+vnoise(vec2(p.x*24.,p.y*1.3)+id*5.)*.4,e=smoothstep(0.,.05,min(f.x,1.-f.x))*smoothstep(0.,.008,min(f.y,1.-f.y)); baseColor.rgb*=(.78+.36*hash2(id))*mix(.95,(.82+.3*g)*(.55+.45*e),k); gloss=.55; rough=.3; f0=.045; }
  else if(surf==22){ float n=vnoise(p*.55)+.5*vnoise(p*1.7+3.)+.25*vnoise(p*4.3),v=(smoothstep(.022,.0,abs(n-.92))+.5*smoothstep(.014,.0,abs(n-.62)))*(.35+.65*vnoise(p*2.3+7.)); vec2 f=abs(fract(p/1.2)-.5); float e=smoothstep(.5,.494,max(f.x,f.y)); baseColor.rgb*=(.9+.14*n-.2*v)*mix(.98,.7+.3*e,k); gloss=.95; rough=.1; f0=.07; }
@@ -284,6 +284,9 @@ if((i1==3||i2==3)&&an.y<max(an.x,an.z)*1.6){ vec2 qr; vec3 Tr=vec3(1,0,0); if(an
  normalW=normalize(normalW+T*nm.x+B*nm.y); rough=mix(.85,rl.z,near); }
 }
 #endif
+#ifdef K_ROAD
+/* rounded setts laid in arcs along Auberon Avenue */ if(abs(vPositionW.z-40.)<6.2&&vPositionW.x>-293.&&vPositionW.x<-67.&&abs(vPositionW.x+180.)>8.){ vec2 p=vPositionW.xz; baseColor.rgb=vec3(.50,.475,.45); float A=3.2,u=fract(p.x/A)-.5; vec2 q=vec2(p.x,p.y+(.25-u*u)*1.5)/vec2(.2,.17); q.x+=.5*mod(floor(q.y),2.); vec2 f=fract(q)-.5; float w=length(fwidth(q)),k=1.-smoothstep(.35,1.1,w),h=hash2(floor(q)),e=smoothstep(.5,.34,max(abs(f.x),abs(f.y))); baseColor.rgb*=mix(.86,(.42+.58*e)*(.72+.42*h),k)*(.82+.3*vnoise(p*.4)); baseColor.rgb*=mix(vec3(1.),vec3(1.06,1.,.92),h); normalW=normalize(normalW+vec3(f.x,0.,f.y)*(.9*k)*step(max(abs(f.x),abs(f.y)),.46)); rough=.42; gloss=.28; }
+#endif
 #ifdef K_FACADE
 if(facG>0.){ gloss=max(gloss,facG*1.3); f0=.12; rough=.2; }
 #endif
@@ -331,7 +334,11 @@ if(eRoom.z>0.){ vec2 rel=vPositionW.xz-eRoom.xy,d=max(eRoom.zw-abs(rel),0.),c=(f
 #ifdef K_LEAF
 { float th=pow(max(dot(-viewDirectionW,eSun.xyz),0.),3.); color.rgb+=baseColor.rgb*vec3(1.05,1.1,.55)*eSunC.rgb*(.10+.55*th)*clamp(aggShadow*2.-1.,0.,1.); }
 #endif
-{ vec3 V=viewDirectionW,H=normalize(V+eSun.xyz); float sunV=clamp(aggShadow*2.-1.,0.,1.),floor0=0.,cs=eCloud.z*smoothstep(.5,.68,texture2D(cloudT,(vPositionW.xz+eSun.xz/max(eSun.y,.2)*160.)*eCloud.w+eCloud.xy).r); color.rgb*=1.-cs*sunV; sunV*=1.-cs*1.6; /* shadow of a passing cloud */ float ex=mix(160.,6.,rough*rough);
+{ vec3 V=viewDirectionW,H=normalize(V+eSun.xyz); float sunV=clamp(aggShadow*2.-1.,0.,1.),floor0=0.,cs=eCloud.z*smoothstep(.5,.68,texture2D(cloudT,(vPositionW.xz+eSun.xz/max(eSun.y,.2)*160.)*eCloud.w+eCloud.xy).r); color.rgb*=1.-cs*sunV; sunV*=1.-cs*1.6; /* shadow of a passing cloud */
+#if defined(K_ROAD) || defined(K_FACADE) || (defined(K_WORLD) && !defined(TONED))
+/* sunlight thrown back by the glass towers lands as bright, wavering window shapes in the shade below */ if(eSnow.y>.5&&eRoom.z<=0.&&eSun.w<.6&&vPositionW.y>4.&&abs(vPositionW.x)<200.&&abs(vPositionW.z-160.)<150.){ vec2 sd=normalize(eSun.xz+1e-4),q=vec2(dot(vPositionW.xz,vec2(-sd.y,sd.x)),dot(vPositionW.xz,sd)*.55+vPositionW.y*1.1); float zone=smoothstep(.46,.62,vnoise(q*vec2(.06,.05)+7.)); if(zone>0.){ q+=(vec2(vnoise(q*.8),vnoise(q*.8+19.))-.5)*.9; vec2 f=abs(fract(q/vec2(1.9,2.7))-.5); float pane=smoothstep(.45,.30,max(f.x,f.y))*(.45+.75*vnoise(q*1.9)); color.rgb+=baseColor.rgb*eSunC.rgb*vec3(1.,.97,.88)*pane*zone*(1.-sunV)*(1.-cs)*(1.-eSunC.w)*(1.-eSun.w)*.85; } }
+#endif
+ float ex=mix(160.,6.,rough*rough);
 #ifdef K_PERSON
 { float nv=max(dot(normalW,V),0.),rm=pow(1.-nv,3.); vec3 lit=eSunC.rgb*sunV*(1.-eSun.w*.6);
  if(eRoom.z>0.){ color.rgb*=.78+.40*(normalW.y*.5+.5); lit=eMood.rgb*.55; }
@@ -377,7 +384,11 @@ if(surf==29){ sk=skyAt(R)+sunHaze(R);
 #if defined(K_WORLD) && !defined(TONED)
 { vec4 hp=heaps(R,normalW.xz*2.); sk=mix(sk,hp.rgb,hp.a*.92); }
 #endif
- vec2 o=vec2(520.,-776.)-vPositionW.xz; float L=length(R.xz)+.001,t=dot(o,R.xz)/L; if(t>0.&&R.y>.0){ float b=length(o-R.xz/L*t),y=vPositionW.y+R.y/L*t,j=vnoise(vec2(b*.05,y*.05)+3.)*34.-17.,top=246.*pow(max(0.,1.-b/259.),1.9)+j; float k=smoothstep(-3.,3.,top-y); vec3 mt=mix(vec3(.30,.33,.30),mix(vec3(.42,.41,.42),vec3(.93,.95,1.),smoothstep(66.,96.,y+j)),smoothstep(30.,52.,y+j)); mt*=eSunC.rgb*.55+eHor.rgb*.42; sk=mix(sk,mix(mt,eHor.rgb,.15),k); } fr=max(fr,.30)*(1.-.35*eSun.w); }
+ vec2 o=vec2(520.,-776.)-vPositionW.xz; float L=length(R.xz)+.001,t=dot(o,R.xz)/L; if(t>0.&&R.y>.0){ float b=length(o-R.xz/L*t),y=vPositionW.y+R.y/L*t,j=vnoise(vec2(b*.05,y*.05)+3.)*34.-17.,top=246.*pow(max(0.,1.-b/259.),1.9)+j; /* the far range and the wood on the shore */ { float az=atan(R.z,R.x),rg=smoothstep(.1,-.5,R.z/L)*(.10+.13*vnoise(vec2(az*7.,3.))+.05*vnoise(vec2(az*23.,9.))),up=R.y/L; sk=mix(sk,mix(eHor.rgb*.85,mix(vec3(.40,.46,.54),vec3(.93,.95,1.),smoothstep(.08,.16,up+.05*vnoise(vec2(az*40.,up*60.))))*(eSunC.rgb*.5+eHor.rgb*.4),.8),smoothstep(.004,-.004,up-rg)); float tr=.035+.05*vnoise(vec2(az*11.,1.))+.05*vnoise(vec2(az*95.,5.))+.02*vnoise(vec2(az*210.,2.)); sk=mix(sk,vec3(.10,.17,.09)*(eSunC.rgb*.5+eHor.rgb*.5),smoothstep(.006,-.006,up-tr)*.85); } float k=smoothstep(-3.,3.,top-y); vec3 mt=mix(vec3(.30,.33,.30),mix(vec3(.42,.41,.42),vec3(.93,.95,1.),smoothstep(66.,96.,y+j)),smoothstep(30.,52.,y+j)); mt*=eSunC.rgb*.75+eHor.rgb*.5; sk=mix(sk,mix(mt,eHor.rgb,.15),k); } fr=max(fr,mix(.32,.92,pow(1.-max(viewDirectionW.y,0.),3.)))*(1.-.35*eSun.w); 
+#ifdef MIRRORS
+if(eMir.x>0.&&abs(vPositionW.y-eMir.y)<.2){ vec4 mr=texture2D(mirT,gl_FragCoord.xy*eMir.zw+normalW.xz*vec2(.5,.9)); sk=mix(sk,mr.rgb,mr.a*eMir.x); }
+#endif
+ }
 if(surf==1) sk*=.8+.35*vnoise(R.xz*3.+vPositionW.xz*.05); color.rgb=mix(color.rgb,sk,clamp(fr*gloss,0.,1.)); }
 #ifdef K_DECOR
 color.rgb+=lampS;
