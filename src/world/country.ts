@@ -13,6 +13,9 @@ export interface Parcel extends Plot { crop: Crop; seed: number }
 export interface Barn extends Plot { y: number; low: number; seed: number }
 export interface Country { cottages: Cottage[]; parcels: Parcel[]; barns: Barn[] }
 
+/** The seaside hotel and its pool garden. */
+export const BEACH_HOTEL = { hotel: { x: -60, z: 694 }, ground: { x: -60, z: 706, hx: 40, hz: 26, yaw: 0 } as Plot };
+
 const CROPS: Crop[] = ['wheat', 'lavender', 'corn', 'pasture', 'rape', 'vines', 'plough', 'orchard'];
 /** Spots that jobs, races and people use, kept open. */
 const KEEP: { x: number; z: number }[] = [...PLACES, ...JUMPS, ...TREASURE, ...AMBIENT, ...VIEWS, { x: 60, z: 752 }];
@@ -39,7 +42,7 @@ function roadMap() {
 
 let made: Country | null = null;
 export function country(): Country {
-  if (made) return made; const r = rng(4711), clear = roadMap(), cottages: Cottage[] = [], parcels: Parcel[] = [], barns: Barn[] = [], all: Plot[] = [];
+  if (made) return made; const r = rng(4711), clear = roadMap(), cottages: Cottage[] = [], parcels: Parcel[] = [], barns: Barn[] = [], all: Plot[] = [BEACH_HOTEL.ground];
   /** Fits a plot onto the land, or says no. `fall` is the most its corners may differ in height. */
   const fit = (p: Plot, gap: number, road: number, fall: number, keep: number) => {
     let lo = 1e9, hi = -1e9; const n = Math.max(1, Math.ceil(p.hx / 9)), m = Math.max(1, Math.ceil(p.hz / 9));

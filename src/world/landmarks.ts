@@ -3,27 +3,19 @@ import { rng, yawQuat, type V3 } from '../core/math';
 import { CIRCUIT_WIDTH, DECKS, JUMPS, ISLET, NODES, RUNWAY, WRECK } from './layout';
 import { circuitLine } from './roads';
 import { heightAt } from './terrain';
+import { buildModern } from './modern';
 import { lamps, stack } from './city';
 import type { Statics } from './statics';
 
 const WHITE: RGB = [240, 241, 245], GREY: RGB = [120, 122, 134], DARK: RGB = [66, 68, 78], RED: RGB = [214, 66, 58], BLUE: RGB = [70, 120, 200];
 const tilt = (rx: number, rz: number) => { const l = Math.hypot(1, rx, rz); return { x: rx / l, y: 0, z: rz / l, w: 1 / l }; };
 
-function hangar(s: Statics, x: number, z: number, y: number, col: RGB) {
-  // Open toward the runway (-x).
-  const L = 16, W = 15, H = 9;
-  s.solid(x + L, y + H / 2, z, 0.4, H / 2, W, WHITE); for (const k of [-1, 1]) s.solid(x, y + H / 2, z + k * W, L, H / 2, 0.4, WHITE);
-  s.solid(x, y + H + 0.4, z, L + 0.6, 0.4, W + 0.6, col, { top: col }); s.both(x, z, (g) => { g.box(x, y + H + 1.5, z, L, 0.9, W * 0.6, col); g.box(x, y + H + 2.8, z, L, 0.6, W * 0.3, col); });
-}
-
 export function buildLandmarks(s: Statics) {
   const r = rng(9);
   // Airport: terminal, tower, hangars.
   const A = 7;
-  s.solid(-545, A + 5, 215, 14, 5, 38, WHITE, { top: GREY }); s.solid(-545, A + 10.4, 215, 15, 0.5, 39, BLUE, { collide: false });
-  for (let k = -8; k <= 8; k++) for (const x of [-559.1, -530.9]) s.near(x, 215).box(x, A + 4.5, 215 + k * 4.4, 0.12, 2.8, 1.7, [120, 180, 238], { flag: 254 });
+  buildModern(s);
   s.both(-540, 120, (g) => { g.cyl(-540, A, 120, 3.4, 2.6, 24, WHITE, { seg: 10 }); g.cyl(-540, A + 24, 120, 3, 5.4, 2, GREY, { seg: 10 }); g.cyl(-540, A + 26, 120, 5.2, 5.6, 3.4, [110, 170, 230], { seg: 10, flag: 254 }); g.cyl(-540, A + 29.4, 120, 6, 5, 0.9, RED, { seg: 10 }); g.cyl(-540, A + 30, 120, 0.15, 0.05, 7, DARK); }); s.phys.cylinder(-540, A + 12, 120, 12, 3.4);
-  hangar(s, -545, 40, A, BLUE); hangar(s, -545, 2, A, RED); hangar(s, -545, -36, A, [92, 170, 120]);
   for (const [x, z] of [[-590, -80], [-590, 330]]) s.both(x, z, (g) => { g.cyl(x, A + 0.05, z, 11, 11, 0.06, [104, 106, 116], { seg: 24 }); g.box(x - 2.4, A + 0.14, z, 0.5, 0.02, 4, WHITE); g.box(x + 2.4, A + 0.14, z, 0.5, 0.02, 4, WHITE); g.box(x, A + 0.14, z, 2.4, 0.02, 0.5, WHITE); });
   s.model('racing/radarEquipment', { x: -500, y: A, z: 330, s: 9 }, { far: 'none', collide: true });
   for (let z = RUNWAY.z0; z <= RUNWAY.z1; z += 34) for (const k of [-1, 1]) { const x = RUNWAY.x + k * (RUNWAY.w / 2 + 1.5); s.near(x, z).box(x, A + 0.2, z, 0.18, 0.2, 0.18, [255, 226, 140], { flag: 254 }); }
@@ -105,10 +97,6 @@ function beach(s: Statics, r: () => number) {
     s.model(i % 2 ? 'com/detail-parasol-a' : 'com/detail-parasol-b', { x, y, z, s: 6 }, { far: 'none', tint: hex(['#ffffff', '#ffb0b0', '#b0d8ff', '#fff0a8'][i % 4]) });
     s.near(x, z).box(x + 1.6, y + 0.3, z, 0.4, 0.06, 1, i % 3 ? WHITE : BLUE, { q: yawQuat(r()) });
   }
-  // Resort hotel and pool.
-  const hx = -60, hz = 694, y = heightAt(hx, hz) - 0.4; s.solid(hx, y + 9, hz, 34, 9, 8, [250, 232, 204], { top: GREY }); s.solid(hx, y + 21, hz, 20, 3, 8, [250, 232, 204], { top: GREY });
-  for (let f = 0; f < 5; f++) for (let k = -7; k <= 7; k++) for (const d of [-8.1, 8.1]) s.near(hx, hz).box(hx + k * 4.4, y + 2.4 + f * 3.4, hz + d, 1.3, 1, 0.12, [118, 184, 236], { flag: 254 });
-  const py = heightAt(hx, hz + 24) + 0.25; s.both(hx, hz + 24, (g) => { g.box(hx, py - 0.4, hz + 24, 15, 0.5, 8, [232, 226, 212]); g.box(hx, py + 0.12, hz + 24, 12, 0.03, 5.5, [92, 196, 220]); }); s.phys.box(hx, py - 0.4, hz + 24, 15, 0.5, 8);
   // Pier stalls. The big wheel turns, so it is built separately.
   for (const [x, z, c] of [[160, 975, RED], [160, 995, BLUE], [200, 972, [240, 190, 70]], [200, 1000, [110, 190, 120]]] as [number, number, RGB][]) { s.solid(x, 4.9, z, 3, 1.5, 3, WHITE); s.both(x, z, (g) => g.cyl(x, 6.4, z, 4.4, 0.2, 2.4, c, { seg: 8 })); }
   for (let z = 775; z < 965; z += 24) for (const k of [-1, 1]) { const x = 180 + k * 8.4; s.near(x, z).cyl(x, 3.4, z, 0.1, 0.08, 4, DARK, { seg: 5 }); s.near(x, z).ball(x, 7.5, z, 0.32, 0.32, 0.32, [255, 238, 190], { seg: 6, flag: 254 }); lamps.push({ x, y: 7.4, z }); }

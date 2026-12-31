@@ -6,6 +6,7 @@ import { pick, rng } from '../core/math';
 import { BLOCKS, CITY_X, CITY_Z, IND_X, IND_Z, SUB_X, SUB_Z, isDowntown } from './layout';
 import { halo, meridian, skyline, twist } from './towers';
 import type { Statics } from './statics';
+import { courtyard, dressWorkshop } from './modern';
 import { BEACON, OLD_TOWN, inNeonRow, inOldTown } from './quarters';
 
 const SHOPS = 'abcdefghijkn'.split('').map((c) => `com/building-${c}`);
@@ -105,12 +106,12 @@ export function buildCity(s: Statics) {
     }
     if (kind === 'park') { park(s, cx, cz, Y, r); continue; }
     if (kind === 'parking') { lot(s, cx, cz, Y); continue; }
-    if (kind === 'police' || kind === 'hospital') { civic(s, cx, cz, Y, kind); perimeter(s, cx, cz, hx, hz, Y, r, SHOPS, () => 11, W, [2]); continue; }
-    if (kind === 'garage' || kind === 'dealer') { workshop(s, cx, cz, Y, kind); perimeter(s, cx, cz, hx, hz, Y, r, SHOPS, () => 11, W, [2]); continue; }
+    if (kind === 'police' || kind === 'hospital') { civic(s, cx, cz, Y, kind); perimeter(s, cx, cz, hx, hz, Y, r, SHOPS, () => 11, W, [2]); courtyard(s, cx, cz, Y, [0, 0], [{ x: cx, z: cz - 34, ex: 27, ez: 14 }]); continue; }
+    if (kind === 'garage' || kind === 'dealer') { workshop(s, cx, cz, Y, kind); perimeter(s, cx, cz, hx, hz, Y, r, SHOPS, () => 11, W, [2]); courtyard(s, cx, cz, Y, [0, 0], [{ x: cx, z: cz - 38, ex: kind === 'garage' ? 16 : 25, ez: 19 }]); continue; }
     const down = isDowntown(i, j);
     perimeter(s, cx, cz, hx, hz, Y, r, down ? [...TOWERS, ...TOWERS, ...SHOPS] : SHOPS, (n) => (/skyscraper/.test(n) ? 13.5 : 11), W);
     if (down) { const name = pick(r, TOWERS.slice(3)), wall = pick(r, WALLS), own = LANDMARK[`${i},${j}`]; if (own) own(s, cx, cz, Y); else s.model(name, { x: cx, y: Y, z: cz, yaw: 0, s: 15 }, { wall, collide: true }); }
-    else yard(s, cx, cz, Y, r);
+    else yard(s, cx, cz, Y, r); courtyard(s, cx, cz, Y, down ? [21, 21] : [19, 15]);
   }
 
   // Suburb: lawns, houses on both sides of each street.
@@ -142,7 +143,7 @@ function yard(s: Statics, cx: number, cz: number, y: number, r: () => number) {
   for (let k = 0; k < 6; k++) { const a = (k / 6) * 6.28 + r(), x = cx + Math.cos(a) * 21, z = cz + Math.sin(a) * 18; s.model(pick(r, ['nature/tree_oak', 'nature/tree_default', 'nature/tree_fat']), { x, y, z, yaw: a, s: 4 + r() * 2 }, { far: 'none', collide: 'trunk' }); }
 }
 export function stack(s: Statics, x: number, z: number, y: number, r: () => number) {
-  const n = 1 + Math.floor(r() * 3); for (let q = 0; q < n; q++) s.model(pick(r, ['ind/shipping-container-a', 'ind/shipping-container-b', 'ind/shipping-container-c']), { x, y: y + q * 2.62, z, yaw: Math.PI / 2, s: 7.5 }, { tint: pick(r, ['#ffffff', '#ffd9b0', '#c8e6ff', '#d8ffd0'].map(hex)), collide: true, farColor: [205, 120, 80] });
+  const n = 1 + Math.floor(r() * 3); for (let q = 0; q < n; q++) s.model(pick(r, ['ind/shipping-container-a', 'ind/shipping-container-b', 'ind/shipping-container-c']), { x, y: y + q * 2.62, z, yaw: Math.PI / 2, s: 7.5 }, { tint: pick(r, ['#ffffff', '#ffd9b0', '#c8e6ff', '#d8ffd0'].map(hex)), collide: true, farColor: ([[190, 88, 56], [58, 122, 96], [74, 96, 150], [178, 150, 84]] as RGB[])[Math.abs(Math.round(x * 3 + z * 5 + q * 7)) % 4] });
 }
 function house(s: Statics, x: number, z: number, y: number, yaw: number, r: () => number, name = pick(r, HOUSES)) {
   s.model(name, { x, y, z, yaw, s: 9.5 }, { wall: pick(r, WALLS), collide: true, farColor: [98, 178, 128] });
@@ -185,6 +186,6 @@ function workshop(s: Statics, cx: number, cz: number, y: number, kind: 'garage' 
   s.solid(cx, y + 3.4, z + 8.6, w, 3.4, 0.4, [226, 226, 230]); for (const a of [-1, 1]) s.solid(cx + a * w, y + 3.4, z, 0.4, 3.4, 9, [226, 226, 230]);
   s.solid(cx, y + 7.1, z, w + 0.6, 0.4, 9.6, [84, 86, 98], { top: [84, 86, 98] }); s.solid(cx, y + 6.2, z - 9.2, w + 0.6, 1, 0.4, col, { collide: false });
   s.near(cx, z).box(cx, y + 0.06, z, w, 0.03, 8.8, kind === 'garage' ? [104, 106, 114] : [214, 214, 220]);
-  s.board(cx, y + 6.2, z - 9.7, Math.PI, 14, 1.15, kind === 'garage' ? BOARD.works : BOARD.motors); if (kind === 'dealer') for (const a of [-14, 0, 14]) s.near(cx, z).cyl(cx + a, y + 0.06, z + 1, 3.4, 3.4, 0.16, [160, 162, 172], { seg: 18 });
+  dressWorkshop(s, cx, z, y, w, kind === 'dealer'); s.board(cx, y + 6.2, z - 9.7, Math.PI, 14, 1.15, kind === 'garage' ? BOARD.works : BOARD.motors); if (kind === 'dealer') for (const a of [-14, 0, 14]) s.near(cx, z).cyl(cx + a, y + 0.06, z + 1, 3.4, 3.4, 0.16, [160, 162, 172], { seg: 18 });
   else { s.model('car/box', { x: cx + 10, y, z: z + 6, s: 1.6 }, { far: 'none' }); s.model('car/box', { x: cx + 8, y, z: z + 7, s: 1.6, yaw: 0.5 }, { far: 'none' }); }
 }

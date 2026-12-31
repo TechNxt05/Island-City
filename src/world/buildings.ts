@@ -8,6 +8,7 @@ import { inOldTown } from './quarters';
 export interface Plot { x: number; y: number; z: number; hx: number; hz: number; h: number; yaw: number }
 type P2 = { x: number; z: number };
 const STONE: RGB = [206, 200, 188], TAR: RGB = [64, 65, 70], STEEL: RGB = [150, 154, 158], DARK: RGB = [46, 48, 54], GLASSY: RGB[] = [[96, 108, 118], [70, 76, 84], [150, 156, 160], [58, 72, 80]], BRICKS: RGB[] = [[136, 82, 66], [150, 102, 82], [112, 72, 62], [166, 130, 106]], ROOFS: RGB[] = [[122, 62, 48], [72, 74, 82], [96, 72, 58], [84, 92, 88]], AWN: RGB[] = [[176, 48, 42], [36, 92, 74], [42, 74, 122], [214, 156, 56], [66, 62, 66]];
+/** Roof coverings: tar, gravel, white membrane, sand-coloured felt, grey-green copper. */ const TOPS: RGB[] = [[64, 65, 70], [134, 130, 122], [188, 188, 184], [150, 136, 116], [104, 116, 112], [96, 92, 90]];
 const lum = (c: RGB, k: number): RGB => [clamp(c[0] * k, 0, 255), clamp(c[1] * k, 0, 255), clamp(c[2] * k, 0, 255)];
 
 /** Draws one building. `near` holds small parts that vanish with distance, `far` the shapes seen from anywhere. */
@@ -28,7 +29,14 @@ class Draft {
     const k = typeof style === 'number' ? [style, style, style, style] : style, c: [number, number][] = [[x - hx, z + hz], [x + hx, z + hz], [x + hx, z - hz], [x - hx, z - hz]]; for (let i = 0; i < 4; i++) this.wall(c[i], c[(i + 1) % 4], y0, y1, col, k[i], bay, floor, seed + i, brick);
   }
   /** Flat roof with a raised edge. */
-  roof(x: number, z: number, hx: number, hz: number, y: number, edge: RGB, up = 0.9) { this.poly([[x - hx, y, z + hz], [x + hx, y, z + hz], [x + hx, y, z - hz], [x - hx, y, z - hz]], TAR); const t = 0.16; for (const [a, b, c, d] of [[0, hz, hx + t, t], [0, -hz, hx + t, t], [hx, 0, t, hz], [-hx, 0, t, hz]]) this.mass(x + a, y + up / 2 - 0.12, z + b, c, up / 2 + 0.12, d, edge); }
+  roof(x: number, z: number, hx: number, hz: number, y: number, edge: RGB, up = 0.9) { this.poly([[x - hx, y, z + hz], [x + hx, y, z + hz], [x + hx, y, z - hz], [x - hx, y, z - hz]], TOPS[Math.abs(Math.round(this.p.x * 5 + this.p.z * 11)) % TOPS.length]); const t = 0.16; for (const [a, b, c, d] of [[0, hz, hx + t, t], [0, -hz, hx + t, t], [hx, 0, t, hz], [-hx, 0, t, hz]]) this.mass(x + a, y + up / 2 - 0.12, z + b, c, up / 2 + 0.12, d, edge); }
+  /** A garden on the roof: lawn, a timber deck under a pergola, planters and shrubs. */
+  garden(hx: number, hz: number, y: number, r: () => number) {
+    const X = hx - 0.9, Z = hz - 0.9; this.poly([[-X, y + 0.06, Z], [X, y + 0.06, Z], [X, y + 0.06, -Z], [-X, y + 0.06, -Z]], [98, 148, 72]); const w = X * 0.42, a = (r() < 0.5 ? -1 : 1) * (X - w); this.mass(a, y + 0.1, 0, w, 0.07, Z, [168, 124, 84]);
+    for (const [i, j] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) this.bit(a + i * (w - 0.3), y + 1.35, j * Z * 0.6, 0.07, 1.3, 0.07, [236, 232, 222]); for (let i = 0; i <= 7; i++) this.bit(a, y + 2.68, (i / 3.5 - 1) * Z * 0.62, w, 0.05, 0.07, [236, 232, 222]); this.bit(a, y + 0.5, 0, w * 0.4, 0.05, 0.5, [236, 232, 222]); for (const j of [-1, 1]) this.bit(a, y + 0.32, j * 1, w * 0.4, 0.16, 0.24, [92, 136, 146]);
+    const shrub = (u: number, v: number, q: number, c: RGB) => { const p = this.at(u, v); for (const g of [this.near, this.far]) { const was = g.surf; g.surf = SURF.leaf; g.ball(p.x, this.p.y + y + q * 0.7, p.z, q, q * 0.9, q, c, { seg: 7 }); g.surf = was; } };
+    for (let i = 0; i < 9; i++) shrub(-Math.sign(a) * r() * X * 0.9, (r() * 2 - 1) * Z * 0.92, 0.45 + r() * 0.55, i % 4 === 3 ? [206, 96, 120] : [66 + r() * 24, 108 + r() * 22, 50]); this.mass(-a * 0.5, y + 1.1, -Z + 1, 1.2, 1.1, 0.95, [186, 180, 170], { top: TAR });
+  }
   /** Air conditioning, vents, a stair hut and sometimes a water tank or aerial. */
   plant(x: number, z: number, hx: number, hz: number, y: number, r: () => number, tall: boolean) {
     if (Math.min(hx, hz) < 2.6) return; const sx = x + (r() - 0.5) * hx * 0.7, sz = z - hz * 0.45; this.mass(sx, y + 1.2, sz, 1.5, 1.2, 1.3, [178, 172, 162], { top: TAR }); this.bit(sx, y + 0.95, sz + 1.32, 0.45, 0.95, 0.04, DARK);
@@ -47,14 +55,14 @@ class Draft {
 }
 
 function shops(d: Draft, r: () => number, h: number, wall: RGB, seed: number, brick: boolean) {
-  const { hx, hz } = d.p, bay = 3.9, n = Math.max(1, Math.round((hx * 2) / bay)), w = (hx * 2) / n; d.ring(0, 0, hx, hz, 0, h, wall, [FACE.shop, FACE.blank, FACE.blank, FACE.blank], bay, h, seed, brick); d.mass(0, h + 0.05, 0, hx + 0.22, 0.13, hz + 0.22, lum(STONE, 0.95));
+  const { hx, hz } = d.p, bay = 3.9, n = Math.max(1, Math.round((hx * 2) / bay)), w = (hx * 2) / n; d.ring(0, 0, hx, hz, 0, h, wall, [FACE.shop, FACE.blank, FACE.masonry, FACE.blank], bay, h, seed, brick); { /* the way out to the courtyard */ const a = (seed % 2 ? 1 : -1) * hx * 0.4, c = ([[58, 92, 80], [120, 52, 44], [60, 74, 104], [92, 74, 58]] as RGB[])[seed % 4]; d.bit(a, 1.15, -hz - 0.03, 0.72, 1.15, 0.06, [214, 208, 196]); d.bit(a, 1.08, -hz - 0.07, 0.58, 1.06, 0.06, c); d.bit(a, 0.07, -hz - 0.4, 0.8, 0.07, 0.4, STONE); d.bit(a, 2.5, -hz - 0.4, 0.95, 0.06, 0.45, DARK); } d.mass(0, h + 0.05, 0, hx + 0.22, 0.13, hz + 0.22, lum(STONE, 0.95));
   const col = AWN[seed % AWN.length]; if (seed % 3) for (let i = 0; i < n; i++) if (i !== Math.floor(n / 2)) d.awning(-hx + (i + 0.5) * w, h - 1.12, hz, w * 0.88, col); for (let i = 0; i <= n; i++) d.bit(-hx + i * w * 0.998, (h - 1) / 2, hz + 0.05, 0.14, (h - 1) / 2, 0.1, i % n ? DARK : STONE); d.bit(0, 0.05, hz + 0.5, 1.1, 0.08, 0.5, STONE);
   d.bit(hx + 0.05, 1.1, -hz * 0.4, 0.05, 1.1, 0.55, [92, 98, 104]); if (r() < 0.6) d.bit(hx + 0.6, 0.65, -hz * 0.4 - 1.9, 0.5, 0.65, 0.9, [46, 92, 70], { top: [32, 60, 48] });
 }
 function midrise(d: Draft, r: () => number, wall: RGB, seed: number) {
   const { hx, hz, h } = d.p, brick = r() < 0.42, col = brick ? BRICKS[seed % 4] : wall, g = 4.35; shops(d, r, g, lum(col, 0.92), seed, brick); const top = h - 0.7, floors = Math.max(1, Math.round((top - g) / 3.3)), fh = (top - g) / floors, bay = 2.6 + (seed % 3) * 0.35, style = seed % 7 === 0 ? FACE.ribbon : FACE.masonry;
   d.ring(0, 0, hx, hz, g, top, col, style, bay, fh, seed + 5, brick); d.mass(0, top + 0.02, 0, hx + 0.34, 0.16, hz + 0.34, STONE); d.mass(0, top - 0.24, 0, hx + 0.17, 0.12, hz + 0.17, lum(STONE, 0.9)); if (brick) for (let x = -hx + 0.3; x < hx; x += 0.62) d.bit(x, top - 0.42, hz + 0.1, 0.09, 0.12, 0.14, STONE);
-  d.roof(0, 0, hx, hz, top + 0.22, lum(col, 0.9)); d.plant(0, 0, hx, hz, top + 0.22, r, false);
+  d.roof(0, 0, hx, hz, top + 0.22, lum(col, 0.9)); if (seed % 4 === 1 && Math.min(hx, hz) > 3.6) d.garden(hx, hz, top + 0.24, rng(seed + 3)); else d.plant(0, 0, hx, hz, top + 0.22, r, false);
   const n = Math.max(1, Math.round((hx * 2) / bay)), w = (hx * 2) / n; if (style === FACE.masonry) for (let i = 0; i < n; i++) { const open = r() < 0.32; for (let f = 0; f < floors; f++) { const x = -hx + (i + 0.5) * w, y = g + f * fh; if (open) d.balcony(x, y + 0.42, hz, w * 0.42); else if (r() < 0.13) { d.bit(x, y + fh * 0.5 - fh * 0.31 + 0.2, hz + 0.2, 0.38, 0.24, 0.26, [206, 208, 206], { top: [150, 152, 152] }); } } }
   d.pipe(hx - 0.25, 0, hz + 0.1, 0.06, top, STEEL, 6); if (brick && h > 13) escape(d, floors, fh, g, bay);
 }
@@ -64,7 +72,7 @@ function escape(d: Draft, floors: number, fh: number, g: number, bay: number) {
 }
 function tower(d: Draft, r: () => number, wall: RGB, seed: number) {
   const { hx, hz, h } = d.p, kind = seed % 4, base = 5.6, col = kind === 0 ? GLASSY[seed % 3] : kind === 3 ? GLASSY[(seed >> 2) % 4] : wall, stone = lum(kind === 1 ? wall : STONE, 0.92);
-  d.ring(0, 0, hx, hz, 0, base, stone, [seed % 2 ? FACE.lobby : FACE.shop, FACE.lobby, FACE.blank, FACE.lobby], 4.2, base, seed); d.mass(0, base + 0.1, 0, hx + 0.3, 0.25, hz + 0.3, stone); d.mass(0, base - 1.35, hz + 1.1, Math.min(4, hx * 0.5), 0.12, 1.3, DARK); for (const k of [-1, 1]) d.bit(k * Math.min(3.6, hx * 0.45), (base - 1.4) / 2, hz + 2.1, 0.12, (base - 1.4) / 2, 0.12, STEEL);
+  d.ring(0, 0, hx, hz, 0, base, stone, [seed % 2 ? FACE.lobby : FACE.shop, FACE.lobby, FACE.lobby, FACE.lobby], 4.2, base, seed); d.mass(0, base + 0.1, 0, hx + 0.3, 0.25, hz + 0.3, stone); d.mass(0, base - 1.35, hz + 1.1, Math.min(4, hx * 0.5), 0.12, 1.3, DARK); for (const k of [-1, 1]) d.bit(k * Math.min(3.6, hx * 0.45), (base - 1.4) / 2, hz + 2.1, 0.12, (base - 1.4) / 2, 0.12, STEEL);
   const fh = 3.6, lift = base + 0.35;
   if (kind === 0) { // glass shaft with a set-back crown
     const t = h * 0.86; d.ring(0, 0, hx * 0.96, hz * 0.96, lift, t, col, FACE.curtain, 1.9, fh, seed); d.roof(0, 0, hx * 0.96, hz * 0.96, t, col); d.ring(0, 0, hx * 0.7, hz * 0.7, t, h, col, FACE.curtain, 1.9, fh, seed + 9); d.roof(0, 0, hx * 0.7, hz * 0.7, h, lum(col, 1.2)); for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) d.mass(a * hx * 0.96, (lift + t) / 2 + 0.6, b * hz * 0.96, 0.22, (t - lift) / 2 + 0.6, 0.22, lum(col, 1.25)); d.plant(0, 0, hx * 0.7, hz * 0.7, h, r, true);
