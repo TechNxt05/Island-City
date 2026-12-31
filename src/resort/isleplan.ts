@@ -6,6 +6,12 @@ export const hal = (x: number, z: number) => ({ x: HAL.x + x, z: HAL.z + z });
 export const inHal = (x: number, z: number) => Math.abs(x - HAL.x) < HAL.half && Math.abs(z - HAL.z) < HAL.half;
 /** The harbour water, open to the sea in the south east. */
 export const HARBOUR = { x: 128, z: 128, rx: 66, rz: 56 };
+/** Morrowlight Castle on its own rock at the end of the avenue: middle, wall, the outside of the moat, where the bridge starts, the boat landing, the dragon's nest and the three braziers. */
+export const KEEP = { x: 0, z: 254, r: 44, moat: 57, bridge: 196, dock: [18, 200] as [number, number], nest: [-30, 170] as [number, number], braziers: [[13, 166], [-13, 166], [8, 191]] as [number, number][] };
+/** The ballroom inside it, in the castle's own directions: right and forward from the middle, radius, the lift and the height of the balcony. */
+export const HALL = { a: 0, e: -8, r: 17, lift: [13.2, 2.5] as [number, number], top: 62 };
+/** The same place in the island's directions. */
+export const inKeep = (a: number, e: number) => ({ x: KEEP.x - a, z: KEEP.z - e });
 export interface Pool { id: string; x: number; z: number; hx: number; hz: number; /** Water level and floor above the sea. */ top: number; floor: number }
 const HP = Math.PI / 2, G = HAL.y, W = G - 0.16;
 export const LAZY = { x: 112, z: -65, hx: 44, hz: 29, w: 3 };
@@ -25,8 +31,8 @@ export const lifted = (x: number, z: number) => { const p = POOLS[1]; if (Math.a
 const into = (x: number, z: number, p: Pool) => Math.max(Math.abs(x - p.x) - p.hx, Math.abs(z - p.z) - p.hz);
 export const inPool = (x: number, z: number, m = 0) => POOLS.find((p) => into(x, z, p) < m) ?? null;
 /** Straight paved ways: from, to and half width. */
-export const PATHS: [number, number, number, number, number][] = [[0, -232, 0, 214, 6], [-219, -20, 214, -20, 5], [-168, -20, -168, 190, 4], [-100, 62, -100, 124, 5], [-100, 112, -52, 112, 3], [-62, 112, -62, 170, 3], [-120, 60, 44, 60, 4], [44, 56, 150, 56, 4], [0, -170, 84, -170, 4], [60, -198, 60, -6, 4], [60, -198, 204, -198, 4], [-196, -92, 0, -92, 4], [44, 40, 44, 210, 5], [44, 206, 150, 206, 4], [0, 194, -168, 194, 4], [204, -198, 204, -20, 4], [60, -110, 204, -110, 3.4]];
-export const PLAZAS: [number, number, number][] = [[0, -190, 24], [0, -20, 26], [-118, -60, 24], [-112, 62, 20], [30, 60, 14], [-60, -56, 16], [112, -110, 10]];
+export const PATHS: [number, number, number, number, number][] = [[0, -232, 0, 197, 6], [-219, -20, 214, -20, 5], [-168, -20, -168, 190, 4], [-100, 62, -100, 124, 5], [-100, 112, -52, 112, 3], [-62, 112, -62, 170, 3], [-120, 60, 44, 60, 4], [44, 56, 150, 56, 4], [0, -170, 84, -170, 4], [60, -198, 60, -6, 4], [60, -198, 204, -198, 4], [-196, -92, 0, -92, 4], [44, 40, 44, 206, 5], [44, 206, 150, 206, 4], [0, 188, -168, 188, 4], [204, -198, 204, -20, 4], [60, -110, 204, -110, 3.4]];
+export const PLAZAS: [number, number, number][] = [[0, -190, 24], [0, -20, 26], [-118, -60, 24], [-112, 62, 20], [30, 60, 14], [-60, -56, 16], [0, 174, 18], [112, -110, 10]];
 export function paved(x: number, z: number, m = 0): boolean {
   for (const [a, b, r] of PLAZAS) if (Math.hypot(x - a, z - b) < r + m) return true; for (const [a, b, c, d, w] of PATHS) { const L = Math.hypot(c - a, d - b), t = clamp(((x - a) * (c - a) + (z - b) * (d - b)) / (L * L), 0, 1); if (Math.hypot(x - a - (c - a) * t, z - b - (d - b) * t) < w + m) return true; } return false;
 }
@@ -34,16 +40,18 @@ const lagoon = (x: number, z: number) => { const a = Math.hypot((x - HARBOUR.x) 
 /** Ground height, and whether it is paved. */
 export function halGround(x: number, z: number): { h: number; s: number } {
   const r = Math.pow(x ** 4 + z ** 4, 0.25), coast = HAL.r + (noise(x / 60 + 3, z / 60 + 8) - 0.5) * 26 - r; let h = coast > 0 ? Math.min(G, -0.4 + coast * 0.15) : Math.max(-34, coast * 0.2 - 0.4); const l = lagoon(x, z); if (l < 1.16) h = Math.min(h, h + (-13 - h) * smooth(1.12, 0.8, l));
-  const p = inPool(x, z, 3); if (p) h = Math.min(h, p.floor - 0.4); return { h, s: h > G - 0.1 && paved(x, z) ? 1 : 0 };
+  const kd = Math.hypot(x - KEEP.x, z - KEEP.z); if (kd < 63) { const low = Math.min(h, -3.2), cut = low + (h - low) * smooth(KEEP.moat, 62, kd); h = kd < 41 ? G : G + (cut - G) * smooth(41, 45, kd); }
+  const p = inPool(x, z, 3); if (p) h = Math.min(h, p.floor - 0.4); return { h, s: h > G - 0.1 && (paved(x, z) || kd < 41) ? 1 : 0 };
 }
 export const PARKS = [
   { id: 'fair', name: 'Comet Fair', about: 'Coaster, big wheel, drop tower, carousel and swings.', x: -100, z: -92, yaw: -Math.PI / 2, color: '#ffd84a' }, { id: 'water', name: 'Blue Canyon Water Park', about: 'Three slides, a wave pool and a lazy river.', x: 66, z: -170, yaw: Math.PI / 2, color: '#6fd0ff' },
   { id: 'tale', name: 'Emberwood Vale', about: 'A copper-roofed castle, a village and lantern balloons.', x: -100, z: 60, yaw: -Math.PI / 2, color: '#ffb46a' }, { id: 'sea', name: 'Tideglass Harbour', about: 'A tall ship, a lighthouse and a dive below the harbour.', x: 44, z: 70, yaw: Math.PI / 2, color: '#7fe0d0' },
 ] as const;
+export const CASTLE = 'Morrowlight Castle';
 export const HAL_PLACES = [
   { id: 'haldock', name: 'Halcyon Isle ferry', ...hal(0, -262), yaw: Math.PI, icon: 'boat' }, ...PARKS.map((p) => ({ id: 'hal' + p.id, name: p.name, ...hal(p.x, p.z), yaw: p.yaw, icon: 'flag' })),
 ];
-export function halRegion(x: number, z: number) { const a = x - HAL.x, b = z - HAL.z; if (Math.hypot(a, b) > 330) return 'Open Sea'; if (b < -205) return HAL.name; if (a > 14 && b < -20) return PARKS[1].name; if (a < -14 && b < -20) return PARKS[0].name; if (a < 0 && b > 20) return PARKS[2].name; if (a > 20 && b > 20) return PARKS[3].name; return HAL.name; }
+export function halRegion(x: number, z: number) { const a = x - HAL.x, b = z - HAL.z; if (Math.hypot(a, b) > 330) return 'Open Sea'; if (b < -205) return HAL.name; if (a > 14 && b < -20) return PARKS[1].name; if (a < -14 && b < -20) return PARKS[0].name; if (Math.hypot(a - KEEP.x, b - KEEP.z) < 62) return CASTLE; if (a < 0 && b > 20) return PARKS[2].name; if (a > 20 && b > 20) return PARKS[3].name; return HAL.name; }
 
 // ---- Ride paths. Every one is a list of points; the train works out its own speed and lean. ----
 export interface Track { pts: V3[]; /** Forward and up at each point. */ f: V3[]; up: V3[]; s: number[]; len: number; loop: boolean }
@@ -78,4 +86,8 @@ export const SLIDES: { id: string; name: string; col: [number, number, number]; 
 export const DIVE_PTS: [number, number, number][] = [[74, -0.6, 104], [84, -1.4, 98], [98, -4, 98], [112, -6.6, 106], [126, -8.2, 118], [142, -8.6, 122], [158, -8, 114], [172, -7.4, 122], [174, -7.6, 138], [160, -8.4, 150], [144, -8.8, 146], [130, -8.6, 138], [116, -8, 146], [102, -6.4, 154], [88, -4.4, 146], [78, -2.4, 130], [72, -0.9, 116]];
 /** A boat ride up inside the lighthouse rocks and down into the harbour. */
 export const FALLS_PTS: [number, number, number][] = [[58, 4.3, 176], [64, 4.3, 186], [78, 4.4, 191], [92, 5, 193], [104, 9, 193], [118, 14.5, 193], [130, 17.4, 190], [137, 17.5, 183], [137, 16, 176], [133, 7, 167], [130, 0.9, 158], [121, 0.35, 150], [108, 0.35, 148], [94, 0.5, 150], [83, 1.8, 156], [71, 3.9, 162], [61, 4.3, 168]];
+/** Once round the moat by boat, under the bridge. Heights here are above the sea. */
+export const MOAT_PTS: [number, number, number][] = Array.from({ length: 28 }, (_, i) => { const a = -1.2217 + (i / 28) * Math.PI * 2; return [KEEP.x + Math.cos(a) * 51, -0.12, KEEP.z + Math.sin(a) * 51]; });
+/** The dragon's flight: up over the vale, round the crown of the castle and home. */
+export const FLIGHT_PTS: [number, number, number][] = [[-30, 1.1, 170], [-29, 2.6, 158], [-22, 10, 142], [-4, 22, 122], [24, 34, 116], [54, 46, 136], [70, 54, 176], [74, 60, 226], [60, 66, 284], [18, 71, 316], [-34, 74, 306], [-58, 77, 262], [-44, 79, 216], [-4, 80, 212], [32, 79, 234], [38, 76, 274], [10, 72, 304], [-36, 66, 300], [-70, 56, 262], [-80, 44, 222], [-68, 32, 202], [-52, 18, 198], [-39, 7, 191], [-32, 2, 180]];
 export const inLoop = (q: V3) => q.x > -143 && q.x < -108 && q.z < -181 && q.y > 5.5;

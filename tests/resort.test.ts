@@ -3,6 +3,9 @@ import { COASTER_PTS, DIVE_PTS, FALLS_PTS, HAL, HAL_PLACES, PARKS, POOLS, SLIDES
 import { CABINS, GANGWAY, SHIP, SHIP_POOL, beam, onShip } from '../src/resort/plan';
 import { MASCOTS } from '../src/resort/mascots';
 import { VISITORS } from '../src/resort/halcyon';
+import { GUESTS } from '../src/resort/halcyon';
+import { COURT } from '../src/resort/court';
+import { FLIGHT_PTS, HALL, KEEP, MOAT_PTS } from '../src/resort/isleplan';
 import { SAILORS } from '../src/resort/voyage';
 import { ALL_PLACES, DECKS, poolAt } from '../src/world/layout';
 import { beyond } from '../src/world/edge';
@@ -27,6 +30,14 @@ describe('the rides', () => {
   it('ends every slide in the splash pool, above the water', () => { for (const s of SLIDES) { const t = track(s.pts, false, 5), e = t.pts[t.pts.length - 1]; expect(inPool(e.x, e.z)?.id).toBe('splash'); for (const u of t.up) expect(u.y, s.id).toBeGreaterThan(0.2); } });
   it('keeps the dive off the bottom and the flume above ground', () => { for (const p of track(DIVE_PTS, true, 3).pts) expect(p.y - halGround(p.x, p.z).h, `${p.x.toFixed(0)},${p.z.toFixed(0)}`).toBeGreaterThan(0.8); for (const p of track(FALLS_PTS, true, 3).pts) expect(p.y, `${p.x.toFixed(0)},${p.z.toFixed(0)}`).toBeGreaterThan(Math.max(0, halGround(p.x, p.z).h) + 0.1); });
   it('moves along a track evenly', () => { const t = track(COASTER_PTS, true, 4, inLoop); for (let d = 0; d < t.len; d += 7) { const a = along(t, d).p, b = along(t, d + 1).p, L = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z); expect(L).toBeGreaterThan(0.85); expect(L).toBeLessThan(1.05); } });
+});
+describe('Morrowlight Castle', () => {
+  const from = (x: number, z: number) => Math.hypot(x - KEEP.x, z - KEEP.z);
+  it('stands on dry ground in the middle of a moat', () => { expect(halGround(KEEP.x, KEEP.z).h).toBe(HAL.y); for (let a = 0; a < 6.28; a += 0.2) expect(halGround(KEEP.x + Math.cos(a) * 51, KEEP.z + Math.sin(a) * 51).h).toBeLessThan(-1.5); expect(halGround(0, KEEP.bridge - 4).h).toBeGreaterThan(3); expect(halRegion(HAL.x + KEEP.x, HAL.z + KEEP.z)).toBe('Morrowlight Castle'); });
+  it('keeps the boats in deep water, clear of both banks', () => { for (const p of track(MOAT_PTS, true, 0).pts) { expect(from(p.x, p.z)).toBeGreaterThan(KEEP.r + 3); expect(halGround(p.x, p.z).h).toBeLessThan(p.y - 1); } });
+  it('flies the dragon round the castle, never through it', () => { const t = track(FLIGHT_PTS, false, 9); let round = 0, last = 0; t.pts.forEach((p, i) => { const d = from(p.x, p.z - 8 + 8); if (d < KEEP.r + 6) expect(p.y, `${p.x.toFixed(0)},${p.z.toFixed(0)}`).toBeGreaterThan(46); expect(from(p.x, p.z - 8)).toBeGreaterThan(19); expect(p.y).toBeGreaterThan(0.6); expect(t.up[i].y).toBeGreaterThan(0.3); if (Math.hypot(p.x + 100, p.z - 142) < 32) expect(p.y).toBeGreaterThan(30); const a = Math.atan2(p.z - KEEP.z, p.x - KEEP.x); if (i) round += Math.atan2(Math.sin(a - last), Math.cos(a - last)); last = a; }); expect(Math.abs(round)).toBeGreaterThan(6.28); });
+  it('has four people with a tale each, and every lost thing can be reached', () => { expect(COURT).toHaveLength(4); for (const c of COURT) { expect(c.hello.length).toBeGreaterThan(2); expect(Number(!!c.find) + Number(!!c.riddles) + Number(!!c.light), c.id).toBe(1); for (const r of c.riddles ?? []) expect(r.a[r.right]).toBeTruthy(); for (const [x, y, z] of [c.at, ...(c.find?.at ?? []), ...(c.light ?? [])]) { const g = halGround(x, z).h - HAL.y, dock = Math.hypot(x - KEEP.dock[0], z - KEEP.dock[1]) < 5; expect(inPool(x, z)).toBeNull(); if (y > 40) expect(Math.hypot(x - KEEP.x, z - KEEP.z - 8)).toBeLessThan(8); else if (!dock && Math.abs(x) > 4.5) expect(g, `${c.id} ${x},${z}`).toBeGreaterThan(-0.2); } } expect(HALL.top).toBeGreaterThan(50); });
+  it('keeps its guests inside the walls or on land', () => { for (const v of GUESTS) for (const [x, z] of v.way ?? [[v.x, v.z]]) expect(halGround(x - HAL.x, z - HAL.z).h, `${v.skin} ${x - HAL.x},${z - HAL.z}`).toBeGreaterThan(3); });
 });
 describe('the characters', () => {
   it('are six, each with something to say and dry feet', () => { expect(new Set(MASCOTS.map((m) => m.name)).size).toBe(6); for (const m of MASCOTS) { expect(m.lines.length).toBeGreaterThan(2); for (const [x, z] of m.way) { expect(inPool(x, z), m.name).toBeNull(); expect(halGround(x, z).h, `${m.name} ${x},${z}`).toBeGreaterThan(3); } } });
