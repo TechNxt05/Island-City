@@ -72,6 +72,7 @@ uniform sampler2D mirT;
 #endif
 #ifdef K_PERSON\nvarying vec3 vCan; varying float vTag; float catchL=0.;\n#endif
 #ifdef K_PICS
+#define WEAVE 1050.
 uniform sampler2D skinP; uniform sampler2D headP; uniform sampler2D wearP; uniform sampler2D foldP; float pic=-1.; /* kind of a point that shows a photograph */
 #endif
 #ifdef K_FACADE\nvarying vec4 vFa; varying vec4 vFb; uniform sampler2D signs;\n#endif
@@ -191,13 +192,15 @@ ${FACADE_GLSL}
 { float tg=floor(vTag*255.+.5); if(tg>127.5){ float m=mod(tg,16.); bool dye=m>7.5; pic=mod(m,8.); vec2 uv=vCan.xy,gx=dFdx(uv),gy=dFdy(uv); if(!gl_FrontFacing) normalW=-normalW;
  float thick=pic==5.&&tg<=223.?1.7:1.; /* lashes are read as one soft line, or they sparkle */ vec4 t=pic<.5?textureGrad(skinP,uv,gx,gy):pic==1.||pic==4.||pic==5.?textureGrad(headP,uv,gx*thick,gy*thick):textureGrad(wearP,uv,gx,gy);
  bool brow=pic==5.&&tg>223.; float cut=brow?.24:pic==5.?.34:pic==1.?mix(.42,.22,smoothstep(2.,12.,eyeD)):.4; if(pic!=4.&&pic>.5&&t.a<cut) discard;
- vec3 a=t.rgb; if(pic<.5&&!gl_FrontFacing) a=vec3(.13,.03,.03); /* the inside of the mouth */ float lum=dot(a,vec3(.3,.59,.11)); if(dye){ float k=lum/max(vCan.z,.03); if(pic==1.) k=min(.34+.66*pow(k,.85),1.6); a=mix(clamp(k,.22,1.9)*baseColor.rgb,a,pic==1.||pic==5.?0.:smoothstep(2.4,3.6,k)*step(.55,lum)); } else a*=baseColor.rgb; if(brow){ a=mix(textureGrad(skinP,vec2(.815,.517),vec2(.004,0.),vec2(0.,.004)).rgb,a,smoothstep(.12,.70,t.a)); } /* The city's strong colours would turn photographed skin and hair orange. */ if(pic<.5||brow){ a=mix(vec3(dot(a,vec3(.3,.59,.11))),a,.86)*vec3(1.05,1.055,1.06); a=mix(a,sqrt(max(a,0.)),.13); a=mix(vec3(dot(a,vec3(.3,.59,.11))),a,.93); } else if(pic==1.) a=mix(vec3(dot(a,vec3(.3,.59,.11))),a,.72); float near=1.-smoothstep(3.,9.,eyeD);
+ float near=1.-smoothstep(3.,9.,eyeD),very=1.-smoothstep(1.4,4.2,eyeD); vec3 a=t.rgb; /* crisper close by */ if(near>.01&&pic!=4.&&pic!=5.){ vec2 g4=vec2(.0035); vec3 soft=pic<.5?textureGrad(skinP,uv,g4*vec2(1.,0.),g4*vec2(0.,1.)).rgb:pic==1.?textureGrad(headP,uv,g4*vec2(1.,0.),g4*vec2(0.,1.)).rgb:textureGrad(wearP,uv,g4*vec2(1.,0.),g4*vec2(0.,1.)).rgb; a=clamp(a+(a-soft)*near*(pic<.5?.55:.7),a*.6,a*1.5+.03); }
+ if(pic<.5&&!gl_FrontFacing) a=vec3(.13,.03,.03); /* the inside of the mouth */ float lum=dot(a,vec3(.3,.59,.11)); if(dye){ float k=lum/max(vCan.z,.03); if(pic==1.) k=min(.34+.66*pow(k,.85),1.6); a=mix(clamp(k,.22,1.9)*baseColor.rgb,a,pic==1.||pic==5.?0.:smoothstep(2.4,3.6,k)*step(.55,lum)); } else a*=baseColor.rgb; if(brow){ a=mix(textureGrad(skinP,vec2(.815,.517),vec2(.004,0.),vec2(0.,.004)).rgb,a,smoothstep(.12,.70,t.a)); } /* The city's strong colours would turn photographed skin and hair orange. */ if(pic<.5||brow){ a=mix(vec3(dot(a,vec3(.3,.59,.11))),a,.93)*vec3(1.02,.985,.95); a=mix(a,sqrt(max(a,0.)),.05); float bl=vnoise(uv*23.)*.6+vnoise(uv*61.)*.4; a*=mix(vec3(.985,1.01,1.01),vec3(1.03,.975,.965),bl); } else if(pic==1.) a=mix(vec3(dot(a,vec3(.3,.59,.11))),a,.72);
  vec3 dp1=dFdx(vPositionW),dp2=dFdy(vPositionW),r1=cross(dp2,normalW),r2=cross(normalW,dp1); vec3 T=r1*gx.x+r2*gy.x,B=r1*gx.y+r2*gy.y; float inv=1./max(sqrt(max(dot(T,T),dot(B,B))),1e-9);
- if(pic<.5){ gloss=.55; rough=.46; f0=.03; float wet=clamp((1.-t.a)*2.,0.,1.); gloss=mix(gloss,1.,wet); rough=mix(rough,.16,wet); f0=mix(f0,.06,wet); float l0=dot(textureGrad(skinP,uv,gx*4.,gy*4.).rgb,vec3(.3,.59,.11)),dh=(lum-l0)*.0014*near; vec3 g=sign(dot(dp1,r1))*(dFdx(dh)*r1+dFdy(dh)*r2); normalW=normalize(abs(dot(dp1,r1))*normalW-g); }
- else if(pic==1.){ gloss=.35; rough=.5; f0=.04; hairT=normalize(B*inv*sign(gx.x*gy.y-gy.x*gx.y)+vec3(1e-4)); a*=mix(.72,1.,smoothstep(.1,.8,t.a)); }
+ if(pic<.5){ float oil=vnoise(uv*37.); gloss=.42+.3*oil; rough=.56-.14*oil; f0=.03; float wet=clamp((1.-t.a)*2.,0.,1.); gloss=mix(gloss,1.,wet); rough=mix(rough,.16,wet); f0=mix(f0,.06,wet); float l0=dot(textureGrad(skinP,uv,gx*4.,gy*4.).rgb,vec3(.3,.59,.11)),dh=(lum-l0)*.0016*near-very*.00016*smoothstep(.55,.95,vnoise(uv*820.)); vec3 g=sign(dot(dp1,r1))*(dFdx(dh)*r1+dFdy(dh)*r2); normalW=normalize(abs(dot(dp1,r1))*normalW-g); }
+ else if(pic==1.){ gloss=.35; rough=.5; f0=.04; hairT=normalize(B*inv*sign(gx.x*gy.y-gy.x*gx.y)+vec3(1e-4)); a*=mix(.72,1.,smoothstep(.1,.8,t.a)); float st=vnoise(vec2(uv.x*620.,uv.y*16.))*.6+vnoise(vec2(uv.x*1500.,uv.y*30.))*.4; a*=mix(1.,.62+.76*st,near); hairT+=normalW*(st-.5)*.5*near; }
  else if(pic==4.){ a=mix(vec3(lum),a,.92)*1.5+.012; gloss=1.; rough=.05; f0=.04; vec3 up=normalize(vec3(.25,.75,0.)+viewDirectionW); catchL=pow(max(dot(normalize(normalW),up),0.),220.)*near; }
  else if(pic==5.){ gloss=0.; rough=.7; }
- else { vec3 n=textureGrad(foldP,uv,gx,gy).xyz*2.-1.; normalW=normalize(normalW*max(n.z,.25)+(T*n.x-B*n.y)*inv*1.25*(1.-.7*smoothstep(6.,30.,eyeD))); gloss=.08; rough=.86; f0=.035;
+ else { vec3 n=textureGrad(foldP,uv,gx,gy).xyz*2.-1.; normalW=normalize(normalW*max(n.z,.25)+(T*n.x-B*n.y)*inv*1.55*(1.-.7*smoothstep(6.,30.,eyeD))); a*=.80+.20*smoothstep(.72,1.,n.z); gloss=.08; rough=.86; f0=.035;
+  if(very>.01&&(pic==2.||pic==7.)){ vec2 th=uv*WEAVE,fw=fwidth(th); float seen=very*(1.-smoothstep(.35,.9,max(fw.x,fw.y))); if(seen>.01){ vec2 c=fract(th)-.5; float over=mod(floor(th.x)+floor(th.y),2.); vec2 bulge=over>.5?vec2(c.x*1.7,c.y*.4):vec2(c.x*.4,c.y*1.7); normalW=normalize(normalW+(T*bulge.x-B*bulge.y)*inv*.42*seen); a*=1.-seen*(.34*smoothstep(.32,.5,max(abs(c.x),abs(c.y)))-.05)+seen*.10*(hash2(floor(th))-.5); } a*=1.+very*.16*(vnoise(uv*210.)-.5); }
   if(pic==3.){ gloss=.45; rough=.47; f0=.04; } else if(pic==6.){ gloss=1.; rough=.20; f0=.16; pTint=min(a*1.5+.2,vec3(1.)); } else if(pic==7.){ float nv=max(dot(normalW,viewDirectionW),0.); a*=.62+1.2*pow(1.-nv,2.); } }
  baseColor.rgb=a; } }
 if(pic<-.5)
@@ -243,7 +246,7 @@ if(surf==13&&look>8.5) baseColor.rgb=vTone.rgb;
 if(surf==2&&look>.5&&look<8.5){ float x=abs(vLocal.x),on=0.,aa=fwidth(vLocal.x)+.002; float top=smoothstep(.25,.4,abs(normalW.y)+abs(vLocal.z)*.12);
  if(look<1.5) on=smoothstep(aa,0.,abs(x-.2)-.11)*top; else if(look<2.5) on=smoothstep(aa,0.,x-.3)*top; else if(look<3.5){ float h=vLocal.y-.52-.03*vLocal.z; on=smoothstep(.012,0.,abs(h)-.035)*(1.-top)+smoothstep(.012,0.,abs(h-.075)-.012)*(1.-top); } else if(look<4.5) on=smoothstep(.0,.02,vLocal.y-1.); else on=smoothstep(aa,0.,abs(vLocal.x-.34)-.16)*top+.9*smoothstep(aa,0.,abs(vLocal.x-.08)-.03)*top;
  vec3 ink=dot(vTone.rgb,vec3(.3,.59,.11))>.42?vec3(.035,.035,.04):vec3(.9,.9,.88); coat=mix(coat,ink,min(1.,on)); }
-if(surf==2){ if(vTone.a>.5&&!gel) baseColor.rgb=coat*min(1.,max(baseColor.r,max(baseColor.g,baseColor.b))*1.0366); gloss=1.; f0=.10; rough=.16; float fc=max(dot(normalW,viewDirectionW),0.); baseColor.rgb*=mix(.62,1.12,fc); if(eyeD<7.) baseColor.rgb*=1.+(hash2(floor(vLocal.xy*700.)+floor(vLocal.z*700.)*7.13)-.5)*.2*fc*(1.-eyeD/7.); }
+if(surf==2){ if(vTone.a>.5&&!gel) baseColor.rgb=coat*min(1.,max(baseColor.r,max(baseColor.g,baseColor.b))*1.0366); gloss=1.; f0=.085; rough=.07; float fc=max(dot(normalW,viewDirectionW),0.); { /* pigment under clear lacquer: deep at the edges, a soft lift where it faces you, and fine metal flakes that catch the sun */ float l=dot(baseColor.rgb,vec3(.3,.59,.11)); baseColor.rgb=max(mix(vec3(l),baseColor.rgb,1.18),0.); baseColor.rgb*=mix(.50,.98,pow(fc,.8)); vec3 hv=normalize(viewDirectionW+eSun.xyz); float fl=pow(max(dot(normalW,hv),0.),18.); if(eyeD<5.){ float sp=hash2(floor(vLocal.xy*900.)+floor(vLocal.z*900.)*7.13); baseColor.rgb*=1.+step(.93,sp)*fl*1.1*(1.-eyeD/5.); } baseColor.rgb*=1.+fl*.28*(1.-eSun.w); } }
 else if(surf==0){ gloss=.25; rough=.5; } else if(surf==7){ gloss=1.; f0=.74; rough=.12; baseColor.rgb*=.75; } else if(surf==13){ gloss=1.; f0=.42; rough=.34; baseColor.rgb*=.85; } else if(surf==8){ gloss=.22; rough=.62; } else if(surf==9){ gloss=.8; f0=.12; rough=.15; } else if(surf==10||surf==12){ gloss=1.; f0=.06; rough=.12; } else if(surf==14&&vTone.a>.5) baseColor.rgb*=.35+.5*vTone.rgb;
 if(vDent>.02&&surf!=15&&surf!=11){ vec3 q=vLocal*2.6; vec3 dnm=vec3(cos(q.y*3.+q.z*2.),cos(q.z*3.4+q.x*2.2),cos(q.x*3.1+q.y*2.6)); normalW=normalize(normalW+dnm*min(.55,vDent*.8)); float sc=smoothstep(.62,.9,vnoise(vec2(vLocal.y*26.+vLocal.x*3.,(vLocal.z+vLocal.x)*5.))+vDent*.35-.1); if(surf==2){ baseColor.rgb=mix(baseColor.rgb,vec3(.33,.34,.36),sc*min(1.,vDent*1.4)); gloss*=1.-.5*min(1.,vDent); rough=mix(rough,.5,min(1.,vDent)); } else if(surf==9){ baseColor.rgb*=1.-.6*min(1.,vDent*1.5); } }
 float dirtK=vTone.a>.5?vTone.a-1.-2.*look:-vTone.a;
@@ -356,7 +359,11 @@ if(eRoom.z>0.){ vec2 rel=vPositionW.xz-eRoom.xy,d=max(eRoom.zw-abs(rel),0.),c=(f
 { float nv=max(dot(normalW,V),0.),rm=pow(1.-nv,3.); vec3 lit=eSunC.rgb*sunV*(1.-eSun.w*.6);
  if(eRoom.z>0.){ color.rgb*=.78+.40*(normalW.y*.5+.5); lit=eMood.rgb*.55; }
  if(eKey.w>0.){ float kd=max(dot(normalW,eKey.xyz)*.82+.18,0.); vec3 bk=normalize(vec3(-eKey.x,.35,-eKey.z)); color.rgb=color.rgb*.50+baseColor.rgb*(vec3(1.02,.99,.95)*kd*.56+vec3(.93,.97,1.)*(.10+.16*nv)+vec3(.55,.70,1.)*rm*max(dot(normalW,bk)+.35,0.)*.9)*eKey.w; vec3 hk=normalize(V+eKey.xyz); color.rgb+=pTint*pow(max(dot(normalW,hk),0.),mix(120.,8.,rough))*(1.-rough)*gloss*.55*eKey.w; lit=vec3(1.); }
- else color.rgb+=baseColor.rgb*eHor.rgb*rm*.28;
+ else { color.rgb+=baseColor.rgb*eHor.rgb*rm*.28;
+#ifdef K_PICS
+if(pic==2.||pic==7.) color.rgb+=(baseColor.rgb*.7+.05)*(eHor.rgb*.35+lit*.30)*pow(1.-nv,2.2)*(1.-smoothstep(6.,20.,eyeD));
+#endif
+ }
  if(dot(hairT,hairT)>.01){ vec3 T3=normalize(hairT),L3=eKey.w>0.?eKey.xyz:eRoom.z>0.?normalize(vec3(.2,1.,.1)+V*.3):eSun.xyz,hh=normalize(V+L3); float a1=dot(normalize(T3+normalW*.10),hh),a2=dot(normalize(T3-normalW*.22),hh); color.rgb+=lit*(vec3(.11)*pow(sqrt(max(1.-a1*a1,0.)),110.)+baseColor.rgb*.42*pow(sqrt(max(1.-a2*a2,0.)),26.))*smoothstep(-.1,.4,dot(normalW,L3)); }
 }
 color.rgb+=vec3(1.,.98,.95)*catchL*(eRoom.z>0.?.8:1.1*(1.-eSun.w*.5));
@@ -375,6 +382,7 @@ if(surf==1||facG>0.) { sk=around(R,vPositionW,.06); sk=street(sk,R,vPositionW,.1
 #endif
 #ifdef TONED
 sk=around(R,vPositionW,rough*rough); if(eRoom.z<=0.) sk=street(sk,R,vPositionW,rough*rough*1.6,60.); if(surf==7||surf==13) sk*=baseColor.rgb*1.45;
+if(surf==2){ /* the lacquer mirrors the bright sky band and the ground line crisply */ fr=min(1.,fr*1.5+.02); color.rgb*=.94; }
 #endif
 #ifdef K_PERSON
 if(eRoom.z>0.) sk=roomSoft(R,vPositionW,rough); else

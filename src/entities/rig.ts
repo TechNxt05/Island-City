@@ -69,6 +69,10 @@ export function plant(d: RigData, skel: string, p: Pose, dy: readonly [number, n
 }
 /** Moves one hand to a point in metres from the feet, leaving the rest of the body as it is. */
 export function reach(d: RigData, skel: string, p: Pose, side: 'L' | 'R', at: V, scale: number) { limb(d, d.get(skel).off, p, d.bone('UpperArm.' + side), d.bone('LowerArm.' + side), d.bone('Hand.' + side), [at[0] / scale, at[1] / scale, at[2] / scale], [side === 'L' ? 0.4 : -0.4, -0.5, -0.8]); }
+/** Straightens the wrists, and rolls both forearms and hands about their own length, so that the palms rest towards the thighs. */
+export function rest(d: RigData, skel: string, p: Pose, a: number, straight: number) {
+  const off = d.get(skel).off; for (const [s, k] of [['L', 1], ['R', -1]] as const) { const L = d.bone('LowerArm.' + s), H = d.bone('Hand.' + s), ax = turn(getQ(p, L), offset(off, H)), n = len(ax) || 1; { const f = getQ(p, L), h = getQ(p, H), g = f[0] * h[0] + f[1] * h[1] + f[2] * h[2] + f[3] * h[3] < 0 ? -straight : straight, m = 1 - straight, q: Q = [h[0] * m + f[0] * g, h[1] * m + f[1] * g, h[2] * m + f[2] * g, h[3] * m + f[3] * g], l = Math.hypot(...q) || 1; setQ(p, H, [q[0] / l, q[1] / l, q[2] / l, q[3] / l]); } for (const [b, w] of [[L, 0.45], [H, 1]] as const) { const h = (a * k * w) / 2, q = Math.sin(h) / n; setQ(p, b, mul([ax[0] * q, ax[1] * q, ax[2] * q, Math.cos(h)], getQ(p, b))); } }
+}
 /** Where a foot is, from the body's own middle. */
 export const footAt = (d: RigData, skel: string, p: Pose, side: 'L' | 'R') => jointAt(d, d.get(skel).off, p, d.bone('Foot.' + side));
 /** Riding pose: leans the back, then bends arms and legs so that hands reach the bars and feet reach the pegs. */
