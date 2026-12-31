@@ -34,7 +34,7 @@ export class Bonnet {
       { name: `Close the ${what === 'cab' ? 'cab' : what}`, note: 'Mind your fingers', run: () => { g.player.char.act('interact', 1.2); this.shut(); } }]); } };
   }
   private face(v: Vehicle) { const p = this.g.player, h = this.hoodOf(v)!, b = v.pos, o = rotate(v.phys.body.rotation(), { x: 0, y: 0, z: h.stand?.[1] ?? 0 }); p.yaw = Math.atan2(b.x + o.x - p.pos.x, b.z + o.z - p.pos.z); }
-  private mend(v: Vehicle) { const g = this.g; v.idle = false; this.mending = true; g.player.char.act('fix', 1); void (async () => { await new Promise((r) => setTimeout(r, 2600)); this.mending = false; if (v.dead || g.player.dead) return; if (v.health < v.maxHealth * MENDED) { v.health = v.maxHealth * MENDED; g.toast('It will hold until you reach a garage', 'good'); } else g.toast('Oil full, belts tight. Nothing to do', 'good'); g.audio.check(); })(); }
+  private mend(v: Vehicle) { const g = this.g; v.idle = false; this.mending = true; g.player.char.act('fix', 1); void (async () => { await new Promise((r) => setTimeout(r, 2600)); this.mending = false; if (v.dead || g.player.dead) return; if (v.health < v.maxHealth * MENDED) { v.health = v.maxHealth * MENDED; g.toast('It will hold until you reach a garage', 'good'); } else g.toast('Oil full, belts tight. Nothing to do', 'good'); g.audio.check(); g.manners.act(g.player.char, 'thumb'); })(); }
   open(v: Vehicle) { if (this.car !== v) { this.drop(); this.car = v; this.job = this.build(v); } this.to = 1; this.g.audio.click(); }
   shut() { this.to = 0; if (this.car) this.car.idle = false; }
   /** Cuts the body and builds the engine over a few frames, so nothing stutters. */

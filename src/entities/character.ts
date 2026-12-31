@@ -113,4 +113,6 @@ export class Character extends Animated {
   }
   /** One hand held out to somebody, in metres from the feet. */ clasp: { side: 'L' | 'R'; at: [number, number, number]; roll?: number; /** The way the elbow points. */ pole?: [number, number, number] } | null = null; /** How much of the way there. */ claspK = 1; /** Head and back bent forward, in radians. */ nod = 0; bow = 0; /** Eyes closed, from 0 to 1. */ closed = 0;
   /** How much the hips swing in a walk. */ sway = 0;
+  protected override gripOf(side: 'L' | 'R') { if (this.posing && !this.hands[0]) return 'wheel'; if (this.clasp?.side === side && !this.hands[side === 'L' ? 0 : 1] && !this.riding) return this.showing === 'wave' ? 'open' : this.showing === 'thumb' ? 'thumbsUp' : this.showing === 'shake' && this.claspK < 0.94 ? 'offer' : 'shake'; return super.gripOf(side); }
+  /** The kind of gesture the held-out hand makes. */ showing = '';
 }

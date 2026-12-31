@@ -7,8 +7,8 @@ import { PORTERS } from '../world/station';
 import type { Ped } from './peds';
 
 /* How people greet: a wave, a nod, a handshake, a word. Only some people do; the rest mind their own business. */
-export type Gesture = 'wave' | 'nod' | 'bow' | 'shake';
-export const LASTS: Record<Gesture, number> = { wave: 2.1, nod: 0.9, bow: 1.7, shake: 2.6 };
+export type Gesture = 'wave' | 'nod' | 'bow' | 'shake' | 'thumb';
+export const LASTS: Record<Gesture, number> = { thumb: 1.9, wave: 2.1, nod: 0.9, bow: 1.7, shake: 2.6 };
 /** How far apart two people stand while they shake hands. */
 export const GAP = 0.76;
 const ease = (k: number) => { const q = Math.max(0, Math.min(1, k)); return q * q * (3 - 2 * q); };
@@ -17,6 +17,7 @@ export function gesture(kind: Gesture, t: number, tall = 1): { at: [number, numb
   const L = LASTS[kind], k = ease(t / 0.34) * ease((L - t) / 0.42);
   if (kind === 'wave') return { at: [-0.44 - Math.sin((t - 0.3) * 11) * 0.09, 1.52 * tall, 0.13], k, nod: 0.05 * k, bow: 0, roll: 1.35 };
   if (kind === 'shake') { const up = t > 0.6 && t < L - 0.6 ? Math.sin((t - 0.6) * 10.5) * 0.035 : 0; return { at: [-0.022, 1.02 + up, GAP / 2 - 0.03], k: ease(t / 0.55) * ease((L - t) / 0.5), nod: 0.1 * k, bow: 0.05 * k, roll: 0 }; }
+  if (kind === 'thumb') return { at: [-0.2, 1.2 * tall, 0.4], k, nod: 0.12 * Math.sin(Math.PI * Math.min(1, t / L)), bow: 0, roll: 1.4 };
   const n = Math.sin(Math.PI * Math.min(1, t / L)); return { at: [0, 0, 0], k: 0, nod: kind === 'bow' ? n * 0.22 : n * 0.3, bow: kind === 'bow' ? n * 0.3 : 0, roll: 0 };
 }
 /** Whether this one of many is the friendly sort: about `share` of them, always the same ones. */
@@ -50,14 +51,14 @@ export class Manners {
 
   // ---- Gestures and words ----------------------------------------------
   act(c: Character, kind: Gesture) { this.rest(c); this.acts.push({ c, kind, t: 0 }); }
-  private rest(c: Character) { const i = this.acts.findIndex((a) => a.c === c); if (i < 0) return; this.acts.splice(i, 1); c.clasp = null; c.claspK = 1; c.nod = c.bow = 0; }
+  private rest(c: Character) { const i = this.acts.findIndex((a) => a.c === c); if (i < 0) return; this.acts.splice(i, 1); c.clasp = null; c.showing = ''; c.claspK = 1; c.nod = c.bow = 0; }
   /** Shows a few words above somebody's head. */
   say(c: Character, text: string) {
     const old = this.words.findIndex((w) => w.c === c); if (old >= 0) this.drop(old); if (this.words.length > 3) this.drop(0); const el = document.createElement('div'); el.className = 'word'; el.textContent = text; el.style.opacity = '0'; this.g.hud.root.append(el); this.words.push({ c, el, t: 1.5 + text.length * 0.055 });
   }
   private drop(i: number) { this.words[i].el.remove(); this.words.splice(i, 1); }
   private play(dt: number) {
-    for (const a of [...this.acts]) { a.t += dt; if (a.t >= LASTS[a.kind] || a.c.mesh.isDisposed() || a.c.posing || a.c.riding) { this.rest(a.c); continue; } const q = gesture(a.kind, a.t, a.c.root.scaling.x / 0.97); a.c.nod = q.nod; a.c.bow = q.bow; if (q.k > 0.001) { a.c.clasp = { side: 'R', at: q.at, roll: q.roll, pole: a.kind === 'wave' ? [-0.75, -1, 0.05] : undefined }; a.c.claspK = q.k; } else a.c.clasp = null; }
+    for (const a of [...this.acts]) { a.t += dt; if (a.t >= LASTS[a.kind] || a.c.mesh.isDisposed() || a.c.posing || a.c.riding) { this.rest(a.c); continue; } const q = gesture(a.kind, a.t, a.c.root.scaling.x / 0.97); a.c.nod = q.nod; a.c.bow = q.bow; if (q.k > 0.001) { a.c.clasp = { side: 'R', at: q.at, roll: q.roll, pole: a.kind === 'wave' ? [-0.75, -1, 0.05] : undefined }; a.c.showing = a.kind; a.c.claspK = q.k; } else a.c.clasp = null; }
     const g = this.g, e = g.camera.eye; for (let i = this.words.length - 1; i >= 0; i--) { const w = this.words[i]; w.t -= dt; if (w.t <= 0 || w.c.mesh.isDisposed() || !w.c.root.isEnabled()) { this.drop(i); continue; } const p = w.c.root.position, y = p.y + 1.98 * w.c.root.scaling.y, d = Math.hypot(p.x - e.x, y - e.y, p.z - e.z), s = g.toScreen({ x: p.x, y, z: p.z }), on = !!s && d < 26; w.el.style.opacity = on ? String(Math.min(1, w.t * 4) * Math.min(1, (26 - d) / 5)) : '0'; if (s) w.el.style.transform = `translate(${s.x.toFixed(1)}px,${s.y.toFixed(1)}px) translate(-50%,-100%)`; }
   }
 
