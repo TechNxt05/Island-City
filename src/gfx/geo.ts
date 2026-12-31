@@ -105,6 +105,12 @@ export class Geo {
     for (let j = 0; j < R; j++) for (let i = 0; i < S; i++) { const a = s0 + j * (S + 1) + i, b = a + S + 1; this.idx.set([a, a + 1, b, b, a + 1, b + 1], this.t); this.t += 6; }
   }
 
+  /** A smooth curved sheet of nu by nv squares. `at` gives the point for u and v from 0 to 1, `paint` its colour. The front is the side from which u runs right and v runs down. */
+  sheet(nu: number, nv: number, at: (u: number, v: number) => V3, paint: (p: V3, n: V3) => RGB, surf = 0, wrap = false) {
+    const W = nu + 1, P: V3[] = []; for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) P.push(at(wrap && i === nu ? 0 : i / nu, j / nv)); this.room(W * (nv + 1), nu * nv * 6); const s0 = this.n, was = this.surf; this.surf = surf;
+    for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { const l = P[j * W + (i ? i - 1 : wrap ? nu - 1 : 0)], r = P[j * W + (i < nu ? i + 1 : wrap ? 1 : nu)], u = P[Math.max(0, j - 1) * W + i], d = P[Math.min(nv, j + 1) * W + i], ax = r.x - l.x, ay = r.y - l.y, az = r.z - l.z, bx = u.x - d.x, by = u.y - d.y, bz = u.z - d.z; let n = { x: ay * bz - az * by, y: az * bx - ax * bz, z: ax * by - ay * bx }; const L = Math.hypot(n.x, n.y, n.z); n = L > 1e-9 ? { x: n.x / L, y: n.y / L, z: n.z / L } : { x: 0, y: j ? -1 : 1, z: 0 }; const p = P[j * W + i], c = paint(p, n); this.vert(p.x, p.y, p.z, n.x, n.y, n.z, c[0], c[1], c[2]); }
+    for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = s0 + j * W + i, b = a + W; this.idx.set([a, b, a + 1, a + 1, b, b + 1], this.t); this.t += 6; } this.surf = was;
+  }
   mesh(name: string, scene: Scene, mat: StandardMaterial): Mesh {
     const m = new Mesh(name, scene), e = scene.getEngine(), n = this.n;
     const vb = (d: Float32Array | Int8Array | Uint8Array, kind: string, stride: number, size: number, type: number, norm: boolean) => m.setVerticesBuffer(new VertexBuffer(e, d, kind, false, false, stride, false, 0, size, type, norm, true), false);

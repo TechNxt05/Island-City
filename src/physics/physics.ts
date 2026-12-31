@@ -50,6 +50,8 @@ export class Physics {
     return this.world.createCollider(RAPIER.ColliderDesc.cuboid(hx, hy, hz).setTranslation(x, y, z)
       .setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }).setCollisionGroups(GROUPS.static).setFriction(friction));
   }
+  /** A rounded rock. */
+  ellipsoid(x: number, y: number, z: number, rx: number, ry: number, rz: number) { const p: number[] = []; for (let j = 0; j <= 4; j++) for (let i = 0; i < (j % 4 ? 8 : 1); i++) { const b = (j / 4) * Math.PI, t = (i / 8) * Math.PI * 2; p.push(x + Math.sin(b) * Math.cos(t) * rx, y + Math.cos(b) * ry, z + Math.sin(b) * Math.sin(t) * rz); } const h = RAPIER.ColliderDesc.convexHull(new Float32Array(p)); if (h) this.world.createCollider(h.setCollisionGroups(GROUPS.static).setFriction(0.8)); }
   cylinder(x: number, y: number, z: number, hh: number, r: number) {
     return this.world.createCollider(RAPIER.ColliderDesc.cylinder(hh, r).setTranslation(x, y, z).setCollisionGroups(GROUPS.static));
   }

@@ -120,3 +120,9 @@ Software
 
 Fonts
   - Barlow and Barlow Condensed by Jeremy Tribby, SIL Open Font License 1.1
+
+Animals of Sylvara (animals.bin, animals.json)
+  Deer, stag, fox, wolf, horse, cow and alpaca: Ultimate Animated Animals by Quaternius, CC0 1.0
+  https://quaternius.com/packs/ultimateanimatedanimals.html
+  Smoothed, repainted and put on a shared skeleton with our own movements (tools/animals).
+  Elephant, giraffe, zebra, lions, tiger, rhino, bear, panda and sheep: our own models.

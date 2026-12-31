@@ -2,6 +2,7 @@ import { NEON_ROW, OLD_TOWN, inNeonRow, inOldTown } from './quarters';
 import type { V2 } from '../core/math';
 import { HAL, HAL_PLACES, lifted, POOLS as HAL_POOLS, hal, halRegion, inHal, inNacre } from '../resort/isleplan';
 import { GANGWAY, SHIP, SHIP_POOL, aboard, onShip } from '../resort/plan';
+import { LAND_PLACES, landAt, landLake, landPool } from '../lands/lands';
 import { TARN, VEY, VEY_PLACES, inVey, tarnAt, veyRegion } from '../veyra/plan';
 import { DINO_AMBIENT, DINO_PLACES, isleRegion, onIsle } from '../dino/layout';
 
@@ -166,7 +167,7 @@ export const PLACES: Place[] = [
   ...VIEWS.filter((v) => v.y == null).map((v) => ({ id: v.id, name: v.name, x: v.x, z: v.z, yaw: v.yaw, icon: 'eye' })), { id: 'cable', name: 'Alba cable car', x: CABLE.stop.x, z: CABLE.stop.z, yaw: 0.4, icon: 'cable' }, { id: 'cruise', name: 'Cruise ship Aurelia', x: GANGWAY.x, z: GANGWAY.z - 2, yaw: 0, icon: 'boat' },
 ];
 /** Places on both islands. */
-export const ALL_PLACES: Place[] = [...PLACES, ...DINO_PLACES, ...HAL_PLACES, ...VEY_PLACES];
+export const ALL_PLACES: Place[] = [...PLACES, ...DINO_PLACES, ...HAL_PLACES, ...VEY_PLACES, ...LAND_PLACES];
 export const placeById = (id: string) => ALL_PLACES.find((p) => p.id === id)!;
 
 /** What each city block holds; key is column,row. Unlisted blocks are ordinary shops and offices. */
@@ -177,7 +178,7 @@ export const BLOCKS: Record<string, 'park' | 'police' | 'hospital' | 'garage' | 
 export const isDowntown = (i: number, j: number) => Math.abs(i - 2) + Math.abs(j - 1.6) < 2.3;
 
 export function regionAt(x: number, z: number): string {
-  if (onIsle(x, z)) return isleRegion(x, z); if (onShip(x, z)) return 'Aurelia'; if (inHal(x, z)) return halRegion(x, z); if (inVey(x, z)) return veyRegion(x, z);
+  if (onIsle(x, z)) return isleRegion(x, z); if (onShip(x, z)) return 'Aurelia'; if (inHal(x, z)) return halRegion(x, z); if (inVey(x, z)) return veyRegion(x, z); { const l = landAt(x, z); if (l) return l.region(x - l.x, z - l.z); }
   if (x > 690 && x < 915 && Math.abs((x - 664.5) * 0.5 - (z - 692.6) * 0.866) < 14) return 'Lantern Bridge';
   if (x > 340 && x < 870 && z > -560 && z < -20) return 'Island Raceway';
   if (x > 440 && z > 130 && z < 560) return x > 830 ? 'Harbour' : 'Industrial District';
@@ -203,7 +204,7 @@ export const PARTY = { x: 60, z: 752 };
 /** Rooftop pool above the Skyline tower. Pool, dance floor and lift are measured from the middle of the roof. */
 export const ROOF = { x: 0, z: 340, y: 48.6, half: 19, pool: { x: -5, z: 7.4, hx: 8.6, hz: 4.6 }, dance: { x: -5, z: -7.6 }, lift: { x: 11, z: -14.4 } };
 /** Water level of a pool above the ground, or null. */
-export const poolAt = (x: number, y: number, z: number) => /* dry under the glass of the palace */ inHal(x, z) && inNacre(x, y, z) ? -99 : inVey(x, z) ? (y > TARN.y - 6 && y < TARN.y + 4 ? tarnAt(x - VEY.x, z - VEY.z) : null) : (Math.abs(x - ROOF.x - ROOF.pool.x) < ROOF.pool.hx && Math.abs(z - ROOF.z - ROOF.pool.z) < ROOF.pool.hz && y > ROOF.y - 3 && y < ROOF.y + 3 ? ROOF.y - 0.18 : Math.hypot((x - LAKE.x) / LAKE.rx, (z - LAKE.z) / LAKE.rz) < 1.12 && y > LAKE.y - 5 && y < LAKE.y + 4 ? LAKE.y : homeWater(x, y, z));
+export const poolAt = (x: number, y: number, z: number) => /* dry under the glass of the palace */ inHal(x, z) && inNacre(x, y, z) ? -99 : inVey(x, z) ? (y > TARN.y - 6 && y < TARN.y + 4 ? tarnAt(x - VEY.x, z - VEY.z) : null) : landAt(x, z) ? landPool(x, y, z) : (Math.abs(x - ROOF.x - ROOF.pool.x) < ROOF.pool.hx && Math.abs(z - ROOF.z - ROOF.pool.z) < ROOF.pool.hz && y > ROOF.y - 3 && y < ROOF.y + 3 ? ROOF.y - 0.18 : Math.hypot((x - LAKE.x) / LAKE.rx, (z - LAKE.z) / LAKE.rz) < 1.12 && y > LAKE.y - 5 && y < LAKE.y + 4 ? LAKE.y : homeWater(x, y, z));
 const POOLS = [...HOMES.map((h) => ({ ...homePool(h), y: h.y })), CLUB, ...HAL_POOLS.map((p) => ({ ...hal(p.x, p.z), hx: p.hx, hz: p.hz, y: p.floor, top: p.top + 0.18 })), { ...aboard(SHIP_POOL.u, SHIP_POOL.v), hx: SHIP_POOL.hu, hz: SHIP_POOL.hv, y: SHIP.top, top: SHIP_POOL.top }];
 const homeWater = (x: number, y: number, z: number) => { for (const p of POOLS) { if (Math.abs(x - p.x) < p.hx && Math.abs(z - p.z) < p.hz && y > p.y - 1 && y < p.top + 3) return p.top - 0.18 + (inHal(x, z) ? lifted(x - HAL.x, z - HAL.z) : 0); } return null; };
 
@@ -215,4 +216,4 @@ export const TREASURE: { x: number; z: number; y?: number }[] = [{ x: 0, z: 232 
 export const AMBIENT: { def: string; x: number; z: number; yaw: number; paint?: string }[] = [{ def: 'heli', x: -590, z: -80, yaw: -HP, paint: '#2f6fd0' }, { def: 'prop', x: -582, z: 40, yaw: -HP, paint: '#d8433f' }, { def: 'prop', x: -582, z: 2, yaw: -HP, paint: '#2fa36b' }, { def: 'jet', x: -585, z: 250, yaw: Math.PI, paint: '#f4f4f6' }, { def: 'cargoheli', x: -590, z: 395, yaw: -HP, paint: '#f0b429' }, { def: 'speedboat', x: -190, z: 880, yaw: 0 }, { def: 'raceboat', x: -212, z: 880, yaw: 0 }, { def: 'jetski', x: -190, z: 905, yaw: 0, paint: '#f0b429' }, { def: 'jetski', x: 165, z: 905, yaw: 0, paint: '#d8433f' }, { def: 'fishing', x: -212, z: 905, yaw: 0 }, { def: 'sub', x: 985, z: 372, yaw: 0 }, { def: 'formula', x: 584, z: -66, yaw: HP, paint: '#d8433f' }, { def: 'dirtbike', x: -632, z: -436, yaw: 0, paint: '#2fa36b' }, { def: 'tractor', x: 90, z: 470, yaw: 1 }, { def: 'limo', x: 21, z: 562, yaw: 0.5, paint: '#1a1a1f' }, { def: 'hyper', x: -399, z: 756, yaw: 0.6, paint: '#1f5fd0' }, { def: 'sports', x: -407, z: 760, yaw: 0.6, paint: '#f4f4f6' }, { def: 'suvlux', x: 156, z: -598, yaw: 0.6, paint: '#20302a' }, ...DINO_AMBIENT];
 
 /** Height of a still lake close by, or 0. */
-export const lakeNear = (x: number, z: number) => (Math.hypot(x - LAKE.x, z - LAKE.z) < 130 ? LAKE.y : Math.hypot(x - VEY.x - TARN.x, z - VEY.z - TARN.z) < 100 ? TARN.y : 0);
+export const lakeNear = (x: number, z: number) => (Math.hypot(x - LAKE.x, z - LAKE.z) < 130 ? LAKE.y : Math.hypot(x - VEY.x - TARN.x, z - VEY.z - TARN.z) < 100 ? TARN.y : landLake(x, z));

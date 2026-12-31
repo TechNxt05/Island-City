@@ -1,0 +1,32 @@
+/** The animals of the sanctuary and the forest: how they live and where. Pure rules, tested without a browser. */
+export type Beast = 'elephant' | 'giraffe' | 'zebra' | 'lion' | 'lioness' | 'tiger' | 'rhino' | 'bear' | 'panda' | 'sheep' | 'stag' | 'deer' | 'fox' | 'wolf' | 'horse' | 'cow' | 'alpaca';
+export interface BeastDef { id: Beast; name: string; /** shy ones run, bold ones warn you off, calm ones do not mind. */ mood: 'shy' | 'bold' | 'calm'; long: number; tall: number; wide: number; walk: number; run: number; /** How fast the feet travel in the walking and running moves. */ gait: [number, number]; turn: number; note: string; cells: number }
+const D = (id: Beast, name: string, mood: BeastDef['mood'], long: number, tall: number, wide: number, walk: number, run: number, gait: [number, number], turn: number, cells: number, note: string): BeastDef => ({ id, name, mood, long, tall, wide, walk, run, gait, turn, cells, note });
+export const BEASTS: Record<Beast, BeastDef> = Object.fromEntries([
+  D('elephant', 'Elephant', 'calm', 4.5, 3.2, 1.3, 0.8, 3.4, [0.44, 1.92], 0.7, 26, 'Drinks up to 200 litres a day and never forgets a water hole.'), D('giraffe', 'Giraffe', 'calm', 3.3, 5.2, 0.7, 1.2, 6.5, [0.99, 3.81], 0.9, 180, 'Sleeps for minutes at a time, often standing up.'), D('zebra', 'Zebra', 'shy', 2.2, 1.85, 0.55, 1.2, 8, [1.08, 3.94], 2.2, 180, 'No two wear the same stripes.'),
+  D('lion', 'Lion', 'bold', 2.9, 1.45, 0.6, 1, 6, [1.08, 2.89], 1.8, 180, 'His roar carries eight kilometres.'), D('lioness', 'Lioness', 'bold', 2.8, 1.3, 0.55, 1.1, 6.4, [1.35, 3.28], 1.9, 180, 'She does most of the hunting.'), D('tiger', 'Tiger', 'bold', 2.7, 1.3, 0.55, 1, 6, [1.1, 2.8], 1.8, 180, 'Loves water, and swims for fun.'),
+  D('rhino', 'Rhino', 'bold', 3.4, 1.9, 1, 0.8, 4.2, [0.55, 2.08], 1.1, 26, 'Sees poorly but hears everything.'), D('bear', 'Brown bear', 'bold', 2.3, 1.4, 0.8, 0.7, 3.4, [0.4, 1.63], 1.4, 180, 'Can smell food from kilometres away.'), D('panda', 'Panda', 'calm', 2.2, 1.4, 0.8, 0.55, 2.4, [0.33, 1.34], 1.1, 180, 'Eats bamboo for twelve hours a day.'),
+  D('sheep', 'Sheep', 'shy', 1.4, 1, 0.45, 0.7, 3.6, [0.48, 1.96], 2.2, 100, 'Remembers fifty other faces for years.'), D('stag', 'Red stag', 'shy', 2, 2.2, 0.55, 1.1, 8, [1.07, 4.46], 2.2, 180, 'Grows a new crown of antlers every year.'), D('deer', 'Spotted deer', 'shy', 1.5, 1.45, 0.4, 0.95, 7.6, [0.86, 3.61], 2.6, 180, 'Calls out to warn the whole forest.'),
+  D('fox', 'Red fox', 'shy', 1.3, 0.62, 0.25, 0.8, 5, [0.59, 2.19], 3, 180, 'Uses its tail as a blanket.'), D('wolf', 'Grey wolf', 'bold', 1.9, 1, 0.35, 1.1, 7, [0.93, 3.45], 2.4, 180, 'The pack travels in a single line to save strength.'), D('horse', 'Wild horse', 'shy', 2.6, 2.25, 0.6, 1.3, 9, [1.17, 4.71], 2, 180, 'Can sleep standing and gallop within an hour of birth.'),
+  D('cow', 'Dairy cow', 'calm', 2.8, 1.6, 0.7, 0.8, 4, [0.89, 3.56], 1.2, 180, 'Has a best friend in the herd.'), D('alpaca', 'Alpaca', 'calm', 1.3, 1.65, 0.4, 0.7, 4.6, [0.58, 2.83], 2, 100, 'Hums when it is content.'),
+].map((d) => [d.id, d])) as Record<Beast, BeastDef>;
+/** Kind, how many, middle and reach of their ground. */
+export type Herd = [Beast, number, number, number, number];
+export const HERDS: Herd[] = [
+  ['elephant', 4, 140, 262, 34], ['giraffe', 4, 180, 214, 44], ['zebra', 7, 78, 214, 40], ['zebra', 4, 214, 292, 34], ['rhino', 2, 232, 246, 34], ['lion', 1, -88, 284, 16], ['lioness', 3, -112, 286, 20], ['tiger', 2, -196, 128, 26],
+  ['panda', 4, -276, 58, 26], ['stag', 2, -62, 22, 26], ['deer', 6, -98, 48, 34], ['deer', 4, -212, -14, 26], ['bear', 2, -52, -132, 22], ['fox', 2, -26, 44, 24], ['wolf', 3, -150, 84, 28],
+  ['sheep', 9, 176, -96, 32], ['sheep', 8, 268, -78, 34], ['sheep', 6, 312, -126, 26], ['horse', 4, 212, 8, 34], ['cow', 4, 302, -28, 26], ['alpaca', 4, 214, -80, 20],
+];
+export type Act = 'graze' | 'alert' | 'flee' | 'warn' | 'rest';
+export interface Around { dist: number; /** Metres per second of the player. */ speed: number; crouch: boolean; vehicle: boolean; loud: boolean; /** The player is elsewhere: up in the air, under water or indoors. */ off: boolean }
+/** How near you can come before it takes notice. Creeping up works; engines do not. */
+export const notice = (d: BeastDef, a: Around) => (d.mood === 'shy' ? 15 : d.mood === 'bold' ? 12 : 8) * (a.vehicle ? 1.35 : a.crouch ? 0.45 : a.speed > 4 ? 1.3 : 1) + d.wide;
+/** What it does next. `t` is how long it has been doing the present thing. */
+export function next(d: BeastDef, m: Act, t: number, a: Around): Act {
+  if (a.off) return m === 'rest' && t < 30 ? m : m === 'graze' ? m : 'graze'; const see = a.dist < notice(d, a), close = a.dist < notice(d, a) * 0.5;
+  if (a.loud && d.mood !== 'bold') return m === 'flee' && t > 7 ? 'graze' : 'flee'; if (d.mood === 'shy') { if (m === 'flee') return t > 5 && !close ? 'graze' : m; if (close && (a.speed > 2.2 || a.vehicle)) return 'flee'; return see ? 'alert' : 'graze'; }
+  if (d.mood === 'bold') { if (m === 'warn') return t > 3.2 ? 'alert' : m; if (close && (m === 'alert' ? t > 1.4 : m === 'graze')) return m === 'alert' ? 'warn' : 'alert'; return see || a.loud ? 'alert' : m === 'rest' ? (t > 40 ? 'graze' : m) : 'graze'; }
+  return see && (m === 'alert' ? t < 6 : t > 14) ? 'alert' : m === 'alert' ? 'graze' : m;
+}
+/** Bold animals stop their charge here: they mean to frighten, not to hurt. */ export const STOP = 3.4;
+/** What the rangers pay for a first sighting. */ export const SIGHTING = 60, ALL_SEEN = 1500;

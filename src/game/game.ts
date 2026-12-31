@@ -31,7 +31,7 @@ import { SLAB, buildAvenue, buildCity } from '../world/city';
 import { Neon } from '../world/neon';
 import { buildLandmarks } from '../world/landmarks';
 import { buildNature } from '../world/nature';
-import { Sky, forecast } from '../world/sky';
+import { SEASONS, Sky, forecast, inSeason, seasonAt } from '../world/sky';
 import { Water } from '../world/water';
 import { Wakes } from '../world/wake';
 import { SeaLife } from './sealife';
@@ -204,7 +204,7 @@ export class Game {
   leaveRoom() { const i = this.inside; if (!i) return; void this.hud.fade('', '', '', () => { this.inside = null; this.sky.indoor = false; this.roomLight(null); this.player.teleport(i.back, i.yaw + Math.PI); this.camera.cut(); if (i.room.id === 'jail' && this.life.unlocked) this.life.hot(2); }, 0); }
   holdWeather(s: number) { this.weatherT = s; }
   sleep() { void this.hud.fade('', 'Good night', 'Your progress has been saved.', () => { this.life.pass((32 - this.sky.hour) % 24); this.sky.hour = 8; this.player.health = 100; this.rollWeather(); void this.save(); }, 900); }
-  private rollWeather() { this.sky.weather = forecast(Math.random()); this.weatherT = 150 + Math.random() * 200; }
+  private rollWeather() { this.sky.weather = forecast(Math.random(), inSeason(this.sky.season, 3)); this.weatherT = 150 + Math.random() * 200; }
 
   private jumpHeld = false;
   private fixed(dt: number) {
@@ -266,6 +266,7 @@ export class Game {
     const raw = this.engine.getDeltaTime() / 1000, dt = Math.min(0.1, raw) * (this.paused ? 1 : this.scenic.ramp(Math.min(0.1, raw)) * (this.started ? this.combat.ramp(Math.min(0.1, raw)) : 1) * (this.arsenal.open ? 0.2 : 1)), i = this.input; this.frameMs += (raw * 1000 - this.frameMs) * 0.05; this.fps = 1000 / this.frameMs; i.poll(dt); if (this.started) this.arsenal.update(); this.menus.nav(dt);
     if (this.started) { const esc = i.hitAny('pause'), map = i.hitAny('map'); if (esc || map) { if (this.menus.isOpen) { if (performance.now() - this.menuAt > 250) this.menus.close(); } else if (!this.busy) this.pauseMenu(map ? 'map' : undefined); } }
     if (!this.paused) {
+      { const s = this.settings.season; this.sky.season = s === 'auto' ? seasonAt(this.state.d.life.hours) : Math.max(0, SEASONS.indexOf(s)); }
       this.time += dt; if (this.started) this.play(dt); this.storeys(); this.furnish(dt); if (!this.inside) { this.traffic.update(dt); this.peds.update(dt); if (this.started) { this.police.update(dt); this.life.gangs.update(dt); this.drops.update(dt); } this.isle.update(dt); this.resort.update(dt); }
       this.update?.(dt); this.phys.update(dt); this.fleet.view(this.phys.alpha, dt); this.ride(dt); this.player.view(this.phys.alpha, dt); const pl = this.player;
       this.chute!.setEnabled(pl.chute); if (pl.chute) { const p = pl.at(this.phys.alpha); this.chute!.position.set(p.x, p.y, p.z); this.chute!.rotationQuaternion = null; this.chute!.rotation.y = pl.yaw; }

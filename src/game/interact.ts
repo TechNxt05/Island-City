@@ -1,5 +1,6 @@
 import type { Game } from './game';
 import { PARKS } from '../resort/isleplan';
+import { LANDS } from '../lands/lands';
 import { VEY_SPOTS } from '../veyra/plan';
 import { ALL_PLACES, ROOF, type Place } from '../world/layout';
 import { MEAL } from './state';
@@ -23,6 +24,7 @@ export class Interact {
     const great = g.homes.find(p.id); if (great) return v ? null : ok({ text: great.name, run: () => g.homes.menu(great) });
     if (p.id.startsWith('hal')) return v || !g.resort.halcyon ? null : p.id === 'haldock' ? { text: 'Halcyon Isle', run: () => g.resort.halcyon!.dock() } : { text: p.name, run: () => g.resort.halcyon!.menu(PARKS.find((q) => 'hal' + q.id === p.id)) };
     if (p.id.startsWith('vey')) return v || !g.resort.veyra ? null : { text: p.name, run: () => g.resort.veyra!.menu(VEY_SPOTS.find((q) => 'vey' + q.id === p.id)) };
+    if (p.id.includes(':')) return v ? null : g.resort.lands.here(p.id);
     if (p.id === 'cruise') return v ? null : ok({ text: 'Board the cruise ship', run: () => void g.resort.visit() });
     switch (p.id) {
       case 'home': return v ? null : { text: 'Your house', run: () => m.choose('Your house', [{ name: 'Go inside', note: 'Sleep, save or change clothes.', run: () => (hot ? g.toast('Lose the police first', 'bad') : g.enterRoom('home')) }, { name: 'Your garage', note: 'Walk among your cars, and customise them on the turntable.', run: () => (hot ? g.toast('Lose the police first', 'bad') : g.enterRoom('showroom')) }, { name: 'Your vehicles', note: 'Bring one here or sell it.', run: () => m.owned() }]) };
@@ -35,7 +37,7 @@ export class Interact {
       case 'raceway': return ok({ text: 'Island Raceway', run: () => m.raceList('raceway') });
       case 'airfield': return { text: 'Airfield', run: () => m.choose('Airfield', [{ name: 'Buy an aircraft', note: 'Helicopters and planes.', run: () => m.dealer('air') }, ...(busy ? [] : [race('airfield')])]) };
       case 'arms': return v ? null : { text: 'Harbour Arms', run: () => (hot ? g.toast('Lose the police first', 'bad') : m.arms()) };
-      case 'marina': return { text: 'Marina', run: () => m.choose('Marina', [{ name: 'Buy a boat', note: 'Boats, jet skis and submarines.', run: () => m.dealer('sea') }, ...(busy ? [] : [{ name: 'Ferry to Dino Island', note: `$${FERRY}. You can also cross by boat, aircraft or submarine.`, run: () => void g.isle.park.ferry(true) }, { name: 'Ferry to Halcyon Isle', note: '$20. Four parks: rides, slides, a castle and a harbour.', run: () => void g.resort.sail(20) }, { name: 'Ferry to Veyra Island', note: '$25. Snow mountain, sled run, cable car and two beaches.', run: () => void g.resort.cross(25) }])]) };
+      case 'marina': return { text: 'Marina', run: () => m.choose('Marina', [{ name: 'Buy a boat', note: 'Boats, jet skis and submarines.', run: () => m.dealer('sea') }, ...(busy ? [] : [{ name: 'Ferry to Dino Island', note: `$${FERRY}. You can also cross by boat, aircraft or submarine.`, run: () => void g.isle.park.ferry(true) }, { name: 'Ferry to Halcyon Isle', note: '$20. Four parks: rides, slides, a castle and a harbour.', run: () => void g.resort.sail(20) }, { name: 'Ferry to Veyra Island', note: '$25. Snow mountain, sled run, cable car and two beaches.', run: () => void g.resort.cross(25) }, ...LANDS.map((l) => ({ name: `Ferry to ${l.name}`, note: `$30. ${l.about}.`, run: () => void g.resort.lands.cross(l.id) }))])]) };
       case 'bank': return v ? null : { text: door('bank', 'Enter Island Bank'), run: () => g.life.door('bank', 'bank') }; case 'jewel': return v ? null : { text: door('jewel', 'Enter Tidewater Jewels'), run: () => g.life.door('jewel', 'jewel') };
       case 'store1': case 'store2': case 'store3': return v ? null : { text: 'Enter the corner store', run: () => g.life.door(p.id, 'store') };
       case 'office': return enter('office', 'Enter Meridian Tower'); case 'mall': return enter('mall', 'Enter the Galleria');

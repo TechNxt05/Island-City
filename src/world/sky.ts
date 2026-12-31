@@ -50,11 +50,19 @@ const KEYS: [number, Color3, Color3, Color3, number, number][] = [
 ];
 export type Weather = 'clear' | 'cloudy' | 'rain' | 'storm' | 'fog' | 'snow';
 /** What the day brings next, from a number between 0 and 1. */
-export const forecast = (r: number): Weather => (r < 0.56 ? 'clear' : r < 0.76 ? 'cloudy' : r < 0.87 ? 'rain' : r < 0.92 ? 'storm' : r < 0.96 ? 'snow' : 'fog');
+/** `winter` runs from 0 to 1 and brings more snow. */
+export const forecast = (r: number, winter = 0): Weather => (winter > 0.5 && r > 0.42 ? (r < 0.58 ? 'cloudy' : r < 0.94 ? 'snow' : 'fog') : r < 0.56 ? 'clear' : r < 0.76 ? 'cloudy' : r < 0.87 ? 'rain' : r < 0.92 ? 'storm' : r < 0.96 ? 'snow' : 'fog');
 /** Brightness of a lightning strike, t seconds after it: one flash and one softer echo, never a strobe. */
 export const flash = (t: number) => (t < 0 || t > 1.2 ? 0 : Math.max(Math.exp(-t * 9), t > 0.22 ? 0.45 * Math.exp(-(t - 0.22) * 5) : 0));
 
+export const SEASONS = ['spring', 'summer', 'autumn', 'winter'] as const;
+/** Game days each season lasts. */ const SPELL = 2;
+/** The season after so many hours of play: 0 spring, 1 summer, 2 autumn, 3 winter. Each slides into the next over its last quarter. */
+export const seasonAt = (hours: number) => { const t = Math.max(0, hours) / 24 / SPELL, k = Math.floor(t); return (k + smooth(0.75, 1, t - k)) % 4; };
+/** How much it is this season, 0 to 1. */
+export const inSeason = (now: number, s: number) => Math.max(0, 1 - Math.abs(((now - s + 6) % 4) - 2));
 export class Sky {
+  /** The time of year, see `seasonAt`. */ season = 0;
   hour = 10; night = 0; wet = 0; weather: Weather = 'clear';
   /** Game hours per real second: a full day lasts 24 minutes. */
   rate = 1 / 60;
@@ -84,7 +92,7 @@ export class Sky {
   /** Colour grading for the hour and weather, plus the light every shader reads. */
   private mood(top: Color3, hor: Color3, sun: Color3) {
     const h = this.hour, gold = Math.max(1 - Math.abs(h - 6.6) / 1.5, 1 - Math.abs(h - 18.3) / 1.7, 0) * (1 - this.rainT), n = this.night, r = this.rainT, wet = this.indoor || this.underwater ? 0 : this.wet * (1 - this.flurry);
-    env.color('eTop', top); env.color('eHor', hor, this.indoor || this.underwater || !this.detail ? 0 : clamp(1 - Math.abs(this.cloud - 0.42) * 1.5, 0, 1) * (1 - r) * (1 - this.haze)); env.vec('eSnow', this.indoor || this.underwater ? 0 : this.cover, this.detail && this.glint ? 1 : 0, 0); env.sun(this.dir, n); env.color('eSunC', this.underwater || this.indoor ? Color3.Black() : sun, wet);
+    env.color('eTop', top); env.color('eHor', hor, this.indoor || this.underwater || !this.detail ? 0 : clamp(1 - Math.abs(this.cloud - 0.42) * 1.5, 0, 1) * (1 - r) * (1 - this.haze)); env.vec('eSnow', this.indoor || this.underwater ? 0 : this.cover, this.detail && this.glint ? 1 : 0, this.season); env.sun(this.dir, n); env.color('eSunC', this.underwater || this.indoor ? Color3.Black() : sun, wet);
     env.vec('eGrade', this.indoor ? 1 : 1.04 + gold * 0.04 + n * 0.12, (1.12 + gold * 0.1) * (1 - r * 0.26) * (1 - n * 0.1), this.indoor ? 0.2 : 0.48 - n * 0.22);
     env.vec('eLift', gold * 0.012 + r * 0.008, 0.004 + r * 0.012 + n * 0.006, 0.018 + n * 0.03 + r * 0.018 - gold * 0.006, this.indoor ? this.storey : 0); env.vec('eGain', 1.012 + gold * 0.05 - n * 0.06 - r * 0.03, 1 - gold * 0.005 - n * 0.02, 1 - gold * 0.07 + n * 0.06 + r * 0.03, this.club ? 1 : 0); env.vec('eCloud', this.t * 0.0016, this.t * 0.0011, this.detail && !this.indoor && !this.underwater ? 0.34 * (1 - r) * (1 - n * 0.6) : 0, 0.0011); const day = this.indoor ? 0 : (0.12 + 0.88 * (1 - n)) * (1 - r * 0.4); env.vec('eSea', (0.55 + this.sun.diffuse.r * 0.55) * day, (0.6 + this.sun.diffuse.g * 0.5) * day, (0.65 + this.sun.diffuse.b * 0.45) * day, this.underwater ? 1 : 0); env.push();
   }
