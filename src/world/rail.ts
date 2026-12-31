@@ -8,6 +8,7 @@ import { beside, foot, pose, wait, whereIs, type Line, type Stop } from './lines
 import { lamps } from './city';
 import type { Statics } from './statics';
 import { Passengers } from './passengers';
+import { CLOCKS, buildStation } from './station';
 
 /** Old iron, painted park green. */
 const STEEL: RGB = [58, 104, 82], RUST: RGB = [104, 72, 56], RAIL: RGB = [156, 160, 164], TIE: RGB = [84, 68, 54], STONE: RGB = [186, 184, 176], WHITE: RGB = [236, 238, 236], DARK: RGB = [46, 50, 56], LIT: RGB = [255, 240, 206];
@@ -35,7 +36,7 @@ export function buildLine(s: Statics, l: Line, ground: Ground, skip: (x: number,
     for (const q of legs) { s.both(q.x, q.z, (g) => { g.box(q.x, (y0 + p.y) / 2 - 0.7, q.z, 0.28, (p.y - y0) / 2 - 0.7, 0.28, STEEL, { yaw: p.yaw }); }); const g = s.near(q.x, q.z); g.box(q.x, y0 + 0.4, q.z, 0.55, 0.45, 0.55, STONE, { yaw: p.yaw }); s.phys.box(q.x, (y0 + p.y) / 2, q.z, 0.3, (p.y - y0) / 2, 0.3, p.yaw); }
     s.both(p.x, p.z, (g) => { const [a, b] = legs; g.box(p.x, p.y - 1.75, p.z, 8, 0.4, 0.3, STEEL, { yaw: p.yaw }); for (const [q, r] of [[a, b], [b, a]]) { const t = 0.22; tube(g, { x: q.x, y: p.y - 4.6, z: q.z }, { x: q.x + (r.x - q.x) * t, y: p.y - 2, z: q.z + (r.z - q.z) * t }, 0.13, STEEL, 4); } });
   }
-  l.stops.forEach((q, i) => station(s, l, q, ground, board(i)));
+  l.stops.forEach((q, i) => { station(s, l, q, ground, board(i)); if (l.id === 'rail') buildStation(s, l, q, ground, board(i), q.name === 'Harbour Road' ? 1 : 0); });
 }
 function station(s: Statics, l: Line, q: Stop, ground: Ground, row: number) {
   const p = pose(l, q.s), top = p.y + l.floor, edge = l.mono ? 1.55 : 1.6, wide = l.stairs - 1.2, H = 15, at = (a: number, o: number, y = 0) => { const v = beside(p, q.side, a, o); return { x: v.x, y: top + y, z: v.z }; }, box = (a: number, o: number, y: number, ha: number, hy: number, ho: number, col: RGB, both = true) => { const v = at(a, o); (both ? (f: (g: Geo) => void) => s.both(v.x, v.z, f) : (f: (g: Geo) => void) => f(s.near(v.x, v.z)))((g) => g.box(v.x, top + y, v.z, ho, hy, ha, col, { yaw: p.yaw })); }, solid = (a: number, o: number, y0: number, y1: number, ha: number, ho: number) => hull(s.phys, beam(at(a - ha, o), at(a + ha, o), ho, y0, y1));
@@ -80,8 +81,14 @@ export class Rail {
       if (this.riding?.train === t && this.riding.seat === c) { const q = beside(p, 1, 0.4, 0.55); pl.ride({ x: q.x, y: p.y + l.floor + 0.02, z: q.z }, p.yaw); g.camera.trail = p.yaw; }
       else if (w.at < 0 && !pl.vehicle && !pl.dead && Math.abs(pl.pos.y - p.y) < 2.4) { const dx = pl.pos.x - p.x, dz = pl.pos.z - p.z, a = dx * p.dx + dz * p.dz, o = dx * p.dz - dz * p.dx; if (Math.abs(a) < 5.6 && Math.abs(o) < 1.55) { pl.shove(p.dx * 7 + p.dz * Math.sign(o || 1) * 6, 4, p.dz * 7 - p.dx * Math.sign(o || 1) * 6, 1); g.hurt(25); } }
     } }
-    this.people.update(dt, this.cars.map((_, t) => this.where(t)));
+    if (l.id === 'rail') this.clocks(dt); this.people.update(dt, this.cars.map((_, t) => this.where(t)));
     if (!this.riding && g.camera.trail != null && !pl.carried) g.camera.trail = null;
+  }
+  private hands: [InstancedMesh, InstancedMesh][] = []; private clockT = 0;
+  /** Turns the hands of the station clocks. */
+  private clocks(dt: number) {
+    const g = this.g, e = g.camera.eye; if ((this.clockT -= dt) > 0) return; this.clockT = 0.5; if (!this.hands.length) this.hands = CLOCKS.map(() => [0, 1].map((i) => { const m = g.bank.instance('hand' + i, (q) => { q.box(0, i ? 0.38 : 0.24, 0, i ? 0.03 : 0.045, i ? 0.44 : 0.3, 0.012, DARK); }); m.setEnabled(false); return m; }) as [InstancedMesh, InstancedMesh]);
+    const h = g.sky.hour; CLOCKS.forEach((c, k) => { const on = dist2(c.at.x, c.at.z, e.x, e.z) < 260; this.hands[k].forEach((m, i) => { if (m.isEnabled() !== on) m.setEnabled(on); if (!on) return; m.position.set(c.at.x, c.at.y, c.at.z); m.scaling.setAll(c.r); m.rotationQuaternion = null; m.rotation.set(0, c.yaw, -((i ? h % 1 : (h % 12) / 12) * Math.PI * 2)); }); });
   }
   hide() { this.people.clear(); for (const t of this.cars) for (const m of t) m.setEnabled(false); }
   private platform(i: number, a: number, o: number): V3 { const l = this.line, q = l.stops[i]; return beside(pose(l, q.s), q.side, a, o, l.floor + 0.05); }
