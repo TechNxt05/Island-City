@@ -6,7 +6,7 @@ import { pick, rng } from '../core/math';
 import { BLOCKS, CITY_X, CITY_Z, IND_X, IND_Z, SUB_X, SUB_Z, isDowntown } from './layout';
 import { halo, meridian, skyline, twist } from './towers';
 import type { Statics } from './statics';
-import { OLD_TOWN, inNeonRow, inOldTown } from './quarters';
+import { BEACON, OLD_TOWN, inNeonRow, inOldTown } from './quarters';
 
 const SHOPS = 'abcdefghijkn'.split('').map((c) => `com/building-${c}`);
 const TOWERS = ['com/building-l', 'com/building-m', 'com/building-n', ...'abcde'.split('').map((c) => `com/building-skyscraper-${c}`)];
@@ -100,7 +100,7 @@ export function buildCity(s: Statics) {
     // Street furniture along the kerb.
     for (let k = 0; k < 4; k++) { const S = SIDE[k]; for (const a of [-36, 0, 36]) { const x = cx + S.nx * 52.8 + (k % 2 ? 0 : a), z = cz + S.nz * 52.8 + (k % 2 ? a : 0); lamp(s, x, z, Y, S.nx, S.nz); }
       furniture(s, cx, cz, Y, k, rng(i * 97 + j * 31 + k * 7 + 5), (i + j * 2 + k) % 5 === 0);
-      for (const a of [-45, -24, -12, 12, 24, 45]) { const x = cx + S.nx * 52 + (k % 2 ? 0 : a), z = cz + S.nz * 52 + (k % 2 ? a : 0); if (r() < 0.62) (inNeonRow(x, z) ? bare : s).model(pick(r, ['nature/tree_default', 'nature/tree_oak', 'nature/tree_detailed']), { x, y: Y, z, yaw: r() * 6, s: 3.4 + r() * 1.2 }, { far: 'none', collide: 'trunk' }); }
+      for (const a of [-45, -24, -12, 12, 24, 45]) { const x = cx + S.nx * 52 + (k % 2 ? 0 : a), z = cz + S.nz * 52 + (k % 2 ? a : 0); if (r() < 0.62) (inNeonRow(x, z) || (Math.abs(x - BEACON.x) < 74 && Math.abs(z - BEACON.z) < 74 && Math.min(Math.abs(x - BEACON.x), Math.abs(z - BEACON.z)) < 20) ? bare : s).model(pick(r, ['nature/tree_default', 'nature/tree_oak', 'nature/tree_detailed']), { x, y: Y, z, yaw: r() * 6, s: 3.4 + r() * 1.2 }, { far: 'none', collide: 'trunk' }); }
       for (const a of [-30, 18, 30]) if (r() < 0.55) parking.push({ x: cx + S.nx * 55.2 + (k % 2 ? 0 : a), z: cz + S.nz * 55.2 + (k % 2 ? a : 0), yaw: k % 2 ? (S.nx > 0 ? 0 : Math.PI) : S.nz > 0 ? -Math.PI / 2 : Math.PI / 2, zone: 'city' });
     }
     if (kind === 'park') { park(s, cx, cz, Y, r); continue; }

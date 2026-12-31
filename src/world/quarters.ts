@@ -1,6 +1,10 @@
 /** Two streets with a character of their own: Kaleido Row, all neon and lanterns, and Auberon Avenue, all pale stone and iron balconies. Every name and sign is invented. */
 export const NEON_ROW = { name: 'Kaleido Row', x: 180, z0: 160, z1: 280, west: 168.6, east: 191.4 };
 export const OLD_TOWN = { name: 'Auberon Avenue', x0: -300, x1: -60, z0: -80, z1: 160, /** The avenue itself, looking west to the iron tower. */ street: 40 };
+/** A crossing downtown ringed with great screens. */
+export const BEACON = { name: 'Beacon Square', x: 60, z: 40, r: 78 };
+/** Where steam rises from the streets around it. */
+export const STEAM: [number, number][] = [[56.5, 71], [90, 43.5], [63.4, 4], [22, 36.6], [-56.8, 96], [63.2, 128]];
 /** Blocks of the old quarter, by column and row. The police station keeps its own look. */
 export const inOldTown = (x: number, z: number) => x > OLD_TOWN.x0 && x < OLD_TOWN.x1 && z > OLD_TOWN.z0 && z < OLD_TOWN.z1 && !(x > -180 && z > 40);
 export const inNeonRow = (x: number, z: number, m = 0) => Math.abs(x - NEON_ROW.x) < 13 + m && z > NEON_ROW.z0 - 4 - m && z < NEON_ROW.z1 + 4 + m;

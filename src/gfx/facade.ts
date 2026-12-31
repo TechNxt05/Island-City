@@ -3,7 +3,7 @@ import type { RGB } from './geo';
 import type { V3 } from '../core/math';
 
 /** What a stretch of wall looks like. The shader draws the windows, frames and the rooms behind them. */
-export const FACE = { masonry: 0, curtain: 1, ribbon: 2, shop: 3, blank: 4, works: 5, home: 6, shutter: 7, lobby: 8, board: 9 } as const;
+export const FACE = { masonry: 0, curtain: 1, ribbon: 2, shop: 3, blank: 4, works: 5, home: 6, shutter: 7, lobby: 8, board: 9, /** Pointed arches, shutters and old plaster. */ canal: 10, /** Scalloped arches, white painted lines and stone lattice. */ rose: 11 } as const;
 export interface Face { style: number; /** Windows across and floors up. */ bays: number; floors: number; seed: number; brick?: boolean }
 /** Walls only: four corners each, so a whole block costs a few hundred triangles at any distance. */
 export class FacadeGeo {
@@ -34,8 +34,16 @@ vec2 P=vFa.xy,sz=vFa.zw,cell=min(floor(P),vFb.zw-1.),q=(P-cell-.5)*sz; float px=
 float h1=hash2(cell+seed*.37),h2=hash2(cell.yx*1.7+seed*.11),h3=hash2(cell*3.1+seed*.73); vec2 hw=vec2(0.),c=vec2(0.); float rec=.2,fw=.06,area=0.; bool door=false; vec3 frame=vec3(.9); if(mod(seed,3.)<1.) frame=vec3(.13,.14,.16); 
 if(st==0){ hw=vec2(min(sz.x*.3,.85),sz.y*.31); c.y=.08; } else if(st==1){ hw=vec2(sz.x*.5-.035,sz.y*.5-.38); c.y=.34; rec=.05; fw=.03; frame=wall*.6; } else if(st==2){ hw=vec2(sz.x*.6,sz.y*.25); c.y=.16; rec=.35; frame=vec3(.2,.21,.23); }
 else if(st==3||st==8){ door=cell.x==floor(vFb.z*.5); float lo=door?.05:.55,hi=min(sz.y-1.25,3.); hw=vec2(sz.x*.5-(door?.35:.16),(hi-lo)*.5); c.y=(hi+lo)*.5-sz.y*.5; rec=door?.5:.22; fw=.07; frame=mod(seed,2.)<1.?vec3(.1,.1,.11):vec3(.32,.2,.12); }
+else if(st==10){ hw=vec2(min(sz.x*.24,.56),sz.y*.35); c.y=.02; rec=.22; frame=vec3(.3,.22,.16); } else if(st==11){ hw=vec2(min(sz.x*.3,.74),sz.y*.33); c.y=.16; rec=.3; frame=vec3(.36,.2,.12); }
 else if(st==5){ hw=vec2(sz.x*.36,min(sz.y*.24,1.1)); c.y=sz.y*.14; rec=.18; frame=vec3(.22,.26,.26); } else if(st==6){ hw=vec2(min(sz.x*.3,.72),.68); c.y=.1; rec=.12; frame=vec3(.95); }
 vec2 w0=q-c; area=hw.x*hw.y*4./(sz.x*sz.y);
+#define ATOP(XX,GG) (st<10?hw.y+GG:st==10?hw.y+GG-hw.x*(.75*abs(XX)/(hw.x+GG)+.55*pow(abs(XX)/(hw.x+GG),4.)):hw.y+GG-hw.x*(.8*pow(abs(XX)/(hw.x+GG),2.)-.10*abs(sin(abs(XX)/(hw.x+GG)*7.85))))
+if(st>=10){ vec2 a=abs(w0); float top=ATOP(w0.x,.13); bool ring=a.x<hw.x+.13&&w0.y<top&&w0.y>-hw.y-.12; vec3 st0=st==10?vec3(.90,.87,.80):vec3(.97,.92,.86);
+ if(st==10){ float age=vnoise(vec2(al*.55+seed,up*.5+cell.y*1.7)),low=up+cell.y*sz.y; if(age>.66){ baseColor.rgb=mix(baseColor.rgb,vec3(.62,.36,.26)*(.8+.2*step(.12,fract(up*7.))),smoothstep(.66,.74,age)*.7); } baseColor.rgb*=.86+.18*vnoise(vec2(al*3.,up*1.3)); baseColor.rgb=mix(baseColor.rgb,vec3(.30,.36,.28),smoothstep(1.5,.2,low)*.55);
+  float sx=a.x-hw.x-.15; if(sx>0.&&sx<hw.x*.95&&w0.y<hw.y*.55&&w0.y>-hw.y&&h3>.22){ vec3 sc=mod(seed,4.)<1.?vec3(.16,.34,.27):mod(seed,4.)<2.?vec3(.20,.31,.42):mod(seed,4.)<3.?vec3(.42,.20,.14):vec3(.30,.38,.24); baseColor.rgb=sc*(.72+.28*smoothstep(.0,.5,fract(up*9.)))*(sx<.03||sx>hw.x*.95-.03?.8:1.); surf=0; } if(q.y>sz.y*.5-.14){ baseColor.rgb=st0*.92; surf=0; } }
+ else { surf=0; baseColor.rgb*=.92+.12*vnoise(vec2(al*2.,up*2.)); float line=min(abs(a.x-hw.x-.24),abs(w0.y-hw.y-.3)); if(line<.022&&a.x<hw.x+.26&&w0.y<hw.y+.32&&w0.y>-hw.y-.1) baseColor.rgb=st0; if(q.y>sz.y*.5-.34){ vec2 f=vec2(fract(al*2.6)-.5,(q.y-sz.y*.5+.17)/.34); float petal=length(f*vec2(1.,1.2)); baseColor.rgb=mix(baseColor.rgb*.8,st0,step(petal,.36)*step(.16,petal)+step(petal,.07)+step(.44,abs(f.y))); }
+  if(a.x<hw.x+.13&&w0.y<-hw.y&&w0.y>-hw.y-.62){ vec2 l=vec2(al,up)*5.2; l=vec2(l.x+l.y,l.x-l.y); vec2 g=abs(fract(l)-.5); baseColor.rgb=mix(st0,vec3(.16,.08,.07),step(length(g),.34)*(1.-smoothstep(.03,.14,px))); } }
+ if(ring&&!(a.x<hw.x&&w0.y<ATOP(w0.x,0.)&&w0.y>-hw.y)){ baseColor.rgb=st0*(.88+.12*step(.02,a.x)); surf=0; } }
 /* wall details */
 if(st==0||st==6||st==5){ vec2 a=abs(w0); if(a.x<hw.x+.14&&w0.y<-hw.y&&w0.y>-hw.y-.13){ baseColor.rgb=trim; surf=0; } else if(st!=6&&a.x<hw.x+.18&&w0.y>hw.y&&w0.y<hw.y+.2){ baseColor.rgb=trim*.95; surf=0; } else if(st==6&&max(a.x-hw.x,a.y-hw.y)<.11){ baseColor.rgb=vec3(.93); surf=0; } else { float st2=smoothstep(hw.x+.2,hw.x*.5,a.x)*smoothstep(-hw.y-1.1,-hw.y-.13,w0.y)*step(w0.y,-hw.y); baseColor.rgb*=1.-.16*st2*(.4+vnoise(vec2(al*9.,up*.6))); } 
  if(st==0&&sz.y*.5+q.y<.16&&cell.y>0.){ baseColor.rgb=mix(baseColor.rgb,trim,.8); surf=0; } if(st==6&&!brick){ float b=fract(up*5.); baseColor.rgb*=.86+.14*smoothstep(0.,.22,b)*mix(1.,.97,b); surf=0; } }
@@ -45,10 +53,10 @@ if(st==7){ float b=fract(up*2.2); baseColor.rgb=mix(vec3(.72,.73,.74),wall,.25)*
 baseColor.rgb*=mix(.68,1.,smoothstep(0.,1.3,up+cell.y*3.+vnoise(vec2(al*1.3,2.))*.5));
 if(st==3){ float top=sz.y-1.1,sy=(up-top-.06)/.86; if(up>top-.05){ surf=0; int id=int(mod(seed,16.)); float mid=vFb.z*sz.x*.5,su=(al-mid)/11.+.5; baseColor.rgb=texture(signs,vec2(clamp(su,.004,.996),1.-(float(id)+clamp(sy,.03,.97))/48.)).rgb; vec3 bg=baseColor.rgb; facE+=bg*night*.75; if(sy<0.||sy>1.) baseColor.rgb*=.4; } }
 if(st==9){ vec2 b=P/vFb.zw; baseColor.rgb=texture(signs,vec2(clamp(b.x,.004,.996),1.-(47.-seed+clamp(b.y,.03,.97))/48.)).rgb; facE+=baseColor.rgb*night*.7; surf=0; }
-if(hw.x>0.&&all(lessThan(abs(w0),hw))){
+if(hw.x>0.&&all(lessThan(abs(w0),hw))&&w0.y<ATOP(w0.x,0.)){
  vec2 w1=w0+dt.xy/dt.z*rec; if(st==2) w1.x=w0.x;
- vec2 e=hw-abs(w1); if(min(e.x,e.y)<0.){ baseColor.rgb=trim*(w1.y>hw.y?.34:w1.y<-hw.y?.95:.6); surf=0; }
- else { float sh=.35+.65*smoothstep(0.,.5,hw.y-w1.y); bool fr=min(e.x,e.y)<fw; float mu=1.; if(st==0||st==6){ fr=fr||abs(w1.x)<.03||abs(w1.y-.02)<.032; } else if(st==2){ fr=e.y<fw||abs(fract(al/(sz.x*.5))-.5)>.485; } else if(st==5){ fr=fr||abs(fract(w1.x/.42)-.5)>.45||abs(fract(w1.y/.42)-.5)>.45; } else if(door){ fr=fr||abs(w1.x)<.045||(abs(abs(w1.x)-.16)<.022&&abs(w1.y+.25)<.3); } else if(st==3||st==8){ fr=fr||abs(w1.y-hw.y+.62)<.03; }
+ vec2 e=hw-abs(w1); if(st>=10) e.y=min(e.y,ATOP(w1.x,0.)-w1.y); if(min(e.x,e.y)<0.){ baseColor.rgb=trim*(w1.y>hw.y?.34:w1.y<-hw.y?.95:.6); surf=0; }
+ else { float sh=.35+.65*smoothstep(0.,.5,hw.y-w1.y); bool fr=min(e.x,e.y)<fw; float mu=1.; if(st==11){ /* carved lattice in the lower half */ vec2 l=w1*7.; l=vec2(l.x+l.y,l.x-l.y); fr=fr||(w1.y<-.05&&length(abs(fract(l)-.5))>.34)||abs(w1.y+.05)<.04; } else if(st==0||st==6||st==10){ fr=fr||abs(w1.x)<.03||abs(w1.y-.02)<.032; } else if(st==2){ fr=e.y<fw||abs(fract(al/(sz.x*.5))-.5)>.485; } else if(st==5){ fr=fr||abs(fract(w1.x/.42)-.5)>.45||abs(fract(w1.y/.42)-.5)>.45; } else if(door){ fr=fr||abs(w1.x)<.045||(abs(abs(w1.x)-.16)<.022&&abs(w1.y+.25)<.3); } else if(st==3||st==8){ fr=fr||abs(w1.y-hw.y+.62)<.03; }
   if(fr){ baseColor.rgb=frame*sh; surf=0; gloss=.3; rough=.4; }
   else { bool shop=st==3||st==8; vec3 room=vec3(st==1||st==2?sz.x*2.:shop?vFb.z*sz.x:sz.x,sz.y,shop?6.5:4.2); vec3 o=vec3(shop?al+(w1.x-w0.x):w1.x+sz.x*(st==1||st==2?.5+mod(cell.x,2.):.5),w1.y+c.y+sz.y*.5,0.); if(st==1||st==2) h1=hash2(vec2(floor(cell.x*.5),cell.y)+seed*.37);
    vec3 iv=1./(abs(dt)+1e-4),tt=vec3(dt.x>0.?room.x-o.x:o.x,dt.y>0.?room.y-o.y:o.y,room.z)*iv; float t=min(tt.x,min(tt.y,tt.z)); vec3 hp=o+dt*t; vec3 pal=mix(vec3(.86,.8,.7),mix(vec3(.62,.7,.74),vec3(.78,.62,.52),h2),h3*.8),inn;

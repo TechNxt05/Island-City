@@ -29,6 +29,7 @@ import { buildGround, buildRoadMeshes } from '../world/ground';
 import { Statics, TREE_LOD } from '../world/statics';
 import { SLAB, buildAvenue, buildCity } from '../world/city';
 import { Neon } from '../world/neon';
+import { Ambient } from './ambient';
 import { buildLandmarks } from '../world/landmarks';
 import { buildNature } from '../world/nature';
 import { SEASONS, Sky, forecast, inSeason, seasonAt } from '../world/sky';
@@ -124,7 +125,7 @@ export class Game {
     this.scene.skipFrustumClipping = false; progress(0.94, 'Drawing the map'); await tick(); await this.wire(); progress(0.97, 'Warming up'); await tick(); await this.warm(); progress(1, 'Ready');
   }
   /** Aircraft and boats arrive while the title screen is up, so the first download stays small. Simple shapes stand in if they fail. */
-  private craft = Promise.resolve(); private neon!: Neon;
+  private craft = Promise.resolve(); private neon!: Neon; private ambient = new Ambient(this);
   decor: Decor | null = null;
   fetchMore() { this.decor = new Decor(this.scene, !this.preset.detail); void this.cast.want(this.state.d.skin).then((ok) => { if (ok) { this.player.setSkin(this.state.d.skin); /* prepared now, so nobody is missing when the wardrobe opens */ const m = this.player.char.mesh; void m.material?.forceCompilationAsync(m).catch(() => {}); } this.cast.more(); }); this.craft = loadPack('craft').catch((e) => console.warn('Detailed aircraft and boats did not load', e)); void this.craft.then(() => loadPack('sealife')).then(() => { this.sealife = new SeaLife(this); }).catch((e) => console.warn('Sea life did not load', e)); }
   /** Creates every gameplay system once the world exists. */
@@ -267,7 +268,7 @@ export class Game {
     if (this.started) { const esc = i.hitAny('pause'), map = i.hitAny('map'); if (esc || map) { if (this.menus.isOpen) { if (performance.now() - this.menuAt > 250) this.menus.close(); } else if (!this.busy) this.pauseMenu(map ? 'map' : undefined); } }
     if (!this.paused) {
       { const s = this.settings.season; this.sky.season = s === 'auto' ? seasonAt(this.state.d.life.hours) : Math.max(0, SEASONS.indexOf(s)); }
-      this.time += dt; if (this.started) this.play(dt); this.storeys(); this.furnish(dt); if (!this.inside) { this.traffic.update(dt); this.peds.update(dt); if (this.started) { this.police.update(dt); this.life.gangs.update(dt); this.drops.update(dt); } this.isle.update(dt); this.resort.update(dt); }
+      this.time += dt; if (this.started) this.play(dt); this.storeys(); this.furnish(dt); if (!this.inside) { this.traffic.update(dt); this.peds.update(dt); if (this.started) { this.police.update(dt); this.life.gangs.update(dt); this.drops.update(dt); } this.isle.update(dt); this.resort.update(dt); if (this.started) this.ambient.update(dt); }
       this.update?.(dt); this.phys.update(dt); this.fleet.view(this.phys.alpha, dt); this.ride(dt); this.player.view(this.phys.alpha, dt); const pl = this.player;
       this.chute!.setEnabled(pl.chute); if (pl.chute) { const p = pl.at(this.phys.alpha); this.chute!.position.set(p.x, p.y, p.z); this.chute!.rotationQuaternion = null; this.chute!.rotation.y = pl.yaw; }
       const v = pl.vehicle, t = v ? v.root.position : pl.at(this.phys.alpha);
