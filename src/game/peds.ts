@@ -1,4 +1,5 @@
 import { bustle } from '../world/quarters';
+import { paradeZ } from '../world/roads';
 import type { Game } from './game';
 import { Reel, face, type MoveDef, type Outcome } from './brawl';
 import type { Character } from '../entities/character';
@@ -10,6 +11,8 @@ const rnd = Math.random;
 interface Loop { pts: V2[] }
 const loops: Loop[] = []; for (const [X, Z, o] of [[CITY_X, CITY_Z, 8.6], [SUB_X, [SUB_Z[1], SUB_Z[0]], 7.8]] as [number[], number[], number][]) for (let i = 0; i < X.length - 1; i++) for (let j = 0; j < Z.length - 1; j++) { const a = X[i] + o, b = X[i + 1] - o, c = Z[j] + o, d = Z[j + 1] - o; loops.push({ pts: [{ x: a, z: c }, { x: b, z: c }, { x: b, z: d }, { x: a, z: d }] }); }
 for (const z of [738, 772]) loops.push({ pts: [{ x: -300, z }, { x: -40, z: z + 6 }, { x: 150, z }, { x: -40, z: z - 8 }] });
+
+for (const [a, b] of [[-37, 58], [58, 160]]) loops.push({ pts: [{ x: a, z: paradeZ(a) - 9.2 }, { x: b, z: paradeZ(b) - 9.2 }, { x: b, z: paradeZ(b) + 9.6 }, { x: a, z: paradeZ(a) + 9.6 }] });
 
 export interface Ped { c: Character; x: number; y: number; z: number; yaw: number; vx: number; vz: number; vy: number; loop: Loop; i: number; dir: number; mode: 'walk' | 'flee' | 'fight' | 'idle'; t: number; down: number; hp: number; speed: number; hitCd: number; fare?: boolean; r: Reel; /** How near somebody must be to catch their eye. */ heed: number; hail?: number }
 /** Pedestrians: stroll, chat, panic, sometimes fight back. */

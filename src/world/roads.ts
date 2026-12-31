@@ -1,4 +1,5 @@
 import { dist2, type V2, type V3 } from '../core/math';
+import { PARADE } from './quarters';
 import { CIRCUIT, NODES, ROADS, type RoadDef, type RoadNode } from './layout';
 
 /** Centripetal-ish Catmull-Rom through points, resampled to roughly even spacing. */
@@ -37,6 +38,11 @@ export const roads: Road[] = ROADS.map((r) => {
   let length = 0; for (let i = 1; i < pts.length; i++) length += dist2(pts[i].x, pts[i].z, pts[i - 1].x, pts[i - 1].z);
   return { ...r, pts, length };
 });
+const front = roads.find((r) => r.id === 'beach>pier')!.pts;
+/** Middle of the beach road at Flamingo Parade. */
+export function paradeZ(x: number) { let i = 1; while (i < front.length - 1 && front[i].x < x) i++; const a = front[i - 1], b = front[i], t = Math.min(1, Math.max(0, (x - a.x) / (b.x - a.x))); return a.z + (b.z - a.z) * t; }
+/** Paved or built on along the parade. */
+export const onParade = (x: number, z: number, m = 0) => { if (x < PARADE.x0 - m || x > PARADE.x1 + m || z < 600 || z > 690) return false; const d = z - paradeZ(x); return d > -28 - m && d < 13.5 + m; };
 export const circuitLine: V3[] = spline(CIRCUIT, true, 6).map((p) => ({ x: p.x, y: 0, z: p.z }));
 
 export interface Link { road: Road; to: string; rev: boolean }

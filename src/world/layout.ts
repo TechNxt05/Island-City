@@ -1,4 +1,4 @@
-import { BEACON, NEON_ROW, OLD_TOWN, inNeonRow, inOldTown } from './quarters';
+import { BEACON, NEON_ROW, OLD_TOWN, PARADE, inNeonRow, inOldTown } from './quarters';
 import type { V2 } from '../core/math';
 import { NESTS } from '../game/nestRules';
 import { HAL, HAL_PLACES, lifted, POOLS as HAL_POOLS, hal, halRegion, inHal, inNacre } from '../resort/isleplan';
@@ -184,7 +184,7 @@ export function regionAt(x: number, z: number): string {
   if (x > 690 && x < 915 && Math.abs((x - 664.5) * 0.5 - (z - 692.6) * 0.866) < 14) return 'Lantern Bridge';
   if (x > 340 && x < 870 && z > -560 && z < -20) return 'Island Raceway';
   if (x > 440 && z > 130 && z < 560) return x > 830 ? 'Harbour' : 'Industrial District';
-  if (inNeonRow(x, z)) return NEON_ROW.name; if (Math.abs(x - BEACON.x) < 46 && Math.abs(z - BEACON.z) < 46) return BEACON.name; if (inOldTown(x, z) || (x > OLD_TOWN.x0 && x < OLD_TOWN.x1 && Math.abs(z - OLD_TOWN.street) < 13)) return OLD_TOWN.name;
+  if (x > PARADE.x0 && x < PARADE.x1 && z > 615 && z < 672) return PARADE.name; if (inNeonRow(x, z)) return NEON_ROW.name; if (Math.abs(x - BEACON.x) < 46 && Math.abs(z - BEACON.z) < 46) return BEACON.name; if (inOldTown(x, z) || (x > OLD_TOWN.x0 && x < OLD_TOWN.x1 && Math.abs(z - OLD_TOWN.street) < 13)) return OLD_TOWN.name;
   if (Math.abs(x) < 330 && z > -110 && z < 430) return Math.abs(x) < 190 && z > 20 && z < 300 ? 'Downtown' : 'City Outskirts';
   if (x > -355 && x < 235 && z > -375 && z <= -110) return 'Maple Suburb';
   if (x < -480 && z > -230 && z < 530) return 'Airport';

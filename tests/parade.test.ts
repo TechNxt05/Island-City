@@ -1,0 +1,19 @@
+import { describe, expect, it } from 'vitest';
+import { onParade, paradeZ, roads } from '../src/world/roads';
+import { onDrive } from '../src/world/layout';
+import { PARADE } from '../src/world/quarters';
+import { HOTELS } from '../src/world/parade';
+
+describe('Flamingo Parade', () => {
+  it('follows the middle of the beach road', () => {
+    for (const p of roads.find((r) => r.id === 'beach>pier')!.pts) if (p.x > PARADE.x0 && p.x < PARADE.x1) expect(Math.abs(paradeZ(p.x) - p.z)).toBeLessThan(0.01);
+  });
+  it('keeps trees off the pavements and hotels but not off the beach', () => {
+    for (const d of [-26, -9, 0, 9, 12]) expect(onParade(50, paradeZ(50) + d)).toBe(true);
+    expect(onParade(50, paradeZ(50) + 30)).toBe(false); expect(onParade(-120, 640)).toBe(false);
+  });
+  it('has room for every hotel beside the road, clear of driveways', () => {
+    let x = PARADE.x0 + 2, n = 0; for (const { w } of HOTELS) { while (x < PARADE.x1 && [0, 0.5, 1].some((t) => onDrive(x + t * 2 * w, paradeZ(x + t * 2 * w) - 16, 5))) x += 1; if (x + 2 * w > PARADE.x1) break; x += 2 * w + 3.4; n++; }
+    expect(n).toBe(HOTELS.length); expect(new Set(HOTELS.map((h) => h.name)).size).toBe(HOTELS.length);
+  });
+});
