@@ -99,9 +99,9 @@ export class Geo {
     }
   }
   /** Low-poly ellipsoid. */
-  ball(x: number, y: number, z: number, rx: number, ry: number, rz: number, col: RGB, o: { seg?: number; flag?: number } = {}) {
-    const S = o.seg ?? 10, R = Math.max(4, Math.round(S * 0.6)), s0 = this.n; this.room((S + 1) * (R + 1), S * R * 6);
-    for (let j = 0; j <= R; j++) for (let i = 0; i <= S; i++) { const p = (j / R) * Math.PI, t = (i / S) * Math.PI * 2, a = Math.sin(p) * Math.cos(t), b = Math.cos(p), c = Math.sin(p) * Math.sin(t), nl = Math.hypot(a / rx, b / ry, c / rz); this.vert(x + a * rx, y + b * ry, z + c * rz, a / rx / nl, b / ry / nl, c / rz / nl, col[0], col[1], col[2], o.flag ?? 255); }
+  ball(x: number, y: number, z: number, rx: number, ry: number, rz: number, col: RGB, o: { seg?: number; flag?: number; yaw?: number } = {}) {
+    const yc = Math.cos(o.yaw ?? 0), yd = Math.sin(o.yaw ?? 0), S = o.seg ?? 10, R = Math.max(4, Math.round(S * 0.6)), s0 = this.n; this.room((S + 1) * (R + 1), S * R * 6);
+    for (let j = 0; j <= R; j++) for (let i = 0; i <= S; i++) { const p = (j / R) * Math.PI, t = (i / S) * Math.PI * 2, a = Math.sin(p) * Math.cos(t), b = Math.cos(p), c = Math.sin(p) * Math.sin(t), nl = Math.hypot(a / rx, b / ry, c / rz); const px = a * rx, pz = c * rz, nx = a / rx / nl, nz = c / rz / nl; this.vert(x + px * yc + pz * yd, y + b * ry, z + pz * yc - px * yd, nx * yc + nz * yd, b / ry / nl, nz * yc - nx * yd, col[0], col[1], col[2], o.flag ?? 255); }
     for (let j = 0; j < R; j++) for (let i = 0; i < S; i++) { const a = s0 + j * (S + 1) + i, b = a + S + 1; this.idx.set([a, a + 1, b, b, a + 1, b + 1], this.t); this.t += 6; }
   }
 

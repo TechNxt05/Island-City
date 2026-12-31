@@ -6,19 +6,21 @@ import { GROUPS, RAPIER } from '../physics/physics';
 
 export const GLASS = 254, GLOW = 252;
 export interface Opt { surf?: number; flag?: number; solid?: boolean; top?: RGB; /** Drawn only from close by. */ fine?: boolean; q?: Q4; taper?: number }
+/** A rotation `q`, then a turn by `yaw`. */
+const turned = (yaw: number, q: Q4): Q4 => { const s = Math.sin(yaw / 2), c = Math.cos(yaw / 2); return { x: c * q.x + s * q.z, y: c * q.y + s * q.w, z: c * q.z - s * q.x, w: c * q.w - s * q.y }; };
 /** Builds in the directions of a frame: a at right angles, b up, c along `yaw`. */
 export class Kit {
-  private c: number; private d: number;
+  private c: number; private d: number; /** Balls and tilted rounds turn with the frame, as boxes always do. Frames inside this one take it over. */ turn = false;
   constructor(public s: Statics, public x: number, public y: number, public z: number, public yaw = 0) { this.c = Math.cos(yaw); this.d = Math.sin(yaw); }
   at(a: number, b: number, e: number): V3 { return { x: this.x + a * this.c + e * this.d, y: this.y + b, z: this.z + e * this.c - a * this.d }; }
   /** A frame inside this one. */
-  sub(a: number, b: number, e: number, yaw = 0) { const p = this.at(a, b, e); return new Kit(this.s, p.x, p.y, p.z, this.yaw + yaw); }
+  sub(a: number, b: number, e: number, yaw = 0) { const p = this.at(a, b, e); const k = new Kit(this.s, p.x, p.y, p.z, this.yaw + yaw); k.turn = this.turn; return k; }
   draw(a: number, e: number, fine: boolean, f: (g: Geo) => void) { const p = this.at(a, 0, e); if (fine) f(this.s.near(p.x, p.z)); else this.s.both(p.x, p.z, f); }
   box(a: number, b: number, e: number, ha: number, hb: number, he: number, col: RGB, o: Opt = {}) {
     const p = this.at(a, b, e); this.draw(a, e, !!o.fine, (g) => { g.surf = o.surf ?? SURF.plain; g.box(p.x, p.y, p.z, ha, hb, he, col, { yaw: this.yaw, flag: o.flag, top: o.top, taper: o.taper }); g.surf = 0; }); if (o.solid) this.s.phys.box(p.x, p.y, p.z, ha, hb, he, this.yaw); return this;
   }
-  cyl(a: number, b: number, e: number, r0: number, r1: number, h: number, col: RGB, o: Opt & { seg?: number } = {}) { const p = this.at(a, b, e); this.draw(a, e, !!o.fine, (g) => { g.surf = o.surf ?? SURF.plain; g.cyl(p.x, p.y, p.z, r0, r1, h, col, { seg: o.seg ?? 12, flag: o.flag, q: o.q }); g.surf = 0; }); if (o.solid) this.s.phys.cylinder(p.x, p.y + h / 2, p.z, h / 2, Math.max(r0, r1)); return this; }
-  ball(a: number, b: number, e: number, rx: number, ry: number, rz: number, col: RGB, o: Opt & { seg?: number } = {}) { const p = this.at(a, b, e); this.draw(a, e, !!o.fine, (g) => { g.surf = o.surf ?? SURF.plain; g.ball(p.x, p.y, p.z, rx, ry, rz, col, { seg: o.seg ?? 10, flag: o.flag }); g.surf = 0; }); return this; }
+  cyl(a: number, b: number, e: number, r0: number, r1: number, h: number, col: RGB, o: Opt & { seg?: number } = {}) { const p = this.at(a, b, e); this.draw(a, e, !!o.fine, (g) => { g.surf = o.surf ?? SURF.plain; g.cyl(p.x, p.y, p.z, r0, r1, h, col, { seg: o.seg ?? 12, flag: o.flag, q: this.turn && o.q ? turned(this.yaw, o.q) : o.q }); g.surf = 0; }); if (o.solid) this.s.phys.cylinder(p.x, p.y + h / 2, p.z, h / 2, Math.max(r0, r1)); return this; }
+  ball(a: number, b: number, e: number, rx: number, ry: number, rz: number, col: RGB, o: Opt & { seg?: number } = {}) { const p = this.at(a, b, e); this.draw(a, e, !!o.fine, (g) => { g.surf = o.surf ?? SURF.plain; g.ball(p.x, p.y, p.z, rx, ry, rz, col, { seg: o.seg ?? 10, flag: o.flag, yaw: this.turn ? this.yaw : 0 }); g.surf = 0; }); return this; }
   /** A round bar between two points. */
   rod(p: [number, number, number], q: [number, number, number], r: number, col: RGB, o: Opt & { seg?: number } = {}) { const A = this.at(...p), B = this.at(...q); this.draw(p[0], p[2], !!o.fine, (g) => { g.surf = o.surf ?? SURF.plain; bar(g, A, B, r, col, o.seg ?? 6, o.flag); g.surf = 0; }); return this; }
   quad(p: [number, number, number][], col: RGB, o: Opt = {}) { const w = p.map((q) => this.at(...q)); this.draw(p[0][0], p[0][2], !!o.fine, (g) => { g.surf = o.surf ?? SURF.plain; g.quad(w[0], w[1], w[2], w[3], col, o.flag); g.surf = 0; }); return this; }
