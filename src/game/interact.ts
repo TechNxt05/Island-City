@@ -1,4 +1,5 @@
 import type { Game } from './game';
+import { PARKS } from '../resort/isleplan';
 import { ALL_PLACES, ROOF, type Place } from '../world/layout';
 import { MEAL } from './state';
 import { FERRY } from '../dino/park';
@@ -19,6 +20,8 @@ export class Interact {
     if (p.id === 'cricket' || p.id === 'football' || p.id === 'tennis') { const id = p.id; return v ? null : ok({ text: p.name, run: () => g.sports.match.menu(id) }); } if (p.id === 'tower') return v ? null : ok({ text: 'Take the tower lift', run: () => g.scenic.tower(0) });
     const look = g.scenic.view(p.id); if (look) return v ? null : ok({ text: look.name, run: () => g.scenic.menu(look) }); if (p.id === 'cable') return v ? null : ok({ text: 'Ride the cable car', run: () => g.scenic.board(0) });
     const great = g.homes.find(p.id); if (great) return v ? null : ok({ text: great.name, run: () => g.homes.menu(great) });
+    if (p.id.startsWith('hal')) return v || !g.resort.halcyon ? null : p.id === 'haldock' ? { text: 'Halcyon Isle', run: () => g.resort.halcyon!.dock() } : { text: p.name, run: () => g.resort.halcyon!.menu(PARKS.find((q) => 'hal' + q.id === p.id)) };
+    if (p.id === 'cruise') return v ? null : ok({ text: 'Board the cruise ship', run: () => void g.resort.visit() });
     switch (p.id) {
       case 'home': return v ? null : { text: 'Your house', run: () => m.choose('Your house', [{ name: 'Go inside', note: 'Sleep, save or change clothes.', run: () => (hot ? g.toast('Lose the police first', 'bad') : g.enterRoom('home')) }, { name: 'Your garage', note: 'Walk among your cars, and customise them on the turntable.', run: () => (hot ? g.toast('Lose the police first', 'bad') : g.enterRoom('showroom')) }, { name: 'Your vehicles', note: 'Bring one here or sell it.', run: () => m.owned() }]) };
       case 'garage': return { text: 'Respray & Mods', run: () => (v ? m.garage() : m.choose('Respray & Mods', [{ name: 'Your garage', note: 'Walk among your cars, and customise them on the turntable.', run: () => (hot ? g.toast('Lose the police first', 'bad') : g.enterRoom('showroom')) }])) };
@@ -30,7 +33,7 @@ export class Interact {
       case 'raceway': return ok({ text: 'Island Raceway', run: () => m.raceList('raceway') });
       case 'airfield': return { text: 'Airfield', run: () => m.choose('Airfield', [{ name: 'Buy an aircraft', note: 'Helicopters and planes.', run: () => m.dealer('air') }, ...(busy ? [] : [race('airfield')])]) };
       case 'arms': return v ? null : { text: 'Harbour Arms', run: () => (hot ? g.toast('Lose the police first', 'bad') : m.arms()) };
-      case 'marina': return { text: 'Marina', run: () => m.choose('Marina', [{ name: 'Buy a boat', note: 'Boats, jet skis and submarines.', run: () => m.dealer('sea') }, ...(busy ? [] : [{ name: 'Ferry to Dino Island', note: `$${FERRY}. You can also cross by boat, aircraft or submarine.`, run: () => void g.isle.park.ferry(true) }])]) };
+      case 'marina': return { text: 'Marina', run: () => m.choose('Marina', [{ name: 'Buy a boat', note: 'Boats, jet skis and submarines.', run: () => m.dealer('sea') }, ...(busy ? [] : [{ name: 'Ferry to Dino Island', note: `$${FERRY}. You can also cross by boat, aircraft or submarine.`, run: () => void g.isle.park.ferry(true) }, { name: 'Ferry to Halcyon Isle', note: '$20. Four parks: rides, slides, a castle and a harbour.', run: () => void g.resort.sail(20) }])]) };
       case 'bank': return v ? null : { text: door('bank', 'Enter Island Bank'), run: () => g.life.door('bank', 'bank') }; case 'jewel': return v ? null : { text: door('jewel', 'Enter Tidewater Jewels'), run: () => g.life.door('jewel', 'jewel') };
       case 'store1': case 'store2': case 'store3': return v ? null : { text: 'Enter the corner store', run: () => g.life.door(p.id, 'store') };
       case 'office': return enter('office', 'Enter Meridian Tower'); case 'mall': return enter('mall', 'Enter the Galleria');
@@ -54,7 +57,7 @@ export class Interact {
   }
   /** The available action, if any. */
   find(): Option | null {
-    const g = this.g, f = g.focus, v = g.player.vehicle; if (g.player.dead || g.races.active || (v && Math.abs(v.speed) > 3)) return null; if (g.inside) return this.room(); const t = g.sports.option() ?? g.trainOption() ?? this.roof() ?? g.homes.option() ?? g.scenic.option() ?? g.romance.option(); if (t) return t;
+    const g = this.g, f = g.focus, v = g.player.vehicle; if (g.player.dead || g.races.active || (v && Math.abs(v.speed) > 3)) return null; if (g.inside) return this.room(); const t = g.sports.option() ?? g.trainOption() ?? this.roof() ?? g.homes.option() ?? g.scenic.option() ?? g.resort.option() ?? g.romance.option(); if (t) return t;
     if (v) { const d = g.drops.near(v.radius + 3.5); if (d) return { text: `Pick up the ${WEAPONS[d.id].name.toLowerCase()}`, run: () => g.drops.take(d) }; }
     const r = v ? 7 : 3; if (!g.story.run && !g.police.wanted.stars) for (const m of g.story.open) { const p = g.story.marker(m); if (dist2(p.x, p.z, f.x, f.z) < r) return { text: `Start mission: ${m.name}`, run: () => g.story.begin(m.id) }; }
     for (const p of ALL_PLACES) if (dist2(p.x, p.z, f.x, f.z) < r) { const o = this.place(p); if (o) return o; } return g.isle.here ? g.isle.park.option() : g.life.street();

@@ -17,7 +17,7 @@ export class CameraRig {
   private dist = 5; private zoom = [1, 1]; private idle = 0; /** Closer view for sports. */ mode = 0; private shake = 0; private focus = new Vector3(); private fov = 0.95; private snap = true;
   private over = 0; /** Heading of the train being ridden, or null. */ trail: number | null = null; aim = false; low = false; private dip = 0;
   /** A sport's own view: heading and height angle to drift back to, distance, how high to look, and the lowest the eye may go. Free means the mouse alone turns it. */ chase: { yaw: number; pitch: number; dist: number; lift: number; min: number; free?: boolean } | null = null;
-  /** Set for a composed view, such as a sunset. */ shot: { eye: V3; at: V3; fov: number } | null = null; /** Hanging back under power and wide-angle kicks. */ action = true;
+  /** Set for a composed view, such as a sunset. */ shot: { eye: V3; at: V3; fov: number; /** The way up on a ride that turns over. */ up?: V3 } | null = null; /** Hanging back under power and wide-angle kicks. */ action = true;
   private bank = 0; private pull = 0; private was = 0; private wide = 0; private turn = 0; private rush = 0; private clear = 9; private stride = 0; private film: { at: V3; t: number; low: boolean; side: number } | null = null;
   constructor(scene: Scene, private phys: Physics) { this.cam = new TargetCamera('cam', new Vector3(0, 20, 0), scene); this.cam.minZ = NEAR; this.cam.maxZ = 2600; this.cam.fov = 0.95; }
   /** Distance from the player's head. */ get gap() { return this.dist; }
@@ -33,7 +33,7 @@ export class CameraRig {
     if (this.aim && !v && w !== 'eyes') return 'shoulder'; return w;
   }
   update(dt: number, target: V3, look: Look, v: Vehicle | null, heading: number, floor: number, body: Body | null = null) {
-    if (this.shot) { const q = this.shot; this.eye = { ...q.eye }; this.cam.minZ = NEAR; this.cam.position.set(q.eye.x, Math.max(q.eye.y, floor + 0.5), q.eye.z); this.cam.setTarget(new Vector3(q.at.x, q.at.y, q.at.z)); this.level(0, 0); this.cam.fov = this.fov = q.fov; this.cam.maxZ = q.eye.y > 60 ? 12500 : 2600; return; }
+    if (this.shot) { const q = this.shot; this.eye = { ...q.eye }; this.cam.minZ = NEAR; this.cam.position.set(q.eye.x, Math.max(q.eye.y, floor + 0.5), q.eye.z); this.cam.setTarget(new Vector3(q.at.x, q.at.y, q.at.z)); this.level(0, 0); if (q.up) { this.cam.upVector.set(q.up.x, q.up.y, q.up.z); this.cam.setTarget(new Vector3(q.at.x, q.at.y, q.at.z)); } this.cam.fov = this.fov = q.fov; this.cam.maxZ = q.eye.y > 60 ? 12500 : 2600; return; }
     const w = this.choose(v), c = calmed(this.comfort); if (w !== this.now) { if (w === 'eyes' || this.now === 'eyes') this.dist = w === 'eyes' ? 0.2 : 1.2; if (w === 'eyes' || w === 'bonnet') this.pitch = clamp(this.pitch, -0.2, w === 'eyes' && v?.def.cls === 'bike' ? 0.3 : 0.15); this.now = w; this.film = null; this.idle = 0; if (w === 'runner' || w === 'half' || w === 'bonnet' || (w === 'eyes' && v)) this.yaw = heading; }
     const slot = v ? 1 : 0; this.zoom[slot] = clamp(this.zoom[slot] * (1 + look.zoom * 0.12), 0.5, 2.4); this.idle = Math.abs(look.x) + Math.abs(look.y) > 0.0005 ? 0 : this.idle + dt; this.shake = Math.max(0, this.shake - dt * 1.8);
     if (this.snap) { this.yaw = heading; this.turn = heading; this.was = v?.speed ?? 0; } this.yaw = wrapAngle(this.yaw - look.x); this.pitch += look.y;

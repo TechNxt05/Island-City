@@ -1,0 +1,75 @@
+import { clamp, noise, smooth, type V3 } from '../core/math';
+
+/** Halcyon Isle, south of the beach. Places are written relative to its middle; x runs east and z south. */
+export const HAL = { x: -40, z: 1620, half: 320, grid: 161, r: 262, y: 3.2, name: 'Halcyon Isle' };
+export const hal = (x: number, z: number) => ({ x: HAL.x + x, z: HAL.z + z });
+export const inHal = (x: number, z: number) => Math.abs(x - HAL.x) < HAL.half && Math.abs(z - HAL.z) < HAL.half;
+/** The harbour water, open to the sea in the south east. */
+export const HARBOUR = { x: 128, z: 128, rx: 66, rz: 56 };
+export interface Pool { id: string; x: number; z: number; hx: number; hz: number; /** Water level and floor above the sea. */ top: number; floor: number }
+const HP = Math.PI / 2, G = HAL.y, W = G - 0.16;
+export const LAZY = { x: 112, z: -65, hx: 44, hz: 29, w: 3 };
+export const POOLS: Pool[] = [
+  { id: 'splash', x: 112, z: -158, hx: 16, hz: 26, top: W, floor: W - 2 }, { id: 'waves', x: 112, z: -65, hx: 28, hz: 17, top: W, floor: W - 1.9 },
+  ...([[0, -1], [0, 1]] as const).map(([, s], i) => ({ id: 'lazy' + i, x: LAZY.x, z: LAZY.z + s * LAZY.hz, hx: LAZY.hx + LAZY.w, hz: LAZY.w, top: W, floor: W - 1.55 })), ...[-1, 1].map((s, i) => ({ id: 'lazy' + (i + 2), x: LAZY.x + s * LAZY.hx, z: LAZY.z, hx: LAZY.w, hz: LAZY.hz - LAZY.w, top: W, floor: W - 1.55 })),
+];
+/** Tiled floors round the pools: x from, x to, z from, z to. */
+export const TILED = [[84, 140, -194, -120], [58, 166, -104, -25.2]] as const;
+export const tiled = (x: number, z: number) => TILED.some(([a, b, c, d]) => x > a && x < b && z > c && z < d) && !inPool(x, z);
+const into = (x: number, z: number, p: Pool) => Math.max(Math.abs(x - p.x) - p.hx, Math.abs(z - p.z) - p.hz);
+export const inPool = (x: number, z: number, m = 0) => POOLS.find((p) => into(x, z, p) < m) ?? null;
+/** Straight paved ways: from, to and half width. */
+export const PATHS: [number, number, number, number, number][] = [[0, -232, 0, 214, 6], [-219, -20, 214, -20, 5], [-168, -20, -168, 190, 4], [-100, 62, -100, 124, 5], [-100, 112, -52, 112, 3], [-62, 112, -62, 170, 3], [-120, 60, 44, 60, 4], [44, 56, 150, 56, 4], [0, -170, 84, -170, 4], [60, -198, 60, -6, 4], [60, -198, 204, -198, 4], [-196, -92, 0, -92, 4], [44, 40, 44, 210, 5], [44, 206, 150, 206, 4], [0, 194, -168, 194, 4], [204, -198, 204, -20, 4], [60, -110, 204, -110, 3.4]];
+export const PLAZAS: [number, number, number][] = [[0, -190, 24], [0, -20, 26], [-118, -60, 24], [-112, 62, 20], [30, 60, 14], [-60, -56, 16], [112, -110, 10]];
+export function paved(x: number, z: number, m = 0): boolean {
+  for (const [a, b, r] of PLAZAS) if (Math.hypot(x - a, z - b) < r + m) return true; for (const [a, b, c, d, w] of PATHS) { const L = Math.hypot(c - a, d - b), t = clamp(((x - a) * (c - a) + (z - b) * (d - b)) / (L * L), 0, 1); if (Math.hypot(x - a - (c - a) * t, z - b - (d - b) * t) < w + m) return true; } return false;
+}
+const lagoon = (x: number, z: number) => { const a = Math.hypot((x - HARBOUR.x) / HARBOUR.rx, (z - HARBOUR.z) / HARBOUR.rz), t = clamp(((x - 150) * 110 + (z - 150) * 110) / 24200, 0, 1), ch = Math.hypot(x - 150 - 110 * t, z - 150 - 110 * t) / 22; return Math.min(a, ch); };
+/** Ground height, and whether it is paved. */
+export function halGround(x: number, z: number): { h: number; s: number } {
+  const r = Math.pow(x ** 4 + z ** 4, 0.25), coast = HAL.r + (noise(x / 60 + 3, z / 60 + 8) - 0.5) * 26 - r; let h = coast > 0 ? Math.min(G, -0.4 + coast * 0.15) : Math.max(-34, coast * 0.2 - 0.4); const l = lagoon(x, z); if (l < 1.16) h = Math.min(h, h + (-13 - h) * smooth(1.12, 0.8, l));
+  const p = inPool(x, z, 3); if (p) h = Math.min(h, p.floor - 0.4); return { h, s: h > G - 0.1 && paved(x, z) ? 1 : 0 };
+}
+export const PARKS = [
+  { id: 'fair', name: 'Comet Fair', about: 'Coaster, big wheel, drop tower, carousel and swings.', x: -100, z: -92, yaw: -Math.PI / 2, color: '#ffd84a' }, { id: 'water', name: 'Blue Canyon Water Park', about: 'Three slides, a wave pool and a lazy river.', x: 66, z: -170, yaw: Math.PI / 2, color: '#6fd0ff' },
+  { id: 'tale', name: 'Emberwood Vale', about: 'A copper-roofed castle, a village and lantern balloons.', x: -100, z: 60, yaw: -Math.PI / 2, color: '#ffb46a' }, { id: 'sea', name: 'Tideglass Harbour', about: 'A tall ship, a lighthouse and a dive below the harbour.', x: 44, z: 70, yaw: Math.PI / 2, color: '#7fe0d0' },
+] as const;
+export const HAL_PLACES = [
+  { id: 'haldock', name: 'Halcyon Isle ferry', ...hal(0, -262), yaw: Math.PI, icon: 'boat' }, ...PARKS.map((p) => ({ id: 'hal' + p.id, name: p.name, ...hal(p.x, p.z), yaw: p.yaw, icon: 'flag' })),
+];
+export function halRegion(x: number, z: number) { const a = x - HAL.x, b = z - HAL.z; if (Math.hypot(a, b) > 330) return 'Open Sea'; if (b < -205) return HAL.name; if (a > 14 && b < -20) return PARKS[1].name; if (a < -14 && b < -20) return PARKS[0].name; if (a < 0 && b > 20) return PARKS[2].name; if (a > 20 && b > 20) return PARKS[3].name; return HAL.name; }
+
+// ---- Ride paths. Every one is a list of points; the train works out its own speed and lean. ----
+export interface Track { pts: V3[]; /** Forward and up at each point. */ f: V3[]; up: V3[]; s: number[]; len: number; loop: boolean }
+const sub = (a: V3, b: V3): V3 => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z }), dot = (a: V3, b: V3) => a.x * b.x + a.y * b.y + a.z * b.z, norm = (a: V3): V3 => { const L = Math.hypot(a.x, a.y, a.z) || 1; return { x: a.x / L, y: a.y / L, z: a.z / L }; };
+export const cross = (a: V3, b: V3): V3 => ({ x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x });
+/** A smooth line through the points, with the way up that a rider would feel. `v0` is the speed at the highest point, or 0 for a track that stays level. */
+export function track(p: [number, number, number][], loop: boolean, v0: number, /** Where the train may turn over; everywhere else riders stay upright. */ over: ((q: V3) => boolean) | null = null, step = 1): Track {
+  const n = p.length, at = (i: number) => p[loop ? (i + n) % n : clamp(i, 0, n - 1)], raw: V3[] = [], K = 24; for (let i = 0; i < (loop ? n : n - 1); i++) { const a = at(i - 1), b = at(i), c = at(i + 1), d = at(i + 2), D = (u: number[], v: number[]) => Math.sqrt(Math.hypot(u[0] - v[0], u[1] - v[1], u[2] - v[2])) + 1e-4, t1 = D(a, b), t2 = t1 + D(b, c), t3 = t2 + D(c, d); for (let j = 0; j < K; j++) { const t = t1 + ((t2 - t1) * j) / K, q = [0, 1, 2].map((k) => { const A1 = (a[k] * (t1 - t) + b[k] * t) / t1, A2 = (b[k] * (t2 - t) + c[k] * (t - t1)) / (t2 - t1), A3 = (c[k] * (t3 - t) + d[k] * (t - t2)) / (t3 - t2), B1 = (A1 * (t2 - t) + A2 * t) / t2, B2 = (A2 * (t3 - t) + A3 * (t - t1)) / (t3 - t1); return (B1 * (t2 - t) + B2 * (t - t1)) / (t2 - t1); }); raw.push({ x: q[0], y: q[1], z: q[2] }); } }
+  raw.push(loop ? { ...raw[0] } : { x: at(n - 1)[0], y: at(n - 1)[1], z: at(n - 1)[2] }); const s = [0]; for (let i = 1; i < raw.length; i++) { const d = sub(raw[i], raw[i - 1]); s.push(s[i - 1] + Math.hypot(d.x, d.y, d.z)); }
+  const len = s[s.length - 1], N = Math.max(8, Math.round(len / step)), pts: V3[] = []; let k = 0; for (let i = 0; i <= N; i++) { const t = (i / N) * len; while (k < s.length - 2 && s[k + 1] < t) k++; const u = clamp((t - s[k]) / (s[k + 1] - s[k] || 1), 0, 1), a = raw[k], b = raw[k + 1]; pts.push({ x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u, z: a.z + (b.z - a.z) * u }); }
+  const I = (i: number) => (loop ? (i + N) % N : clamp(i, 0, N)), f = pts.map((_, i) => norm(sub(pts[I(i + 1)], pts[I(i - 1)]))), high = Math.max(...pts.map((q) => q.y)); let up = pts.map((q, i) => { const c = sub(f[I(i + 1)], f[I(i - 1)]), v2 = over ? v0 * v0 + 19.6 * (high - q.y) * 0.8 : v0 * v0, h = len / N, a = { x: (c.x / (2 * h)) * v2, y: over?.(q) ? 9.8 + (c.y / (2 * h)) * v2 : 9.8, z: (c.z / (2 * h)) * v2 }, d = dot(a, f[i]); return norm({ x: a.x - f[i].x * d, y: a.y - f[i].y * d, z: a.z - f[i].z * d }); });
+  for (let r = 0; r < 7; r++) up = up.map((_, i) => { const a = up[I(i - 1)], b = up[i], c = up[I(i + 1)], m = norm({ x: a.x + b.x * 2 + c.x, y: a.y + b.y * 2 + c.y, z: a.z + b.z * 2 + c.z }), d = dot(m, f[i]); return norm({ x: m.x - f[i].x * d, y: m.y - f[i].y * d, z: m.z - f[i].z * d }); });
+  return { pts, f, up, s: pts.map((_, i) => (i / N) * len), len, loop };
+}
+/** Place, heading and way up, a distance along a track. */
+export function along(t: Track, d: number) { const N = t.pts.length - 1, q = (t.loop ? ((d % t.len) + t.len) % t.len : clamp(d, 0, t.len)) / t.len * N, i = Math.min(N - 1, Math.floor(q)), u = q - i, m = (a: V3, b: V3): V3 => ({ x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u, z: a.z + (b.z - a.z) * u }); return { p: m(t.pts[i], t.pts[i + 1]), f: norm(m(t.f[i], t.f[i + 1])), up: norm(m(t.up[i], t.up[i + 1])) }; }
+
+const ring = (x: number, z: number, y: number, r: number, n: number, a0: number, a1: number, rise = 0): [number, number, number][] => Array.from({ length: n }, (_, i) => { const u = i / (n - 1), a = a0 + (a1 - a0) * u; return [x + Math.cos(a) * r, y + rise * u, z + Math.sin(a) * r]; });
+/** Starchaser: station, chain lift, first drop, a loop, hills and a spiral back. Heights are above the ground. */
+export const COASTER_PTS: [number, number, number][] = [
+  [-228, 3, 6], [-228, 3, -24], [-228, 3.6, -52], [-228, 17, -86], [-228, 31, -120], [-227, 40, -146], [-220, 43, -166], [-203, 41, -182], [-184, 28, -190], [-164, 10, -193], [-146, 4, -193],
+  [-128, 4.2, -192], [-116, 9, -191], [-111.5, 17, -190], [-116, 25, -189], [-126, 28.4, -188], [-136, 25, -187], [-140.5, 17, -186], [-136, 9, -185], [-124, 4.2, -184], [-104, 5, -183], [-80, 13, -180], [-56, 19, -170], [-42, 17, -154], [-44, 11, -136], [-60, 6, -126], [-84, 9, -124], [-106, 15, -125], [-128, 8, -127], [-150, 5, -128],
+  [-172, 9, -125], [-190, 13, -114], [-198, 12, -98], [-191, 9.6, -84], [-177, 8, -84], [-172, 7.2, -97], [-181, 6.6, -110], [-196, 7, -108], [-208, 8, -90], [-212, 6, -62], [-209, 5, -28], [-207, 4.5, 6], [-209, 4, 28], [-218, 3.4, 36], [-227, 3, 28],
+];
+/** Water slides, from the tower to the splash pool. */
+export const SLIDES: { id: string; name: string; col: [number, number, number]; pts: [number, number, number][] }[] = [
+  { id: 'racer', name: 'Lightning Drop', col: [255, 176, 40], pts: [[198, 23.4, -146], [192, 23, -146], [182, 17.5, -146], [172, 13.2, -146], [163, 11.6, -146], [152, 5.8, -146], [142, 2.2, -146], [134, 1, -146], [126, 0.5, -146]] },
+  { id: 'twister', name: 'Canyon Twister', col: [40, 170, 210], pts: [[198, 20.5, -158], [190, 20, -158], ...ring(178, -170, 19.3, 12, 15, -HP, -HP - Math.PI * 4, -14.5), [166, 4.2, -164], [152, 2.4, -160], [140, 1.1, -159], [127, 0.5, -159]] },
+  { id: 'wide', name: 'Raft Run', col: [226, 70, 110], pts: [[200.5, 17.6, -166], [201.5, 17.2, -174], [199, 15.6, -186], [188, 13, -192], [174, 11, -186], [164, 8.8, -178], [150, 7, -182], [144, 5, -176], [138, 2.4, -172], [127, 0.6, -171]] },
+];
+/** Below the harbour: down past the reef, through an arch, and back up. Heights here are above the sea. */
+export const DIVE_PTS: [number, number, number][] = [[74, -0.6, 104], [84, -1.4, 98], [98, -4, 98], [112, -6.6, 106], [126, -8.2, 118], [142, -8.6, 122], [158, -8, 114], [172, -7.4, 122], [174, -7.6, 138], [160, -8.4, 150], [144, -8.8, 146], [130, -8.6, 138], [116, -8, 146], [102, -6.4, 154], [88, -4.4, 146], [78, -2.4, 130], [72, -0.9, 116]];
+/** A boat ride up inside the lighthouse rocks and down into the harbour. */
+export const FALLS_PTS: [number, number, number][] = [[58, 4.3, 176], [64, 4.3, 186], [78, 4.4, 191], [92, 5, 193], [104, 9, 193], [118, 14.5, 193], [130, 17.4, 190], [137, 17.5, 183], [137, 16, 176], [133, 7, 167], [130, 0.9, 158], [121, 0.35, 150], [108, 0.35, 148], [94, 0.5, 150], [83, 1.8, 156], [71, 3.9, 162], [61, 4.3, 168]];
+export const inLoop = (q: V3) => q.x > -143 && q.x < -108 && q.z < -181 && q.y > 5.5;

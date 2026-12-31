@@ -23,7 +23,7 @@ describe('island', () => {
   });
   it('is an island: sea at the edges, places on land, decks over water', () => {
     for (let a = -1270; a <= 1270; a += 30) for (const [x, z] of [[a, 1270], [a, -1270], [1270, a], [-1270, a]]) expect(heightAt(x, z), `${x},${z}`).toBeLessThan(-15);
-    for (const p of PLACES) expect(heightAt(p.x, p.z), p.id).toBeGreaterThan(1.5);
+    for (const p of PLACES) expect(Math.max(heightAt(p.x, p.z), ...DECKS.filter((d) => Math.abs(p.x - d.x) <= d.hx && Math.abs(p.z - d.z) <= d.hz).map((d) => d.y)), p.id).toBeGreaterThan(1.5);
     for (const d of DECKS) console.log(d.id, 'ends', heightAt(d.x - d.hx, d.z - d.hz).toFixed(1), heightAt(d.x + d.hx, d.z + d.hz).toFixed(1));
     expect(heightAt(NODES.summit.x, NODES.summit.z)).toBeGreaterThan(80); console.log('peak', heightAt(NODES.summit.x, NODES.summit.z).toFixed(0), 'coast', COAST);
   });

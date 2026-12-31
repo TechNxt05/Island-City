@@ -1,5 +1,6 @@
 import { clamp, smooth, wrapAngle } from '../core/math';
 import { DINO } from '../dino/layout';
+import { HAL } from '../resort/isleplan';
 
 /** The sea that can be crossed: a wide ring around each island and a broad lane between them. */
 const MAIN_R = 2050, DINO_R = 1350, LANE = 900;
@@ -11,7 +12,7 @@ export function beyond(x: number, z: number) {
 /** Heading back to whichever island is nearer. */
 export function homeward(x: number, z: number) { const dino = Math.hypot(x - DINO.x, z - DINO.z) - DINO_R < Math.hypot(x, z) - MAIN_R, cx = dino ? DINO.x : 0, cz = dino ? DINO.z : 0; return Math.atan2(cx - x, cz - z); }
 /** Distance from land, 0 near an island and 1 far out at sea, where nothing but water is in view. */
-export const openSea = (x: number, z: number) => { const d = (cx: number, cz: number, h: number) => Math.hypot(Math.max(0, Math.abs(x - cx) - h), Math.max(0, Math.abs(z - cz) - h)); return smooth(80, 480, Math.min(d(0, 0, 1000), d(DINO.x, DINO.z, 560))); };
+export const openSea = (x: number, z: number) => { const d = (cx: number, cz: number, h: number) => Math.hypot(Math.max(0, Math.abs(x - cx) - h), Math.max(0, Math.abs(z - cz) - h)); return smooth(80, 480, Math.min(d(0, 0, 1000), d(DINO.x, DINO.z, 560), d(HAL.x, HAL.z, 260))); };
 
 /** Warns before the border, takes over beyond it, and hands back control a little way inside. */
 export class Border {

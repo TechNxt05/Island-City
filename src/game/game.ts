@@ -49,6 +49,7 @@ import { buildInteriors, MOOD, ROOMS, type Room } from '../world/interiors';
 import { STEP, floorAt } from '../world/floors';
 import { Signals, buildSignals } from '../world/signals';
 import { lamps } from '../world/city';
+import { Resort } from '../resort/resort';
 import { ALL_PLACES, TREASURE, placeById, poolAt } from '../world/layout';
 import { buildBridge } from '../world/bridge';
 import { cityLine, type Line } from '../world/lines';
@@ -93,7 +94,7 @@ import { PAINTS, TRAFFIC } from '../entities/vehicleDefs';
 const tick = () => new Promise((r) => setTimeout(r, 0));
 export class Game {
   engine: Engine; scene: Scene; mats!: Mats; phys!: Physics; bank!: Bank; cast!: Cast; fx!: Fx; sky!: Sky; water!: Water; wakes!: Wakes; sealife: SeaLife | null = null; player!: Player; camera!: CameraRig; input: Input; fleet!: Fleet; bus = new Bus();
-  private line!: Line; rail!: Rail; state!: State; traffic!: Traffic; peds!: Peds; paths = new Paths(this); police!: Police; races!: Races; combat!: Combat; isle!: Isle; life!: Life; drops = new Drops(this); riders = new Riders(this); cabin = new Cabin(this); homes = new Homes(this); scenic = new Scenic(this); romance = new Romance(this); lifeMenus!: LifeMenus; /** The ring of weapons. */ arsenal!: Arsenal; private cellSet!: Set<AbstractMesh>; story!: Story; jobs!: Jobs; garage!: Garage; showroom = new Showroom(this); sports = new Sports(this); interact!: Interact; audio!: Sound; map!: GameMap; hud!: Hud; touch!: Touch; menus!: Menus; signals!: Signals; glow!: Glow; wheel!: Wheel; markers!: Markers;
+  private line!: Line; rail!: Rail; state!: State; traffic!: Traffic; peds!: Peds; paths = new Paths(this); police!: Police; races!: Races; combat!: Combat; isle!: Isle; life!: Life; drops = new Drops(this); riders = new Riders(this); cabin = new Cabin(this); homes = new Homes(this); scenic = new Scenic(this); resort = new Resort(this); romance = new Romance(this); lifeMenus!: LifeMenus; /** The ring of weapons. */ arsenal!: Arsenal; private cellSet!: Set<AbstractMesh>; story!: Story; jobs!: Jobs; garage!: Garage; showroom = new Showroom(this); sports = new Sports(this); interact!: Interact; audio!: Sound; map!: GameMap; hud!: Hud; touch!: Touch; menus!: Menus; signals!: Signals; glow!: Glow; wheel!: Wheel; markers!: Markers;
   /** Vehicles that clean-up must leave alone. */
   reserved = new Set<Vehicle>(); inside: { room: Room; back: V3; yaw: number } | null = null; started = false; startedAt = 0; frozen = false; lastAggro = -99; debug = new URLSearchParams(location.search).has('debug');
   onRecord: ((race: string, value: number) => void) | null = null; hasSave = false; private gems: { m: AbstractMesh; y: number }[] = []; private chute: AbstractMesh | null = null; private hurtAt = -99; private saveT = 30; private weatherT = 200; busy = false; private titleAt: V3 = { x: 0, y: 7, z: 190 };
@@ -264,7 +265,7 @@ export class Game {
     const raw = this.engine.getDeltaTime() / 1000, dt = Math.min(0.1, raw) * (this.paused ? 1 : this.scenic.ramp(Math.min(0.1, raw)) * (this.started ? this.combat.ramp(Math.min(0.1, raw)) : 1) * (this.arsenal.open ? 0.2 : 1)), i = this.input; this.frameMs += (raw * 1000 - this.frameMs) * 0.05; this.fps = 1000 / this.frameMs; i.poll(dt); if (this.started) this.arsenal.update(); this.menus.nav(dt);
     if (this.started) { const esc = i.hitAny('pause'), map = i.hitAny('map'); if (esc || map) { if (this.menus.isOpen) { if (performance.now() - this.menuAt > 250) this.menus.close(); } else if (!this.busy) this.pauseMenu(map ? 'map' : undefined); } }
     if (!this.paused) {
-      this.time += dt; if (this.started) this.play(dt); this.storeys(); this.furnish(dt); if (!this.inside) { this.traffic.update(dt); this.peds.update(dt); if (this.started) { this.police.update(dt); this.life.gangs.update(dt); this.drops.update(dt); } this.isle.update(dt); }
+      this.time += dt; if (this.started) this.play(dt); this.storeys(); this.furnish(dt); if (!this.inside) { this.traffic.update(dt); this.peds.update(dt); if (this.started) { this.police.update(dt); this.life.gangs.update(dt); this.drops.update(dt); } this.isle.update(dt); this.resort.update(dt); }
       this.update?.(dt); this.phys.update(dt); this.fleet.view(this.phys.alpha, dt); this.ride(dt); this.player.view(this.phys.alpha, dt); const pl = this.player;
       this.chute!.setEnabled(pl.chute); if (pl.chute) { const p = pl.at(this.phys.alpha); this.chute!.position.set(p.x, p.y, p.z); this.chute!.rotationQuaternion = null; this.chute!.rotation.y = pl.yaw; }
       const v = pl.vehicle, t = v ? v.root.position : pl.at(this.phys.alpha);
