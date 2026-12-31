@@ -5,7 +5,8 @@ import { parking } from './city';
 import { country, inPlot, type Barn, type Cottage, type Parcel, type Plot } from './country';
 import type { Statics } from './statics';
 import { heightAt } from './terrain';
-import { size } from '../gfx/models';
+import { part, size } from '../gfx/models';
+import { DOORSTEPS, doorstep } from './doorsteps';
 
 const HOUSES = 'abcdefghijklmnopqrstu'.split('').map((c) => `sub/building-type-${c}`);
 const WALLS: RGB[] = [[244, 238, 226], [236, 214, 186], [214, 226, 224], [240, 206, 190], [250, 248, 242], [226, 222, 200], [206, 214, 226], [232, 196, 160]];
@@ -25,10 +26,23 @@ function hedge(s: Statics, p: Plot, u0: number, v0: number, u1: number, v1: numb
   for (let i = 0; i < n; i++) { const t = (i + 0.5) / n, q = inPlot(p, u0 + (u1 - u0) * t, v0 + (v1 - v0) * t), y = heightAt(q.x, q.z), H = h * (0.9 + r() * 0.25), c = pick(r, HEDGE); s.both(q.x, q.z, (g) => { const was = g.surf; g.surf = SURF.leaf; g.box(q.x, y + H / 2 - 0.25, q.z, 0.42 + r() * 0.1, H / 2 + 0.25, L / n / 2 + 0.15, c, { yaw }); g.surf = was; }); }
 }
 
-function cottage(s: Statics, c: Cottage, r: () => number) {
+const TUB: RGB[] = [[236, 96, 112], [250, 206, 84], [176, 122, 206], [250, 246, 240]];
+/** A porch you can walk on, steps up to it, tubs of flowers beside the door, and flagstones across to the drive. Measures follow `house` in buildings.ts; `u0` and `w0` are the door in the plot's own axes. */
+function porch(s: Statics, c: Cottage, name: string, i: number) {
+  const p = part(name), k0 = 9.5, hx = (p.max[0] - p.min[0]) * k0 * 0.47, hz = (p.max[2] - p.min[2]) * k0 * 0.47, mx = ((p.min[0] + p.max[0]) / 2) * k0, mz = ((p.min[2] + p.max[2]) / 2) * k0 - 2, H = (p.max[1] - p.min[1]) * k0, u0 = mx - (hx > 6.6 ? 2.9 : 0), w0 = mz + hz - 1.6, pw = 2.6, deck = c.y + 0.47;
+  const P = (u: number, v: number) => inPlot(c, u0 + u, w0 + v), ground = (u: number, v: number) => { const q = P(u, v); return heightAt(q.x, q.z); }, block = (u: number, v: number, a: number, e: number, top: number, col: RGB) => { const q = P(u, v), low = Math.min(ground(u, v), top) - 0.4; s.solid(q.x, (top + low) / 2, q.z, a, (top - low) / 2, e, col, { yaw: c.yaw }); }, hard = (u: number, v: number, a: number, e: number, y0: number, y1: number) => { const q = P(u, v); s.phys.box(q.x, (y0 + y1) / 2, q.z, a, (y1 - y0) / 2, e, c.yaw); };
+  hard(mx - u0, 0.1 - (2 * hz - 1.5) / 2, hx, (2 * hz - 1.5) / 2, c.low, c.y + H); hard(0, 0.9, pw, 0.9, c.low, deck); for (const q of [-1, 1]) hard(q * (pw - 0.78), 1.7, 0.78, 0.09, deck, deck + 0.95);
+  let v = 1.96, top = deck - 0.17; for (let k = 0; k < 18 && top > ground(0, v) + 0.03; k++, v += 0.32, top -= 0.17) { block(0, v, 0.95, 0.17, top, k % 2 ? STONE : [184, 176, 164]); for (const q of [-1, 1]) block(q * 1.08, v, 0.13, 0.17, top + 0.16, STONE); }
+  for (const q of [-1, 1]) { const w = P(q * 2.05, 0.75), g = s.near(w.x, w.z); g.cyl(w.x, deck, w.z, 0.22, 0.28, 0.4, [150, 104, 74], { seg: 12 }); g.ball(w.x, deck + 0.48, w.z, 0.31, 0.19, 0.31, [74, 116, 52], { seg: 9 }); for (let k = 0; k < 9; k++) { const a = k * 2.4, e = 0.1 + (k % 3) * 0.08; g.ball(w.x + Math.cos(a) * e, deck + 0.65 - e * 0.35, w.z + Math.sin(a) * e, 0.065, 0.05, 0.065, TUB[(i + (k % 4 ? 0 : 3)) % 4], { seg: 5 }); } }
+  { const q = P(0, 0.55), g = s.near(q.x, q.z); g.box(q.x, deck + 0.02, q.z, 0.5, 0.015, 0.28, [150, 112, 72], { yaw: c.yaw }); }
+  /* each stone lies on the slope of the lawn */ for (let k = 0; k < 11; k++) { const u = k * 0.92, e = v + 0.35 + Math.min(k, 6) * 0.1, t = 0.34 + ((k * 7) % 3) * 0.05; if (u0 + u > 5.1) break; const q = P(u, e), g = s.near(q.x, q.z), at = (a: number, b: number) => { const w = P(u + a, e + b); return { x: w.x, y: heightAt(w.x, w.z) + 0.06, z: w.z }; }; g.quad(at(-t, t), at(t, t * 0.9), at(t * 0.92, -t), at(-t * 0.94, -t * 0.9), k % 2 ? STONE : [186, 180, 168]); }
+  const q = P(0, 0.95); DOORSTEPS.push(doorstep(i, { x: q.x, y: deck, z: q.z }, c.yaw));
+}
+function cottage(s: Statics, c: Cottage, r: () => number, i: number) {
   const small = HOUSES.filter((n) => { const [w, , d] = size(n); return w * 9.5 < 17 && d * 9.5 < 15; }), name = pick(r, small.length ? small : HOUSES), at = inPlot(c, 0, -2);
+  porch(s, c, name, i);
   s.both(at.x, at.z, (g) => { const [w, , d] = size(name); g.box(at.x, (c.y + c.low) / 2, at.z, w * 4.75, (c.y - c.low) / 2, d * 4.75, STONE, { yaw: c.yaw }); });
-  s.model(name, { x: at.x, y: c.y, z: at.z, yaw: c.yaw, s: 9.5 }, { wall: pick(r, WALLS), collide: true });
+  s.model(name, { x: at.x, y: c.y, z: at.z, yaw: c.yaw, s: 9.5 }, { wall: pick(r, WALLS) });
   strip(s, c, 5, 8.2, 0, c.path + 0.4, 0.07, GRAVEL); hedge(s, c, -11, -12.4, 11, -12.4, 1.3, r); hedge(s, c, -11, -12.4, -11, 11.5, 1.1, r); hedge(s, c, 11, -12.4, 11, 11.5, 1.1, r); hedge(s, c, -11, 12, 3.6, 12, 0.8, r);
   if (r() < 0.45) { const q = inPlot(c, 6.6, 9.5); parking.push({ x: q.x, z: q.z, yaw: c.yaw, zone: 'suburb' }); }
   for (const [u, v] of [[-8.6, 9.4], [8.4, -10.2], [-8.6, -10]]) if (r() < 0.7) { const q = inPlot(c, u + r(), v), y = heightAt(q.x, q.z); s.model(pick(r, ['nature/tree_oak', 'nature/tree_fat', 'nature/tree_detailed']), { x: q.x, y, z: q.z, yaw: r() * 6, s: 3.6 + r() * 1.8 }, { far: 'none', collide: 'trunk' }); }
@@ -63,5 +77,5 @@ function barn(s: Statics, b: Barn) {
 }
 
 export function buildCountry(s: Statics, density: number) {
-  const c = country(), r = rng(8080); for (const h of c.cottages) cottage(s, h, r); for (const p of c.parcels) field(s, p, r, density); for (const b of c.barns) barn(s, b);
+  const c = country(), r = rng(8080); DOORSTEPS.length = 0; c.cottages.forEach((h, i) => cottage(s, h, r, i)); for (const p of c.parcels) field(s, p, r, density); for (const b of c.barns) barn(s, b);
 }

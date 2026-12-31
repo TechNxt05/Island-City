@@ -2,6 +2,7 @@ import type { Game } from './game';
 import type { Character } from '../entities/character';
 import { damp, dist2, wrapAngle } from '../core/math';
 import { FRONT } from '../world/parade';
+import { COTS } from '../world/cottageRooms';
 import { PORTERS } from '../world/station';
 import type { Ped } from './peds';
 
@@ -24,7 +25,9 @@ export const friendly = (n: number, share: number) => { const v = Math.sin(n * 1
 export const hail = (hour: number) => (hour < 4 || hour >= 18 ? 'Good evening' : hour < 12 ? 'Good morning' : 'Good afternoon');
 
 const HELLO: Record<string, string> = { diner: 'Hello! Sit anywhere you like.', clothes: 'Hi! Tell me if you need another size.', store: 'Hi there.', bank: 'Good day. How may I help you?', jewel: 'Welcome to Tidewater. Do look around.', club: 'Glad you made it!', casino: 'Good luck tonight.', bar: 'Hey. What can I get you?', gym: 'Hi! Ready to train?', hospital: 'Hello. Take a seat, we will see you soon.', office: 'Welcome to Meridian Tower.', mall: 'Welcome to the Galleria!', hotel: 'Welcome! It is good to have you here.', seaside: 'Welcome to the Saltwind!' };
+for (const c of COTS) HELLO[c.id] = c.hello;
 const BYE: Record<string, string> = { diner: 'Bye! Come back hungry.', store: 'Bye now.', bank: 'Thank you. Goodbye.', gym: 'Good work today. Bye!', bar: 'See you around.', casino: 'Goodbye, and come again.', hospital: 'Goodbye. Look after yourself.' };
+for (const c of COTS) BYE[c.id] = c.bye;
 const HI = ['Hi!', 'Hello!', 'Hey there.', 'Nice day, isn’t it?', 'How are you?'], WET = ['Hi! Awful rain.', 'Hello. Stay dry!'], ANSWER = ['Hello! Nice to meet you.', 'Hi! Good, thank you.', 'Hey! Having a good day?', 'Oh, hello!'], SHAKEN = ['A pleasure.', 'Nice to meet you.', 'Good to know you.'], PART = ['Bye! Take care.', 'See you!', 'Goodbye!', 'Have a good one.'];
 const MEET: [string, string][] = [['Hey! Long time.', 'Too long! How are you?'], ['Good to see you!', 'You too!'], ['There you are!', 'Sorry, I am late.'], ['Hi! How is the family?', 'All well, thanks.']];
 const one = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
@@ -95,11 +98,13 @@ export class Manners {
   // ---- Indoors ----------------------------------------------------------
   /** The one who welcomes people to this storey, and the guests with time for a word. */
   private folk() { const L = this.g.life.folk, host = L.find((p) => p.hp > 0 && p.clip === 'idle' && !p.every) ?? null; return { host, warm: L.filter((p, i) => p !== host && p.hp > 0 && p.clip !== 'crouch' && p.clip !== 'dance' && friendly(i + this.room.length * 7 + this.g.level * 13, 0.34)) }; }
+  /** Something the host says while you are their guest. */
+  tell(text: string) { const { host } = this.folk(); if (host) { this.act(host.c, 'nod'); this.say(host.c, text); } }
   private indoors(dt: number) {
     const g = this.g, r = g.inside?.room, id = r ? r.id + g.level : ''; if (id !== this.room) { this.room = id; this.inT = 0; this.hi = this.far = this.bye = false; this.said.clear(); } if (!r || r.id === 'jail' || !this.calm) return; this.inT += dt; const f = g.player.pos, { host, warm } = this.folk(), up = g.level > 0;
     if (host) { const d = dist2(host.x, host.z, f.x, f.z), see = d < 15; host.c.regard = see ? { x: f.x, y: f.y + 1.6, z: f.z } : null; const inn = FRONT.find((q) => q.id === r.id);
       if (!this.hi && this.inT > 0.9 && d < (up ? 5 : 16)) { this.hi = true; this.act(host.c, d < 5 ? 'bow' : 'wave'); this.say(host.c, up ? `${hail(g.sky.hour)}.` : inn ? `Welcome to the ${inn.name.replace(' Hotel', '')}!` : HELLO[r.id] ?? `${hail(g.sky.hour)}, welcome.`); }
-      const out = dist2(r.exit.x, r.exit.z, f.x, f.z); if (out > 5.5) this.far = true; if (!up && this.hi && this.far && !this.bye && out < 2.9) { this.bye = true; this.act(host.c, 'wave'); this.say(host.c, inn ? 'Goodbye! We hope to see you again.' : BYE[r.id] ?? 'Goodbye! Come back soon.'); } }
+      const out = dist2(r.exit.x, r.exit.z, f.x, f.z); if (out > Math.min(5.5, (r.hz ?? 9) * 0.85)) this.far = true; if (!up && this.hi && this.far && !this.bye && out < 2.9) { this.bye = true; this.act(host.c, 'wave'); this.say(host.c, inn ? 'Goodbye! We hope to see you again.' : BYE[r.id] ?? 'Goodbye! Come back soon.'); } }
     for (const p of warm) { const d = dist2(p.x, p.z, f.x, f.z); p.c.regard = d < 5 ? { x: f.x, y: f.y + 1.6, z: f.z } : null; if (d < 2.6 && !this.said.has(p) && this.streetT <= 0) { this.said.add(p); this.streetT = 4; this.talks.set(p, { stage: 1, t: 14 }); this.act(p.c, p.clip === 'idle' && Math.random() < 0.5 ? 'wave' : 'nod'); this.say(p.c, one(HI)); } }
   }
 

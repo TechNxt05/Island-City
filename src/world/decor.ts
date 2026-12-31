@@ -9,6 +9,7 @@ import { Surface } from '../gfx/surface';
 import { env } from '../gfx/env';
 import { DecorGeo, type DecorIndex } from './decorGeo';
 import { ROOM } from './dresses';
+import { COTTAGES } from './cottageRooms';
 import { buildRoom, type Order, type Packed } from './packed';
 
 function mesh(o: Packed, name: string, scene: Scene, mat: StandardMaterial) {
@@ -18,8 +19,8 @@ function mesh(o: Packed, name: string, scene: Scene, mat: StandardMaterial) {
 }
 
 export const DRESSED = Object.keys(ROOM);
-/** Doors that lead to furnished rooms: the room, the place on the map, and what to call it. */
-export const DOORS: [string, string, string?][] = [...DRESSED.filter((id) => !['suite', 'showroom', 'store', 'jail'].includes(id)).map((id): [string, string] => [id, id]), ['showroom', 'home', 'Your garage'], ['showroom', 'garage', 'Your garage'], ['suite', 'hotel', 'Bayview penthouse'], ...['store1', 'store2', 'store3'].map((at): [string, string, string] => ['store', at, 'Corner Store']), ['jail', 'police', 'Police cells']];
+/** Doors that lead to furnished rooms: the room, the place on the map, and what to call it. The village cottages share their rooms: see doorsteps.ts. */
+export const DOORS: [string, string, string?][] = [...DRESSED.filter((id) => !['suite', 'showroom', 'store', 'jail'].includes(id) && !(id in COTTAGES)).map((id): [string, string] => [id, id]), ['showroom', 'home', 'Your garage'], ['showroom', 'garage', 'Your garage'], ['suite', 'hotel', 'Bayview penthouse'], ...['store1', 'store2', 'store3'].map((at): [string, string, string] => ['store', at, 'Corner Store']), ['jail', 'police', 'Police cells']];
 interface Ready { root: TransformNode; storeys: Mesh[]; movers: [Mesh, NonNullable<Packed['spin']>][]; mat: StandardMaterial; pics: Texture[] }
 
 /** Sends pictures to the graphics card one layer at a time; -1 finishes with the smaller copies used at a distance. */

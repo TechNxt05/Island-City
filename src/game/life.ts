@@ -13,6 +13,7 @@ import { heightAt } from '../world/terrain';
 import { ATMS, PARTY, TREASURE, placeById, ROOF } from '../world/layout';
 import { GANGS, GANG_IDS, HOURS, LOOT, PROPS, SKILLS, Timing, boost, chop, favour, hostile, isOpen, opens, ready, train, waitFor, type GangId, type LootKind, type Skill } from './underworld';
 import { clamp, dist2, pick, wrapAngle } from '../core/math';
+import { cotOf } from '../world/cottageRooms';
 
 /** Cars the chop shop asks for, all common in traffic. */
 export const ORDERS = ['sedan', 'hatch', 'suv', 'suvlux', 'cruiser', 'pickup', 'van', 'taxi', 'sports', 'muscle', 'gtr', 'delivery'];
@@ -84,6 +85,11 @@ export class Life {
       case 'darts': return { text, run: pay(50, () => this.play(new Timing('Darts', 3, 1, 0.12, 2), (ok) => { if (ok) { st.earn(130); g.toast('Bullseye, you win $130', 'good'); } else g.toast('You lost the game', 'info'); })) };
       case 'rumour': return { text, run: () => { const i = TREASURE.findIndex((_, k) => !st.d.treasure.includes(k)); if (i < 0) return g.toast('Nothing new to hear', 'info'); if (!st.spend(40)) return g.toast('Not enough money', 'bad'); g.audio.cash(); g.map.setWay({ x: TREASURE[i].x, z: TREASURE[i].z }); g.toast('A gem is hidden near your new waypoint', 'good'); } };
       case 'rest': { const free = room === 'hotel' && own('suite'); return free ? { text: 'Go up to your penthouse', run: () => g.enterRoom('suite') } : { text, run: pay(120, () => g.sleep()) }; }
+      /* in the village cottages everything is free, but kindness has its limits */
+      case 'treat': { const c = cotOf(room), k = 'treat:' + room; if (!c) return null; return { text, run: () => { if (!ready(l, k)) return void g.manners.tell('Leave some for the others!'); waitFor(l, k, 2); g.player.health = Math.min(100, g.player.health + 25); g.toast('Delicious. You feel better', 'good'); g.manners.tell(pick(rnd, c.tales)); } }; }
+      case 'fireside': return { text, run: () => void g.hud.fade('', 'By the fire', 'An hour goes by.', () => { this.pass(1); g.sky.hour = (g.sky.hour + 1) % 24; g.player.health = Math.min(100, g.player.health + 40); g.player.stamina = 1; }, 800) };
+      case 'nap': return { text, run: () => void g.hud.fade('', 'A short nap', 'You wake up two hours later.', () => { this.pass(2); g.sky.hour = (g.sky.hour + 2) % 24; g.player.health = 100; g.player.stamina = 1; }, 900) };
+      case 'lend': { const k = 'lend:' + room; return { text, run: () => { if (!ready(l, k)) return void g.manners.tell('All done for today, thank you!'); this.play(new Timing(text, 5, 0.6, 0.2, 3), (ok) => { waitFor(l, k, ok ? 12 : 1); if (ok) { st.earn(60); this.respect(2); g.audio.win(); g.toast('Good work. You get $60', 'good'); g.manners.tell('You have a real gift for this!'); } else g.manners.tell('Never mind. It takes practice.'); }); } }; }
       case 'piano': return { text, run: () => g.audio.piano() };
       case 'bath': return { text, run: () => void g.hud.fade('', 'A long hot bath', 'You feel wonderful.', () => { g.player.health = 100; g.player.stamina = 1; }, 1000) };
       case 'lounge': return { text, run: pay(40, () => { g.player.health = 100; g.player.stamina = 1; g.toast('You feel looked after', 'good'); }) };
