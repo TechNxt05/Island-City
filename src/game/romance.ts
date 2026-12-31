@@ -7,6 +7,7 @@ import { env } from '../gfx/env';
 import { PEOPLE, readLook } from './looks';
 import { DATES, DATE_IDS, PARTNERS, answer, chat, closer, feeling, freshHeart, gift, isAround, shared, went, type Close, type DateId, type Heart, type Partner } from './romanceRules';
 import { asPartner, type Met } from './met';
+import { REAL, readRecipe } from './recipe';
 import { ALL_PLACES, ROOF, VIEWS, placeById } from '../world/layout';
 import { heightAt } from '../world/terrain';
 import { clamp, dist2, lerp, smooth, type V3 } from '../core/math';
@@ -45,7 +46,7 @@ export class Romance {
   heart(id: string): Heart { return this.pal(id)?.heart ?? (this.g.state.d.life.love[id] ??= freshHeart()); }
   /** Somebody met by chance, if this is one of them. */ private pal(id: string) { return this.g.state.d.life.met.find((m) => m.id === id); }
   known(id: string) { return PARTNERS.find((p) => p.id === id) ?? null; }
-  /** No love stories while you play as somebody who really lives. */ get shy() { return !!readLook(this.g.player.skin)?.who.real; }
+  /** No love stories while you play as somebody who really lives. */ get shy() { return !!readLook(this.g.player.skin)?.who.real || REAL.includes(readRecipe(this.g.player.skin)?.face ?? ''); }
   private name(p: Partner) { return this.pal(p.id)?.name ?? PEOPLE.find((q) => q.id === p.id)!.name; }
   /** Everybody but the one you are playing. */
   private get list() { const me = readLook(this.g.player.skin)?.who.id; return PARTNERS.filter((p) => p.id !== me); }

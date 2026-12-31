@@ -1,5 +1,7 @@
-import { Color3, StandardMaterial, type Scene } from '../gfx/babylon';
-import { Surface } from '../gfx/surface';
+import { Color3, StandardMaterial, TransformNode, type InstancedMesh, type Scene } from '../gfx/babylon';
+import { SURF, Surface } from '../gfx/surface';
+import type { Bank } from '../gfx/bank';
+import { downloadJson } from '../core/download';
 import { dropPicture, picture, pictureNow } from '../gfx/pictures';
 import type { Casters } from '../gfx/casters';
 import { Animated, RigSet } from './animated';
@@ -14,6 +16,7 @@ import { Tailor } from './tailor';
 const LOOKS: Record<string, string> = { 'male-a': 'men/Casual', 'male-b': 'men/Casual2', 'male-c': 'men/Suit', 'male-d': 'men/Punk', 'male-e': 'men/Beach', 'male-f': 'men/Adventurer', 'female-a': 'women/Casual', 'female-b': 'women/Formal', 'female-c': 'women/Suit', 'female-d': 'women/Punk', 'female-e': 'women/Worker', 'female-f': 'women/Soldier', worker: 'men/Worker', swat: 'men/Swat', police: 'men/Police' };
 /** More people for the streets, fetched one by one once the game runs. */
 export const MORE = ['men/Sport', 'women/Denim', 'men/Polo', 'women/Sundress', 'men/Elder', 'women/Smart', 'men/Waistcoat', 'women/Cardigan', 'men/Hoodie', 'women/Sport', 'men/Shore', 'women/Elder'];
+const SHADES = ['aviator', 'wayfarer', 'wayfarer', 'sporty', 'moon'];
 export const SKINS = Object.keys(LOOKS).filter((k) => k !== 'worker' && k !== 'swat' && k !== 'police');
 /** Those most needed come first. */
 const ORDER = ['men/Police', 'men/Casual', 'women/Casual', 'men/Casual2', 'women/Denim', 'men/Suit', 'women/Punk', 'men/Punk', 'women/Formal', 'men/Worker', 'women/Suit', ...Object.values(LOOKS), ...MORE].filter((v, i, a) => a.indexOf(v) === i);
@@ -55,7 +58,7 @@ export class Cast {
   /** The text a made person is kept under, after dropping anything that does not exist. */
   async settle(look: string) { const r = readRecipe(look); if (!r) return look; await this.tailor.open(); return writeRecipe(this.tailor.settle(r)); }
   /** Changes a person into another look of the same build while they keep moving. False when that is not possible. */
-  redress(c: Character, look: string) { const r = readRecipe(look), sex = r?.sex ?? readLook(look)?.who.sex; if (!sex || c.sex !== sex || !this.ready(look)) return false; const l = readLook(look), id = l ? `${l.who.id}/${l.wear.id}` : look, key = l ? 'd' + l.dye : 'me', paint = l?.dye ? dyed(DYES[l.dye - 1].rgb) : undefined; c.redress(this.rig.body(id, key, paint), this.rig.body(id + '#far', key, paint), () => { c.heels = this.rig.heels(id); c.face = this.rig.face(id); c.root.scaling.setAll(tallness(r?.shape.tall)); }); this.trim(id); return true; }
+  redress(c: Character, look: string) { const r = readRecipe(look), sex = r?.sex ?? readLook(look)?.who.sex; if (!sex || c.sex !== sex || !this.ready(look)) return false; const l = readLook(look), id = l ? `${l.who.id}/${l.wear.id}` : look, key = l ? 'd' + l.dye : 'me', paint = l?.dye ? dyed(DYES[l.dye - 1].rgb) : undefined; c.redress(this.rig.body(id, key, paint), this.rig.body(id + '#far', key, paint), () => { c.heels = this.rig.heels(id); c.face = this.rig.face(id); c.sit(); c.root.scaling.setAll(tallness(r?.shape.tall)); }); this.trim(id); return true; }
   private worn: string[] = [];
   /** Keeps the last few looks the player tried and frees older ones that nobody wears. */
   private trim(id: string) { this.worn = [...this.worn.filter((w) => w !== id), id]; for (const w of this.worn.slice(0, -5)) if (this.rig.drop(w)) { this.coming.delete(w); this.worn.splice(this.worn.indexOf(w), 1); } }
@@ -75,7 +78,12 @@ export class Cast {
   /** The pictures for a passer-by: some get another face. */
   private face(id: string, variant: number) { const tex = this.rig.pictures(id); if (!tex || !variant || variant % 2 || id.endsWith('Elder')) return tex; const sex = id.split('/')[0], all = [...new Set(this.here.filter((h) => h.startsWith(sex) && !h.endsWith('Elder')).map((h) => this.rig.pictures(h)![0]))]; return [all[(all.indexOf(tex[0]) + variant) % all.length], ...tex.slice(1)]; }
   /** variant 0 keeps the original colours. */
-  make(skin: string, cop = false, variant = 0) { const c = this.build(skin, cop, variant), l = readLook(skin); c.who = { skin, v: variant, her: l ? l.who.sex === 'women' : (LOOKS[skin] ?? skin).startsWith('women') }; return c; }
+  make(skin: string, cop = false, variant = 0) { const c = this.build(skin, cop, variant), l = readLook(skin); c.who = { skin, v: variant, her: l ? l.who.sex === 'women' : (LOOKS[skin] ?? skin).startsWith('women') }; /* on a bright day some people wear sunglasses */ if (this.sunny && !cop && variant && !l && !isMade(skin) && c.face && Math.random() < 0.17) this.glasses(c, SHADES[Math.floor(Math.random() * SHADES.length)]); return c; }
+  sunny = false; bank: Bank | null = null; private pairs: Record<string, { c: RGB; m: number; p: number[]; i: number[] }[]> | null = null; private asked: Promise<unknown> | null = null;
+  /** Fetches the sunglasses once, and puts a pair on somebody. An empty name takes them off. */
+  glasses(c: Character, id: string) {
+    if (!id || !this.bank) return c.shade('', null); const on = () => { const q = this.pairs?.[id]; if (q && !c.mesh.isDisposed()) c.shade(id, this.bank!.instance('shades-' + id, (g) => { for (const s of q) g.raw(s.p, s.i, 1e-4, s.c, s.m ? SURF.chrome : SURF.paint); })); }; if (this.pairs) return on(); c.shaded = id; this.asked ??= downloadJson<NonNullable<Cast['pairs']>>('kit/shades.json').then((d) => { this.pairs = d; }, () => { this.asked = null; }); void this.asked.then(() => { if (c.shaded === id) on(); });
+  }
   private build(skin: string, cop: boolean, variant: number) {
     if (!cop && isMade(skin)) { const r = readRecipe(skin); if (r && this.ready(skin)) { const c = new Character(this.rig, this.rig.body(skin, 'me'), r.sex, tallness(r.shape.tall), this.shadow, this.mask); c.sex = r.sex; c.sway = r.sex === 'women' ? 0.34 : 0.08; c.addFar(this.rig.body(skin + '#far', 'me')); c.heels = this.rig.heels(skin); c.face = this.rig.face(skin); this.trim(skin); return c; } skin = r?.sex === 'women' ? 'female-a' : 'male-a'; }
     const l = cop ? null : readLook(skin); if (l && this.ready(skin)) { const id = `${l.who.id}/${l.wear.id}`, key = 'd' + l.dye, paint = l.dye ? dyed(DYES[l.dye - 1].rgb) : undefined, c = new Character(this.rig, this.rig.body(id, key, paint), l.who.sex, 0.97, this.shadow, this.mask); c.addFar(this.rig.body(id + '#far', key, paint)); c.heels = this.rig.heels(id); c.face = this.rig.face(id); c.sex = l.who.sex; c.sway = l.who.sex === 'women' ? 0.34 : 0.08; this.trim(id); return c; }
@@ -94,6 +102,12 @@ export class Character extends Animated {
   override dispose() { Character.all.delete(this); super.dispose(); }
   /** On their feet or in a seat of their own, where somebody could bump into them. */ get stands() { return !this.busy && this.root.isEnabled() && !this.root.parent && !/^(die|fall|knock|down|sleep|swim|tread)/.test(this.current); }
   override update(dt: number) { const cam = this.mesh.getScene().activeCamera; if (cam && this.root.isEnabled()) { const p = cam.globalPosition, q = this.root.parent ? this.root.absolutePosition : this.root.position, d = Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) * (cam.fov / 0.9); this.detail(d < (this.close ? 9.5 : 8.5)); this.close = d < 9.5; if (this.close && this.face) this.live(dt); if (d < 45) { this.layer ??= (q) => this.bearing(q); this.carry(dt); } else this.layer = null; } super.update(dt); }
+  private specs: InstancedMesh | null = null; private brow: TransformNode | null = null; private there = false; /** Which sunglasses these are. */ shaded = '';
+  /** Puts sunglasses on, or takes them off. */
+  shade(id: string, pair: InstancedMesh | null) { this.specs?.dispose(); this.specs = pair; this.shaded = pair ? id : ''; if (!pair) return; pair.parent = this.brow ??= this.grip('Head'); this.sit(); }
+  /** On the nose of whoever's face this is now. */
+  sit() { const f = this.face; if (!this.specs || !f) return; const h = this.still('Head'); this.specs.position.set((f.l[0] + f.r[0]) / 2 - h[0], (f.l[1] + f.r[1]) / 2 - h[1], (f.l[2] + f.r[2]) / 2 - h[2]); }
+  /** Not in front of the player's own eyes. */ peek(on: boolean) { if (!this.specs) return; /* nor in the air before the face is there */ if (!this.there) on ||= !(this.there = this.mesh.isReady(true)); if (this.specs.isEnabled(false) === on) this.specs.setEnabled(!on); }
   /** Set for the player's own people, so clothes can change in place. */ sex = ''; /** Which body this is. */ who = { skin: '', v: 0, her: false }; /** Somebody else moves them for now, such as a dance partner. */ busy = false;
   private wink = 1 + Math.random() * 3; private gaze = 0; private aim2: [number, number] = [0, 0]; private say = Math.random() * 9;
   /** Blinks, glances about, and moves the jaw while talking. */

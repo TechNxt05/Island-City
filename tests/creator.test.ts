@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { Tailor, type KitList } from '../src/entities/tailor';
-import { PIECES, SLIDERS, STARTS, FACE, dressed, fresh, isMade, partial, readRecipe, surprise, writeRecipe, type Recipe, type Slot } from '../src/game/recipe';
+import { BEARDS, CUTS, KITS, SUNNIES, beardOf, outfit, shave, wearing, PIECES, SLIDERS, STARTS, FACE, dressed, fresh, isMade, partial, readRecipe, surprise, writeRecipe, type Recipe, type Slot } from '../src/game/recipe';
 import { repairLooks } from '../src/game/looks';
 import { State } from '../src/game/state';
 import { cloth } from './cloth';
@@ -21,4 +21,12 @@ describe('made characters', () => {
   it('turn nonsense away and stay in the save', () => { for (const bad of [null, 5, 'me/', 'me/x=q,f=leo', 'me/x=m,f=mei', 'me/x=m,f=constructor', 'me/' + 'a'.repeat(2000)]) expect(readRecipe(bad)).toBe(null); const k = writeRecipe(fresh('nadia')); expect(isMade(k)).toBe(true); expect(repairLooks(k, []).skin).toBe(k); expect(repairLooks('me/x=q', []).skin).toBe('leo/casual'); const s = State.repair(JSON.parse(JSON.stringify(State.repair({ skin: k, made: [{ name: 'Asha', look: k }, { name: 4, look: 'x' }] } as never)))); expect(s.skin).toBe(k); expect(s.made).toEqual([{ name: 'Asha', look: k }]); });
   for (const sex of ['men', 'women'] as const) it(`no piece comes apart on ${sex}`, () => { const face = sex === 'men' ? 'leo' : 'nadia'; for (const p of PIECES) for (const id of t.offers(sex, p)) { const r = fresh(face); r.wear[p] = id; if (p === 'top' || p === 'legs' || p === 'jacket') r.wear.full = ''; checked(t.settle(r)); } expect(bad.splice(0)).toEqual([]); }, 90000);
   for (const sex of ['men', 'women'] as const) it(`every slider can go all the way on ${sex}`, () => { for (const f of Object.keys(STARTS).filter((k) => STARTS[k][0] === sex)) checked(fresh(f)); for (const s of SLIDERS) for (const v of FACE.head.includes(s as never) ? [1] : [-1, 1]) { const r = fresh(sex === 'men' ? 'leo' : 'nadia'); r.shape[s] = v; checked(r); } expect(bad.splice(0)).toEqual([]); }, 90000);
+  it('give MS Dhoni his jerseys, beards, hair and glasses, and keep them', () => {
+    const d = fresh('dhoni'); expect([wearing(d), beardOf(d)]).toEqual([0, 0]); const same = () => readRecipe(writeRecipe(d))!;
+    KITS.forEach((_, i) => { outfit(d, i); const r = t.settle(same()); expect(wearing(r), KITS[i][0]).toBe(i); checked(r); }); BEARDS.forEach((_, i) => { shave(d, i); expect(beardOf(same()), BEARDS[i][0]).toBe(i); });
+    for (const [, h] of CUTS) if (h) expect(t.offers('men', 'hair')).toContain(h); for (const [g] of SUNNIES) if (g) for (const sex of ['men', 'women'] as const) expect(t.offers(sex, 'glasses')).toContain(g);
+    const pairs = JSON.parse(readFileSync('public/assets/kit/shades.json', 'utf8')); for (const [g] of SUNNIES) if (g) expect(pairs[g].length).toBeGreaterThan(3); expect(bad).toEqual([]);
+  });
+  it('never hand his face to anybody by chance', () => { for (let i = 0; i < 300; i++) expect(surprise('men', (s: Slot) => t.offers('men', s)).face).not.toBe('dhoni'); });
+  it('remember sunglasses, and only real ones', () => { expect(State.repair({ shades: 'moon' }).shades).toBe('moon'); expect(State.repair({ shades: '../x' } as never).shades).toBe(''); });
 });

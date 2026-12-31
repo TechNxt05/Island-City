@@ -5,11 +5,14 @@ import glob, gzip, json, os, struct, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
-import body, wear, shape, heroes, cut, real, bake, moves
+import body, wear, shape, heroes, cut, real, bake, moves, strip
 from real import Asset, Piece, SKIN, HAIR, CLOTH, LEATHER, EYE, LASH, SHINE, PILE, HEAD
 from shape import near, ramp
 OUT = os.path.join(HERE, '..', '..', 'public', 'assets', 'kit')
 SEX = {'men': [k for k, p in cut.PEOPLE.items() if p['sex'] == 'men'], 'women': [k for k, p in cut.PEOPLE.items() if p['sex'] == 'women']}
+# faces that are on offer but do not count for the body everything is fitted to
+EXTRA = {'dhoni': cut.P('rafe', '', [], '', '', (0, 0, 0))}
+EXTRA['dhoni'].update(race=wear.R(.62, .10, .28), age=.16, muscle=.35, weight=.05, face={**cut.AWAKE, 'head/head-oval': .30, 'head/head-rectangular': .20, 'chin/chin-width-incr': .16, 'chin/chin-bones-incr': .14, 'chin/chin-prominent-incr': .06, 'nose/nose-scale-horiz-incr': .30, 'nose/nose-point-width-incr': .42, 'nose/nose-scale-depth-incr': .08, 'nose/nose-hump-incr': .10, 'nose/nose-nostrils-width-incr': .30, 'mouth/mouth-scale-horiz-incr': .30, 'mouth/mouth-lowerlip-volume-incr': .22, 'mouth/mouth-upperlip-volume-incr': .10, 'mouth/mouth-laugh-lines-in': .30, 'cheek/*-cheek-bones-incr': .30, 'cheek/*-cheek-volume-incr': .30, 'eyes/*-eye-scale-decr': .10, 'eyes/*-eye-height2-decr': .10, 'eyebrows/eyebrows-trans-down': .16})
 # ---- what can be chosen. cat: the slot it takes; use: the piece in the packs; tint: its first colour, or its own.
 def I(cat, name, use, sex='both', **k): return dict(cat=cat, name=name, use=use, sex=sex, **k)
 D, L = 'punkduck_', 'elvs_'; BLK = (.13, .13, .145)
@@ -31,12 +34,14 @@ ITEMS = {
  'tee': I('top', 'T-shirt', 'toigo_basic_tucked_t-shirt', tint=(.86, .84, .78), long=.08), 'polo': I('top', 'Polo shirt', 'namuhekam_male_polo_shirt', tint=(.16, .38, .42)), 'shirt': I('top', 'Shirt', L + 'male_shirt_untucked_bd1', tint=(.62, .70, .80)), 'tie': I('top', 'Shirt and tie', L + 'male_shirt_tie_tucked1', 'men', lvl=0), 'tank': I('top', 'Sports vest', L + 'male_athletic_tank1', 'men', lvl=0),
  'hoodie': I('top', 'Hoodie', cut.HOOD, tint=(.33, .38, .48)), 'biker': I('top', 'Leather jacket', cut.HOOD, tint=BLK, kind=LEATHER, file='hoodie'), 'knit': I('top', 'Cable knit', 'mindfront_knitted_sweater_02', tint=(.20, .32, .36)), 'fisher': I('top', 'Fisherman sweater', 'toigo_fisherman_sweater', 'men'), 'nordic': I('top', 'Nordic cardigan', 'mindfront_lusekofta'), 'boho': I('top', 'Loose shirt', L + 'male_boho_top1', 'men'),
  'vneck': I('top', 'V-neck', D + 'v_neck_top', 'women', lvl=0), 'sleeveless': I('top', 'Sleeveless shirt', D + 'sleeveless_shirt', 'women', tint=(.88, .62, .34)), 'plaintank': I('top', 'Tank top', 'mindfront_tank_top_01', 'women', lvl=0), 'peasant': I('top', 'Peasant blouse', L + 'ruffle_sleeve_peasant_blouse_1', 'women', lvl=0), 'laceup': I('top', 'Lace-up blouse', D + 'lace_up_blouse', 'women'), 'retro': I('top', 'Retro top', D + 'retro_top', 'women'),
+ 'india': I('top', 'India jersey', 'namuhekam_male_polo_shirt', art='india', fixed=1), 'csk': I('top', 'Chennai jersey', 'namuhekam_male_polo_shirt', art='csk', file='india', fixed=1),
  # jackets worn over a top
  'cardigan': I('jacket', 'Long cardigan', 'mindfront_cardigan_long_open_front', 'women', tint=(.72, .62, .50), lvl=2), 'coat': I('jacket', 'Winter coat', D + 'winter_coat', tint=(.66, .53, .36), lvl=2),
  # trousers and skirts
  'jeans': I('legs', 'Jeans', cut.JEANS, 'men', wide=1), 'slim': I('legs', 'Slim jeans', cut.TIGHT, 'women'), 'boot': I('legs', 'Bootcut jeans', L + 'jeans_bootcut', 'women', wide=1), 'straight': I('legs', 'Straight jeans', L + 'jeans_straight_leg', 'women', wide=1), 'trousers': I('legs', 'Trousers', cut.TROU, 'men', tint=(.20, .22, .27), wide=1), 'smart': I('legs', 'Smart trousers', L + 'male_trouser', 'men', wide=1), 'office': I('legs', 'Smart trousers', 'mindfront_female_trousers_1', 'women', tint=(.30, .30, .34), wide=1),
  'cargo': I('legs', 'Cargo trousers', 'cortu_cargo_pants', tint=(.42, .36, .25), wide=1), 'wool': I('legs', 'Wool trousers', 'toigo_wool_pants', 'men', wide=1), 'skinny': I('legs', 'Skinny trousers', L + 'disco_pants_skinny', 'women', tint=(.17, .17, .20)), 'shorts': I('legs', 'Shorts', L + 'male_trouser_short_1', 'men', tint=(.56, .50, .40)), 'trunks': I('legs', 'Swim shorts', 'mindfront_male_swimming_trunks_01', 'men', tint=(.16, .46, .55)), 'denimshorts': I('legs', 'Denim shorts', D + 'female_short_jeans', 'women'),
  'maxi': I('legs', 'Long skirt', 'toigo_long_full_skirt', 'women', lvl=1.2, most=6000), 'denimskirt': I('legs', 'Denim skirt', D + 'jeans_skirt', 'women'), 'pleated': I('legs', 'Pleated skirt', L + 'pleated_plaid_mini_skirt', 'women'),
+ 'teamblue': I('legs', 'Cricket trousers, blue', cut.TROU, tint=(.10, .33, .70), wide=1, file='trousers', pic='pitch', kind=CLOTH), 'teamyellow': I('legs', 'Cricket trousers, yellow', cut.TROU, tint=(.95, .76, .10), wide=1, file='trousers', pic='pitch', kind=CLOTH),
  # whole outfits
  'suit': I('full', 'Business suit', 'toigo_male_suit_3', 'men'), 'dinner': I('full', 'Dinner jacket', 'toigo_suit_with_dinner_jacket', 'men'), 'breasted': I('full', 'Double-breasted suit', 'toigo_male_double-breasted_suit', 'men', tint=(.22, .24, .32)), 'tuxedo': I('full', 'Black tie', 'toigo_suit_with_jacket_and_bowtie', 'men'), 'field': I('full', 'Field jacket and jeans', 'male_casualsuit05', 'men'), 'work': I('full', 'Coveralls', L + 'male_coveralls_1', 'men', tint=(.28, .36, .46)), 'racer': I('full', 'Racing suit', L + 'racing_fire_suit_male1', 'men'), 'racerw': I('full', 'Racing suit', L + 'racing_fire_suit_female1', 'women'), 'tunic': I('full', 'Mail tunic', 'rehmanpolanski_viking_tunic', partial=1),
  'pantsuit': I('full', 'Trouser suit', 'toigo_female_suit_2', 'women', tint=(.25, .27, .33)), 'pantsuit2': I('full', 'Soft suit', 'toigo_female_suit', 'women', tint=(.88, .84, .77)), 'gown': I('full', 'Evening gown', D + 'evening_gown', 'women', tint=(.12, .15, .36), kind=SHINE), 'cocktail': I('full', 'Cocktail dress', D + 'black_cocktail_dress', 'women', tint=(.40, .05, .09), kind=SHINE), 'carpet': I('full', 'Red carpet dress', 'mindfront_f_dress_09', 'women', tint=(.68, .05, .08)), 'shift': I('full', 'Shift dress', 'toigo_shift_dress', 'women'), 'halter': I('full', 'Summer dress', 'toigo_halter_dress_midi', 'women'), 'qipao': I('full', 'Brocade dress', D + 'middle_length_qipao', 'women'), 'flapper': I('full', 'Flapper dress', 'aethelraed_flapper_dress', 'women'), 'kimono': I('full', 'Kimono', 'mindfront_kimono', 'women'),
@@ -46,13 +51,16 @@ ITEMS = {
  # hats, glasses, jewellery
  'fedora': I('hat', 'Fedora', 'fedora01', tint=(.30, .28, .27)), 'trilby': I('hat', 'Trilby', L + 'male_trilby_hat'), 'flatcap': I('hat', 'Flat cap', L + 'male_flat_cap1', 'men'), 'beanie': I('hat', 'Knitted hat', 'mindfront_knitted_hat_01'), 'sherpa': I('hat', 'Sherpa hat', 'mindfront_sherpa_hat'), 'bucket': I('hat', 'Bucket hat', 'mindfront_fishing_hat_01'), 'cap': I('hat', 'Field cap', 'mindfront_patrol_cap'), 'bowler': I('hat', 'Bowler', 'culturalibre_cl_bowler_hat'), 'tophat': I('hat', 'Top hat', L + 'tophat1'), 'hardhat': I('hat', 'Hard hat', '*hardhat', tint=(.93, .72, .08)),
  'thin': I('glasses', 'Thin frames', 'spamrakuen_sagerfrogs_glasses_01'), 'square': I('glasses', 'Square frames', 'spamrakuen_sagerfrogs_glasses_02'), 'oval': I('glasses', 'Oval frames', 'spamrakuen_sagerfrogs_glasses_03'), 'wire': I('glasses', 'Wire frames', 'spamrakuen_sagerfrogs_glasses_04'), 'thick': I('glasses', 'Thick frames', 'spamrakuen_tbm_glasses_frames_01'), 'round': I('glasses', 'Round frames', 'toigo_round_glasses_leopard'),
+ 'aviator': I('glasses', 'Aviator sunglasses', '*aviator'), 'wayfarer': I('glasses', 'Classic sunglasses', '*wayfarer'), 'sporty': I('glasses', 'Sports sunglasses', '*sporty'), 'moon': I('glasses', 'Round sunglasses', '*moon'),
+ 'bluecap': I('hat', 'Team cap, blue', '*bluecap'), 'yellowcap': I('hat', 'Team cap, yellow', '*yellowcap'),
+ 'sleek': I('hair', 'Long and sleek', 'long01', 'men'),
  'earrings': I('jewel', 'Gold earrings', '*rings'),
 }
 KIND = {'hair': HAIR, 'beard': HAIR, 'moustache': HAIR, 'brow': LASH, 'lash': LASH, 'eye': EYE, 'shoes': LEATHER, 'glasses': LEATHER}; SLOT = {'hair': 5, 'beard': 5, 'moustache': 5, 'lash': 5, 'brow': 6, 'top': 1, 'jacket': 1, 'legs': 2, 'shoes': 3, 'full': 4}; LVL = {'legs': .5, 'top': 1, 'jacket': 2, 'full': 1, 'shoes': 0}
 SIZE = {'hair': (1024, 1024), 'beard': (512, 512), 'moustache': (512, 512), 'brow': (512, 256), 'lash': (512, 256), 'eye': (512, 512), 'top': (1024, 1024), 'jacket': (1024, 1024), 'legs': (1024, 1024), 'full': (2048, 1024), 'shoes': (1024, 512), 'hat': (512, 512), 'glasses': (512, 512)}; MOST = {'hair': 14000, 'beard': 5000, 'moustache': 2500, 'full': 10000, 'top': 6500, 'jacket': 6500, 'legs': 5000, 'shoes': 2600, 'hat': 2200, 'glasses': 1600}
-SKINS = {'men': [('young_caucasian_male2', 'Fair'), ('toigo_light_skin_male_ginger', 'Rosy'), ('toigo_light_skin_male_freckles', 'Freckled'), ('young_caucasian_male', 'Light'), ('middleage_caucasian_male', 'Weathered'), ('toigo_light_skin_male_bronze', 'Bronze'), ('young_asian_male', 'Golden'), ('middleage_asian_male', 'Olive'), ('middleage_african_male', 'Brown'), ('young_african_male', 'Deep')],
- 'women': [('young_caucasian_female', 'Fair'), ('toigo_light_skin_female_ginger', 'Rosy'), ('toigo_light_skin_female_freckles', 'Freckled'), ('toigo_light_skin_with_natural_makeup', 'Light'), ('toigo_light_skin_female_bronze', 'Bronze'), ('young_asian_female', 'Golden'), ('onlytheghosts_young_eurasian_female', 'Honey'), ('cutoff3d_indian_female_enhanced', 'Tan'), ('middleage_african_female', 'Brown'), ('young_african_female', 'Deep')]}
-EYES = ['brown', 'brownlight', 'green', 'bluegreen', 'blue', 'lightblue', 'deepblue', 'ice', 'grey']
+SKINS = {'men': [('young_caucasian_male2', 'Fair'), ('toigo_light_skin_male_ginger', 'Rosy'), ('toigo_light_skin_male_freckles', 'Freckled'), ('young_caucasian_male', 'Light'), ('middleage_caucasian_male', 'Weathered'), ('toigo_light_skin_male_bronze', 'Bronze'), ('young_asian_male', 'Golden'), ('middleage_asian_male', 'Olive'), ('middleage_african_male', 'Brown'), ('young_african_male', 'Deep'), ('mixed_male', 'Wheatish')],
+ 'women': [('young_caucasian_female', 'Fair'), ('toigo_light_skin_female_ginger', 'Rosy'), ('toigo_light_skin_female_freckles', 'Freckled'), ('toigo_light_skin_with_natural_makeup', 'Light'), ('toigo_light_skin_female_bronze', 'Bronze'), ('young_asian_female', 'Golden'), ('onlytheghosts_young_eurasian_female', 'Honey'), ('cutoff3d_indian_female_enhanced', 'Tan'), ('middleage_african_female', 'Brown'), ('young_african_female', 'Deep'), ('mixed_female', 'Wheatish')]}
+EYES = ['brown', 'brownlight', 'green', 'bluegreen', 'blue', 'lightblue', 'deepblue', 'ice', 'grey', 'dark']
 # ---- sliders: (shape towards minus, shape towards plus)
 def two(n, a='decr', b='incr', k=.9): return ({f'{n}-{a}': k}, {f'{n}-{b}': k})
 SHAPES = {
@@ -66,7 +74,7 @@ SHAPES = {
 def pushed(h, V, d):
     for n, k in d.items(): V = h.features(V, {n: k})
     return V
-def person(h, who): p = cut.PEOPLE[who]; g = 'male' if p['sex'] == 'men' else 'female'; V = h.features(h.shape(g, p['race'], min(p['age'], .25), p['muscle'], p['weight']), cut.GRACE[p['sex']]); return h.features(V, p['face'])
+def person(h, who): p = cut.PEOPLE.get(who) or EXTRA[who]; g = 'male' if p['sex'] == 'men' else 'female'; V = h.features(h.shape(g, p['race'], min(p['age'], .25), p['muscle'], p['weight']), cut.GRACE[p['sex']]); return h.features(V, p['face'])
 def middle(h, sex): return np.mean([person(h, w) for w in SEX[sex]], 0)
 def place(h, V, sex, heel=0.0):
     """The body on the shared joints, in metres, and how much heels raise it."""
@@ -84,7 +92,7 @@ def base(h, sex):
     def add(name, P, least=.00006):
         d = P - P0; i = np.flatnonzero(np.abs(d).max(1) > least); k = float(np.abs(d).max()) / 32000 or 1; info['shapes'][name] = {'n': len(i), 'k': k, 'at': b.pack(i.reshape(-1, 1)), 'd': b.pack((d[i] / k).round())}
     head = ramp(h.base[:, 1], 5.7, 6.4) * (h.weight[:, 4:6].sum(1) > .5)
-    for w in SEX[sex]: Q, _ = place(h, person(h, w), sex); add('face-' + w, P0 + (Q - P0) * head[:, None], .0002)
+    for w in SEX[sex] + [k for k, p in EXTRA.items() if p['sex'] == sex]: Q, _ = place(h, person(h, w), sex); add('face-' + w, P0 + (Q - P0) * head[:, None], .0002)
     for n, (a, c) in SHAPES.items():
         for sign, d in (('-', a), ('+', c)):
             if d: add(n + sign, place(h, pushed(h, V, d), sex)[0])
@@ -117,11 +125,11 @@ def item(folder, packs, name):
     cat, use = spec['cat'], spec['use']; kind = spec.get('kind', KIND.get(cat, CLOTH)); info = {'cat': cat, 'kind': kind, 'slot': SLOT.get(cat, 0), 'lvl': spec.get('lvl', LVL.get(cat, 0))}
     if use[0] == '*':
         J, k = wear.skeleton(h, sex); V0 = wear.average(h, sex); size = np.ptp(h.joints(V0)[[5, 16], 1]) / np.ptp(h.joints(V)[[5, 16], 1]); s = wear.Tailor(h, V, k * size, J, 1, sex == 'women', head=1.0, heel=.5 if heels else 0); s.mine = True; s.fine = 1.6; s.dense = 1
-        {'*pumps': cut.pumps(spec.get('tint')), '*hardhat': cut.hardhat, '*rings': cut.rings}[use](s); ps = [q.simplify(q.keep) for q in s.parts]; fars = [q.simplify(min(1, q.far / q.keep)) for q in s.parts if q.far > 0]
+        {'*pumps': cut.pumps(spec.get('tint')), '*hardhat': cut.hardhat, '*rings': cut.rings, **strip.MAKERS}[use](s); ps = [q.simplify(q.keep) for q in s.parts]; fars = [q.simplify(min(1, q.far / q.keep)) for q in s.parts if q.far > 0]
         for q in ps + fars: q.uv = None
-        A = None; info['plain'] = 1; info['up'] = round(float(s.raise_), 4); cover = ps
+        A = getattr(s, 'tie', None); src0 = np.vstack([q.P for q in s.parts]); AX = np.zeros((len(src0), 6)); info['plain'] = 1; info['up'] = round(float(s.raise_), 4); cover = ps
     else:
-        A = Asset(packs, use); A.pic = [glob.glob(f'{packs}/makehuman_system_assets/eyes/**/brown_eye.png', recursive=True)[0], None] if cat == 'eye' else A.pic; src = A.fit(P); g = max(.03, real.mean_light(A)); dark = g < .10; info['gain'] = .5 if dark else g; info['dark'] = int(dark); q = Piece(src, A.weights(W), A.F, real.placed(A, (0, 0, 1, 1)), kind, info['slot'], None, 1, use)
+        A = Asset(packs, use); A.pic = [glob.glob(f'{packs}/makehuman_system_assets/eyes/**/brown_eye.png', recursive=True)[0], None] if cat == 'eye' else A.pic; src = A.fit(P); g = max(.03, real.mean_light(A)); dark = g < .10; g = 1.0 if spec.get('art') else g; info['gain'] = .5 if dark else g; info['dark'] = int(dark); q = Piece(src, A.weights(W), A.F, real.placed(A, (0, 0, 1, 1)), kind, info['slot'], None, 1, use)
         if spec.get('long'): y = q.P[:, 1]; k = ramp(y.min() + .20 - y, 0, .20); q.P = q.P + q.normals() * (.004 * k)[:, None] - np.array([0, 1, 0]) * (spec['long'] * k)[:, None]
         if cat in ('hat', 'glasses', 'brow', 'lash', 'eye', 'beard', 'moustache'): q.W = np.tile(np.eye(20)[HEAD], (len(q.P), 1))
         if cat == 'hair': J = real.fitted(h, sex)[0]; s = wear.Tailor(h, V, 1, J, 1); s.P = P; s.suit = s.of('helper-tights').finer(); s.skin = s.of('body'); s.skin.N = s.skin.normals(); s.near_ = near(s.skin.C, s.suit.C); q = real.hairs(q, h, s, J)
@@ -150,7 +158,12 @@ def picture(folder, packs, name):
         s = name[5:]; f = os.path.join(real.OUT, f'skin-{s}.webp')
         if not os.path.exists(f): real.pictures(body.Human(folder), packs, ('skin', s, False))
         return name
-    spec = ITEMS[name]; cat = spec['cat']; A = Asset(packs, spec['use']); size = SIZE[cat]; i = real.load(A.pic[0], A, size); i = real.pale(A, i) if real.mean_light(A) < .10 and cat not in ('hair', 'brow', 'lash', 'beard', 'moustache') else i; see = np.asarray(i)[:, :, 3].min() < 250; i = real.bleed(i) if see else i.convert('RGB'); i.save(os.path.join(OUT, name + '.webp'), 'WEBP', quality=82, method=6, exact=True)
+    spec = ITEMS[name]; cat = spec['cat']; A = Asset(packs, spec['use']); size = SIZE[cat]
+    if spec.get('art'):
+        h = body.Human(folder); P, _ = place(h, middle(h, 'men'), 'men'); strip.jersey(A.fit(P), A.F, real.placed(A, (0, 0, 1, 1)), spec['art'], size[0]).save(os.path.join(OUT, name + '.webp'), 'WEBP', quality=88, method=6)
+        if not spec.get('file'): real.relief(A, (size[0] // 2, size[1] // 2)).save(os.path.join(OUT, name + '-n.webp'), 'WEBP', quality=82, method=6)
+        return name
+    i = real.load(A.pic[0], A, size); i = real.pale(A, i) if real.mean_light(A) < .10 and cat not in ('hair', 'brow', 'lash', 'beard', 'moustache') else i; see = np.asarray(i)[:, :, 3].min() < 250; i = real.bleed(i) if see else i.convert('RGB'); i.save(os.path.join(OUT, name + '.webp'), 'WEBP', quality=82, method=6, exact=True)
     if cat not in ('hair', 'brow', 'lash', 'beard', 'moustache', 'eye'): real.relief(A, (size[0] // 2, size[1] // 2)).save(os.path.join(OUT, name + '-n.webp'), 'WEBP', quality=82, method=6)
     return name
 def makeup(folder, packs):
@@ -171,18 +184,24 @@ def makeup(folder, packs):
     blush = ramp(.30 - np.hypot(x - .50, (y - 7.00 - (x - .50) * .35) * 1.35), 0, .24) * front; jaw = ramp(7.05 - y, 0, .28) * ramp(y, 5.95, 6.30) * ramp(z, .15, .60) * (1 - ramp(.30 - np.hypot(x, (y - 6.6) * 2.2), 0, .05)) * have; grain = np.asarray(Image.fromarray((r.random((n, n)) * 255).astype('u1')).filter(ImageFilter.GaussianBlur(.7))).astype(float) / 255; grain = np.clip((grain - .38) * 4, 0, 1); stubble = jaw * (.45 + .55 * grain); f = wear.hairline(at.reshape(-1, 3)).reshape(n, n); scalp = ramp(f, -.03, .12) * have * (.72 + .28 * grain)
     spots = np.zeros((n, n)); ok = np.argwhere(front & (np.hypot((x - .34) / .46, (y - 7.00) / .27) < 1) & (e > 2) & (zone > 1.3)); pick = ok[r.choice(len(ok), 420)]
     for (j, i) in pick: s = r.uniform(.9, 2.3); a, b_ = max(0, j - 5), max(0, i - 5); yy, xx = np.mgrid[a:min(n, j + 6), b_:min(n, i + 6)]; g = np.exp(-((yy - j) ** 2 + (xx - i) ** 2) / s ** 2) * r.uniform(.35, 1); spots[a:min(n, j + 6), b_:min(n, i + 6)] = np.maximum(spots[a:min(n, j + 6), b_:min(n, i + 6)], g)
-    for k, m, b_ in (('lips', lips, 1.2), ('shadow', shadow, 5), ('liner', liner, 1), ('blush', blush, 14), ('stubble', stubble, .6), ('scalp', scalp, .6), ('freckles', spots, .4)): m = Image.fromarray((np.clip(m, 0, 1) * 255).astype('u1')).filter(ImageFilter.GaussianBlur(b_)); w = Image.new('L', (n, n), 255); Image.merge('RGBA', (w, w, w, m)).save(os.path.join(OUT, f'paint-{k}.webp'), 'WEBP', quality=80, method=6)
+    for k, m, b_ in (('lips', lips, 1.2), ('shadow', shadow, 5), ('liner', liner, 1), ('blush', blush, 14), ('stubble', stubble, .6), ('scalp', scalp, .6), ('freckles', spots, .4), *((k, m, .35) for k, m in strip.beards(x, y, z, have, r).items())): m = Image.fromarray((np.clip(m, 0, 1) * 255).astype('u1')).filter(ImageFilter.GaussianBlur(b_)); w = Image.new('L', (n, n), 255); Image.merge('RGBA', (w, w, w, m)).save(os.path.join(OUT, f'paint-{k}.webp'), 'WEBP', quality=80, method=6)
     json.dump([float(lo[0]), float(lo[1]), float(hi[0] - lo[0]), float(hi[1] - lo[1])], open(os.path.join(OUT, 'paint.json'), 'w')); print('makeup', lips.sum() / n / n)
+def light(folder):
+    h = body.Human(folder); V = middle(h, 'men'); P, _ = place(h, V, 'men'); f = real.face_marks(h, P, real.fitted(h, 'men')); eye = (np.array(f['l']) + np.array(f['r'])) / 2; J, k = wear.skeleton(h, 'men'); V0 = wear.average(h, 'men'); size = np.ptp(h.joints(V0)[[5, 16], 1]) / np.ptp(h.joints(V)[[5, 16], 1]); d = {}
+    for n in strip.STYLES: s = wear.Tailor(h, V, k * size, J, 1, False, head=1.0); s.mine = True; s.fine = 1.6; s.dense = 1; strip.shades(n)(s); d[n] = strip.light(s, eye)
+    json.dump(d, open(os.path.join(OUT, 'shades.json'), 'w'), separators=(',', ':')); print('shades', os.path.getsize(os.path.join(OUT, 'shades.json')) // 1024, 'KB', eye)
 def catalogue():
     rgb = lambda t: [round(255 * x) for x in t]; its = {}
-    for k, v in ITEMS.items(): its[k] = {'cat': v['cat'], 'name': v['name'], 'sex': v['sex'], **({'file': v['file']} if v.get('file') else {}), **({'kind': v['kind']} if 'kind' in v and v.get('file') else {}), **({'tint': rgb(v['tint'])} if v.get('tint') else {}), **{q: v[q] for q in ('wide', 'tall', 'partial') if v.get(q)}}
-    json.dump({'items': its, 'skins': SKINS, 'eyes': EYES, 'faces': SEX, 'paint': json.load(open(os.path.join(OUT, 'paint.json')))}, open(os.path.join(OUT, 'kit.json'), 'w'), separators=(',', ':'))
+    for k, v in ITEMS.items(): its[k] = {'cat': v['cat'], 'name': v['name'], 'sex': v['sex'], **({'file': v['file']} if v.get('file') else {}), **({'kind': v['kind']} if 'kind' in v and v.get('file') else {}), **({'pic': k} if v.get('art') else {}), **({'tint': rgb(v['tint'])} if v.get('tint') else {}), **{q: v[q] for q in ('wide', 'tall', 'partial', 'fixed', 'pic') if v.get(q)}}
+    json.dump({'items': its, 'skins': SKINS, 'eyes': EYES, 'faces': {k: v + [e for e, p in EXTRA.items() if p['sex'] == k] for k, v in SEX.items()}, 'paint': json.load(open(os.path.join(OUT, 'paint.json')))}, open(os.path.join(OUT, 'kit.json'), 'w'), separators=(',', ':'))
 def main():
-    if sys.argv[1][:2] == '--': f, a = sys.argv[1], sys.argv[2:]; print({'--item': item, '--pic': picture, '--makeup': makeup, '--base': lambda d, p, s: base(body.Human(d), s)}[f](*a), flush=True); return
+    if sys.argv[1][:2] == '--': f, a = sys.argv[1], sys.argv[2:]; print({'--item': item, '--pic': picture, '--makeup': makeup, '--light': light, '--base': lambda d, p, s: base(body.Human(d), s)}[f](*a), flush=True); return
     folder, packs, *only = sys.argv[1:]; os.makedirs(OUT, exist_ok=True); want = lambda n: not [o for o in only if o[:2] != 'no'] or n in only; jobs = []
     if want('makeup'): jobs.append(['--makeup', folder, packs])
+    if want('mix'): strip.mix(real.OUT, OUT)
+    if want('shades'): jobs.append(['--light', folder])
     if 'nomesh' not in only: jobs += [['--base', folder, packs, s] for s in SEX if want('base')] + [['--item', folder, packs, n] for n in ['body-men', 'body-women', *ITEMS] if want(n)]
-    if 'nopics' not in only: jobs += [['--pic', folder, packs, n] for n, v in ITEMS.items() if want(n) and v['use'][0] != '*' and not v.get('file') and n != 'eyes'] + [['--pic', folder, packs, 'eye:' + e] for e in EYES if want('eyes')] + [['--pic', folder, packs, 'skin:' + s] for x in SKINS.values() for s, _ in x if want('skins')]
+    if 'nopics' not in only: jobs += [['--pic', folder, packs, n] for n, v in ITEMS.items() if want(n) and v['use'][0] != '*' and (not v.get('file') or v.get('art')) and n != 'eyes'] + [['--pic', folder, packs, 'eye:' + e] for e in EYES if want('eyes')] + [['--pic', folder, packs, 'skin:' + s] for x in SKINS.values() for s, _ in x if want('skins')]
     def run(a): r = subprocess.run([sys.executable, os.path.abspath(__file__), *a], capture_output=True, text=True); return r.stdout.strip() if not r.returncode else 'FAILED ' + ' '.join(a[3:]) + '\n' + r.stderr[-700:]
     with ThreadPoolExecutor(5) as pool:
         for a, r in zip(jobs, pool.map(run, jobs)): print(r, flush=True) if a[0] != '--pic' or 'FAILED' in r else None

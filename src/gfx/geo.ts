@@ -45,6 +45,11 @@ export class Geo {
     return i;
   }
 
+  /** Adds triangles as they are, with softly shaded edges. */
+  raw(p: ArrayLike<number>, idx: ArrayLike<number>, k: number, col: RGB, surf = 0) {
+    const n = p.length / 3, N = new Float32Array(n * 3), was = this.surf, base = this.n; this.room(n, idx.length); this.surf = surf; for (let i = 0; i < idx.length; i += 3) { const [a, b, c] = [idx[i] * 3, idx[i + 1] * 3, idx[i + 2] * 3], ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2], x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx; for (const q of [a, b, c]) { N[q] += x; N[q + 1] += y; N[q + 2] += z; } }
+    for (let i = 0; i < n; i++) { const l = Math.hypot(N[i * 3], N[i * 3 + 1], N[i * 3 + 2]) || 1; this.vert(p[i * 3] * k, p[i * 3 + 1] * k, p[i * 3 + 2] * k, N[i * 3] / l, N[i * 3 + 1] / l, N[i * 3 + 2] / l, ...col); } for (let i = 0; i < idx.length; i++) this.idx[this.t++] = base + idx[i]; this.surf = was; return this;
+  }
   /** Adds a baked part. `wall` recolours paintable surfaces. */
   part(p: Part, at: Place3, wall?: RGB, tint?: RGB) {
     const vn = p.pos.length / 3; this.room(vn, p.idx.length);

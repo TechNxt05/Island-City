@@ -1,3 +1,4 @@
+import { isMade } from '../game/recipe';
 import { RAPIER, GROUPS, type Physics } from '../physics/physics';
 import type { Cast, Character } from './character';
 import type { Vehicle } from './vehicle';
@@ -35,7 +36,9 @@ export class Player {
   get rolling() { return this.roll > 0; }
   /** Changes at once when the look is here, otherwise as soon as it has arrived. */
   setSkin(s: string) { this.skin = s; if (this.cast.ready(s)) this.change(s); else void this.cast.want(s).then((ok) => { if (ok && this.skin === s) this.change(s); }); }
-  private worn = ''; private change(s: string) { if (s === this.worn) return; this.worn = s; if (this.cast.redress(this.char, s)) return; const on = this.char.root.isEnabled(); this.char.dispose(); this.char = this.cast.make(s); this.char.setVisible(on); if (this.vehicle) this.attach(this.vehicle); }
+  private worn = ''; /** Sunglasses for the people who are not made in the creator. */ shades = '';
+  wearShades(id: string) { this.shades = id; const w = isMade(this.worn) ? '' : id; if (this.char.shaded !== w) this.cast.glasses(this.char, w); }
+  private change(s: string) { if (s === this.worn) return; this.worn = s; if (this.cast.redress(this.char, s)) return this.wearShades(this.shades); const on = this.char.root.isEnabled(); this.char.dispose(); this.char = this.cast.make(s); this.wearShades(this.shades); this.char.setVisible(on); if (this.vehicle) this.attach(this.vehicle); }
   get speed() { return Math.hypot(this.vel.x, this.vel.z); }
   /** Height of the eyes above the feet, for this person in these shoes. */
   get eyeLevel() { const c = this.char; return (c.sex === 'women' || this.skin.startsWith('female') ? 1.57 : 1.66) * c.root.scaling.x * (c.current === 'sit' ? 0.74 : 1) + c.heels; }
