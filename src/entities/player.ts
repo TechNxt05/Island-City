@@ -1,6 +1,7 @@
 import { RAPIER, GROUPS, type Physics } from '../physics/physics';
 import type { Cast, Character } from './character';
 import type { Vehicle } from './vehicle';
+import { lean, spin, type Frame } from '../sea/frame';
 import { EFFORT, sidestep, type Bulk } from './solid';
 import { clamp, damp, lerp, wrapAngle, yawQuat, type V3 } from '../core/math';
 
@@ -38,9 +39,14 @@ export class Player {
   get speed() { return Math.hypot(this.vel.x, this.vel.z); }
   /** Height of the eyes above the feet, for this person in these shoes. */
   get eyeLevel() { const c = this.char; return (c.sex === 'women' || this.skin.startsWith('female') ? 1.57 : 1.66) * c.root.scaling.x * (c.current === 'sit' ? 0.74 : 1) + c.heels; }
-  teleport(p: V3, yaw = this.yaw) { this.carried = false; this.pos = { ...p }; this.prev = { ...p }; this.vel = { x: 0, y: 0, z: 0 }; this.yaw = yaw; this.fallFrom = p.y; this.squeeze = this.pushing = 0; this.body.setTranslation({ x: p.x, y: p.y + TALL / 2, z: p.z }, true); }
+  teleport(p: V3, yaw = this.yaw) { this.carried = false; this.deck = null; this.perch = null; this.pos = { ...p }; this.prev = { ...p }; this.vel = { x: 0, y: 0, z: 0 }; this.yaw = yaw; this.fallFrom = p.y; this.squeeze = this.pushing = 0; this.body.setTranslation({ x: p.x, y: p.y + TALL / 2, z: p.z }, true); }
 
   /** A sport that flies, surfs or dives the player: gives the speed to move at. `ghost` ignores obstacles. */ mover: ((dt: number, m: Move, water: number) => V3) | null = null; ghost = false; /** Places the body after its move is chosen. */ stage: ((p: V3, dt: number) => void) | null = null;
+  /** The boat or plane being walked about on, and the place on it as if it lay at rest. */ deck: Frame | null = null; home: V3 = { x: 0, y: 0, z: 0 }; /** A seat or post on it that holds the player. */ perch: { at: V3; yaw: number; clip: string; off?: V3 } | null = null;
+  /** Where the player stands, on board or on land, in the frame that walls and fittings are built in. */ get here() { return this.deck ? this.home : this.pos; }
+  /** The deck as it is drawn, between two steps. */ lying: Frame | null = null;
+  /** Takes up the place given by `home`. */
+  settle() { const h = this.home; this.vel = { x: 0, y: 0, z: 0 }; this.fallFrom = h.y; if (this.deck) { this.pos = this.deck.out(h); this.prev = { ...this.pos }; } this.body.setTranslation({ x: h.x, y: h.y + TALL / 2, z: h.z }, true); }
   /** Where something holds the player off the ground, such as a pair of jaws. */ hold: V3 | null = null;
   /** True while a train carries the player. */
   carried = false; /** Water that carries a swimmer along. */ current: { x: number; z: number } | null = null;
@@ -50,6 +56,12 @@ export class Player {
   leave(p: V3, yaw: number) { this.vehicle = null; this.char.riding = null; this.char.posing = null; this.char.root.parent = null; this.char.setVisible(true); this.col.setEnabled(true); this.teleport(p, yaw); }
 
   step(dt: number, m: Move, water: number) {
+    const f = this.deck; if (!f) return this.walk(dt, m, water); const was = this.pos, a = f.turn, p = this.perch;
+    if (p) { this.home = { ...p.at }; this.vel = { x: 0, y: 0, z: 0 }; this.yaw = p.yaw + a; this.fallFrom = p.at.y; this.grounded = true; this.swimming = false; this.body.setNextKinematicTranslation({ x: p.at.x, y: p.at.y + TALL / 2, z: p.at.z }); }
+    else { this.pos = this.home; spin(this.vel, -a); this.yaw -= a; if (this.face != null) this.face -= a; this.walk(dt, { ...m, camYaw: m.camYaw - a }, water); this.home = this.pos; spin(this.vel, a); this.yaw += a; if (this.face != null) this.face += a; }
+    this.pos = f.out(this.home); this.prev = was;
+  }
+  private walk(dt: number, m: Move, water: number) {
     if (this.carried) { this.body.setNextKinematicTranslation({ x: this.pos.x, y: this.pos.y + TALL / 2, z: this.pos.z }); return; } this.prev = { ...this.pos }; if (this.vehicle) return; if (this.hold) { const k = damp(14, dt), h = this.hold; this.pos = { x: lerp(this.pos.x, h.x, k), y: lerp(this.pos.y, h.y, k), z: lerp(this.pos.z, h.z, k) }; this.vel = { x: 0, y: 0, z: 0 }; this.fallFrom = this.pos.y; this.body.setNextKinematicTranslation({ x: this.pos.x, y: this.pos.y + TALL / 2, z: this.pos.z }); return; }
     if (this.mover) { const v = this.mover(dt, m, water); this.vel = { ...v }; this.fallFrom = this.pos.y; this.crouch = this.chute = false; if (this.ghost) this.pos = { x: this.pos.x + v.x * dt, y: this.pos.y + v.y * dt, z: this.pos.z + v.z * dt }; else { this.ctl.computeColliderMovement(this.col, { x: v.x * dt, y: v.y * dt, z: v.z * dt }, undefined, GROUPS.player); const d = this.ctl.computedMovement(); this.grounded = this.ctl.computedGrounded(); this.pos = { x: this.pos.x + d.x, y: this.pos.y + d.y, z: this.pos.z + d.z }; } this.body.setNextKinematicTranslation({ x: this.pos.x, y: this.pos.y + TALL / 2, z: this.pos.z }); return; }
     const v = this.vel; this.stun = Math.max(0, this.stun - dt); this.roll = Math.max(0, this.roll - dt); this.planted = Math.max(0, this.planted - dt); this.dash.t -= dt; if (this.swimming) this.crouch = false;
@@ -79,7 +91,8 @@ export class Player {
   shove(x: number, y: number, z: number, t = 0.7) { this.vel.x += x; this.vel.y = Math.max(this.vel.y, y); this.vel.z += z; this.grounded = false; this.stun = t; }
 
   view(alpha: number, dt: number) {
-    const c = this.char; c.ground = this.grounded && !this.vehicle && !this.dead && !this.carried && !this.stage ? this.floor : null; c.update(dt); if (this.vehicle) return; const p = this.at(alpha), s = this.grounded && !this.swimming ? Math.min(this.speed, this.going + 0.25) : this.speed; if (this.stage) return this.stage(p, dt); c.place(p.x, p.y - 0.02 - (this.swimming ? 0.35 : 0), p.z, this.yaw);
+    const c = this.char; c.ground = this.grounded && !this.vehicle && !this.dead && !this.carried && !this.stage && !this.deck ? this.floor : null; c.update(dt); if (this.vehicle) return; const p = this.at(alpha), s = this.grounded && !this.swimming ? Math.min(this.speed, this.going + 0.25) : this.speed; if (this.stage) return this.stage(p, dt); c.place(p.x, p.y - 0.02 - (this.swimming ? 0.35 : 0), p.z, this.yaw); if (this.deck) lean(c.root, this.lying ?? this.deck, this.yaw);
+    if (this.perch && !this.dead) { c.play(this.perch.clip); return; }
     if (this.dead) { if (c.current !== 'die') c.act('die', 1); return; } if (this.stun > 0) { c.play('fall', 1); return; }
     if (this.swimming) c.play(s > 0.6 ? 'swim' : 'tread', 1.1); else if (this.chute) c.play('fall', 0.5); else if (!this.grounded && Math.abs(this.vel.y) > 2.5) c.play(this.vel.y > 0 ? 'jump' : 'fall', 1); else if (this.crouch) { if (s > 0.3) c.play('sneak', this.back(s / 1.2)); else c.play('crouch'); } else if (s > 4.6) c.play('sprint', s / 6.6); else if (s > 2.3) c.play('jog', this.back(s / 3.4)); else if (s > 0.3) c.play('walk', this.back(s / 1.5)); else c.play(this.dance ? 'dance' : 'idle');
   }

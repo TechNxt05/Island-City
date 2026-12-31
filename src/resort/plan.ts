@@ -15,3 +15,7 @@ export const ROOM = { cabins: [-58, -10] as const, lobby: [-10, 10] as const, lo
 export interface Cabin { u: number; side: 1 | -1; i: number }
 export const CABINS: Cabin[] = Array.from({ length: 12 }, (_, i) => ({ u: ROOM.cabins[0] + 4 + Math.floor(i / 2) * ROOM.cabin, side: i % 2 ? -1 : 1, i }));
 export const GANGWAY: V2 = { x: SHIP.x, z: 953 };
+/** More to do on board, as places along and across the ship. */
+export const TUB = { u: -9.5, v: -8 }, GOLF = { u: -18.5, v: -7 }, BOARD = { u: -14, v: 6.8 }, CASINO = { u: -70 };
+/** Binoculars on posts by the rail. */
+export const GLASSES = [{ u: 33, v: 10.9, top: true }, { u: 33, v: -10.9, top: true }, { u: -4, v: 10.9, top: true }, { u: 72, v: 0, top: false }];

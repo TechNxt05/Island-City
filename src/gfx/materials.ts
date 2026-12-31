@@ -16,6 +16,8 @@ export function makeMaterials(scene: Scene) {
   const lights = RawTexture.CreateRGBATexture(px, 256, 1, scene, false, false, Texture.NEAREST_SAMPLINGMODE);
   const world = std('world', scene); new Surface(world, 'world');
   world.emissiveTexture = lights; world.useEmissiveAsIllumination = true; lights.level = 0;
+  /** The same for ships and planes that people walk about in. */
+  const deck = std('deck', scene); new Surface(deck, 'world').sails = true; deck.emissiveTexture = lights; deck.useEmissiveAsIllumination = true;
   /** Vehicles, props that move, code-built craft. */
   const paint = std('paint', scene); paint.specularColor = new Color3(0.35, 0.35, 0.38); paint.specularPower = 48; new Surface(paint, 'vehicle');
   /** See-through vehicle windows and lamp covers. The shader sets the real opacity. */
@@ -48,7 +50,7 @@ export function makeMaterials(scene: Scene) {
   }, true);
   /* Cut, never blended: the picture's alpha also stores distance, and a blend with that turned far roads magenta. */ dirt.transparencyMode = 1; dirt.alphaCutOff = 0.45; dirt.zOffset = -1;
   const marks = std('marks', scene); new Surface(marks, 'road'); marks.zOffset = -2;
-  const mats = { world, facade, leaf, grass, farleaf, paint, glass, ground, street: road('street'), highway: road('highway'), plain: road('plain'), track: road('track'), dirt, marks };
+  const mats = { world, deck, facade, leaf, grass, farleaf, paint, glass, ground, street: road('street'), highway: road('highway'), plain: road('plain'), track: road('track'), dirt, marks };
   return { ...mats, lights };
 }
 /** Once shadows are set up, their settings never change, so the renderer can skip re-checking them. Call markDirty(true) after editing one. */

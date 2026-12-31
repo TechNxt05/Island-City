@@ -1,3 +1,4 @@
+import type { Frame } from '../sea/frame';
 import { TargetCamera, Vector3, type Scene } from '../gfx/babylon';
 import { GROUPS, type Physics } from '../physics/physics';
 import { clamp, damp, lerp, wrapAngle, type V3 } from '../core/math';
@@ -17,6 +18,7 @@ export class CameraRig {
   private dist = 5; private zoom = [1, 1]; private idle = 0; /** Closer view for sports. */ mode = 0; private shake = 0; private focus = new Vector3(); private fov = 0.95; private snap = true;
   private over = 0; /** Heading of the train being ridden, or null. */ trail: number | null = null; aim = false; /** Magnification of the scope being looked through; 1 is none. */ scope = 1; low = false; private dip = 0;
   /** A sport's own view: heading and height angle to drift back to, distance, how high to look, and the lowest the eye may go. Free means the mouse alone turns it. */ chase: { yaw: number; pitch: number; dist: number; lift: number; min: number; free?: boolean } | null = null;
+  /** The moving deck the player is on: walls are looked for where they really stand. */ deck: Frame | null = null; private feeler(o: V3, d: V3, max: number, groups?: number) { const f = this.deck; return this.phys.ray(f ? f.in(o) : o, f ? f.aim(d) : d, max, groups); }
   /** Set for a composed view, such as a sunset. */ shot: { eye: V3; at: V3; fov: number; /** The way up on a ride that turns over. */ up?: V3 } | null = null; /** Hanging back under power and wide-angle kicks. */ action = true;
   private bank = 0; private pull = 0; private was = 0; private wide = 0; private turn = 0; private rush = 0; private clear = 9; private stride = 0; private film: { at: V3; t: number; low: boolean; side: number } | null = null;
   constructor(scene: Scene, private phys: Physics) { this.cam = new TargetCamera('cam', new Vector3(0, 20, 0), scene); this.cam.minZ = NEAR; this.cam.maxZ = 2600; this.cam.fov = 0.95; }
@@ -44,6 +46,8 @@ export class CameraRig {
     else this.around(dt, target, v, heading, floor, body, w, c, speed, acc, spin);
     const reach = this.eye.y > 250 ? 12500 : 2600; if (this.cam.maxZ !== reach) this.cam.maxZ = reach; const near = w === 'eyes' || w === 'bonnet' ? CLOSE : NEAR; if (this.cam.minZ !== near) this.cam.minZ = near; this.snap = false;
   }
+  /** Lets the picture lean with a deck that leans, so that the horizon tilts and the cabin does not. */
+  tip(up: V3) { if (this.shot || this.now !== 'eyes' || !calmed(this.comfort).tilt) return; const e = this.eye, p = Math.cos(this.pitch); this.cam.upVector.set(up.x, up.y, up.z); this.cam.setTarget(new Vector3(e.x + Math.sin(this.yaw) * p, e.y - Math.sin(this.pitch), e.z + Math.cos(this.yaw) * p)); }
   /** Leans the picture. The engine only renews its idea of "up" when the lean changes, which left the horizon crooked after a lean, so it is set here every time. */
   private level(roll: number, yaw: number) { const s = -Math.sin(roll); this.cam.upVector.set(s * Math.cos(yaw), Math.cos(roll), -s * Math.sin(yaw)); }
   /** Points the camera along the present heading and height angle, from a place. */
@@ -52,10 +56,10 @@ export class CameraRig {
 
   /** Through the player's own eyes on foot. The height is smoothed so that steps and kerbs do not jolt. */
   private head(dt: number, target: V3, body: Body | null, c: Comfort) {
-    if (this.trail != null) { if (this.railed != null) this.yaw = wrapAngle(this.yaw + wrapAngle(this.trail - this.railed)); } this.railed = this.trail; this.pitch = clamp(this.pitch, -1.35, 1.3); this.dip += ((this.low ? 0.6 : 0) - this.dip) * damp(9, dt); const high = target.y + (body?.eyes ?? 1.62) - this.dip, jump = Math.abs(high - this.focus.y) > 1.2, lead = 0.12 + Math.min(0.2, (body?.speed ?? 0) * 0.028), fresh = this.snap || jump;
+    if (this.trail != null) { if (this.railed != null) this.yaw = wrapAngle(this.yaw + wrapAngle(this.trail - this.railed)); } this.railed = this.trail; this.pitch = clamp(this.pitch, -1.35, 1.3); this.dip += ((this.low ? 0.6 : 0) - this.dip) * damp(9, dt); const high = target.y + (body?.eyes ?? 1.62) - this.dip, jump = Math.abs(high - this.focus.y) > 1.2, lead = 0.12 + Math.min(0.2, (body?.speed ?? 0) * 0.028), fresh = this.snap || jump || !!this.deck;
     this.focus.set(target.x, fresh ? high : lerp(this.focus.y, high, damp(body?.grounded ? 16 : 40, dt)), target.z); if (c.bob && body?.grounded) this.stride += dt * (body.speed * 1.9); const b = c.bob ? Math.min(1, (body?.speed ?? 0) / 5) : 0, r = this.jolt(c);
     // Leaning towards a wall must not put the eye through it.
-    const f = { x: Math.sin(this.yaw), y: 0, z: Math.cos(this.yaw) }, hit = this.phys.ray(this.focus, f, lead + 0.25), l = hit == null ? lead : Math.max(0, hit - 0.25); this.dist = 0.2; this.over += ((this.aim ? 1 : 0) - this.over) * damp(12, dt); this.fov = this.scope > 1 ? 2 * Math.atan(Math.tan(EYES_FOV / 2) / this.scope) : EYES_FOV * (1 - this.over * 0.26);
+    const f = { x: Math.sin(this.yaw), y: 0, z: Math.cos(this.yaw) }, hit = this.feeler(this.focus, f, lead + 0.25), l = hit == null ? lead : Math.max(0, hit - 0.25); this.dist = 0.2; this.over += ((this.aim ? 1 : 0) - this.over) * damp(12, dt); this.fov = this.scope > 1 ? 2 * Math.atan(Math.tan(EYES_FOV / 2) / this.scope) : EYES_FOV * (1 - this.over * 0.26);
     this.put({ x: this.focus.x + f.x * l + r() * 0.3, y: this.focus.y + Math.sin(this.stride * 2) * 0.028 * b + r() * 0.3, z: this.focus.z + f.z * l + r() * 0.3 }, 0, this.fov);
   }
   private v3 = new Vector3();
@@ -106,7 +110,7 @@ export class CameraRig {
   private railed: number | null = null; private off = 0; /** Distance at which the view would really go through a wall. */ private hard = 99;
   /** How far back the camera can go. Feelers to both sides find walls before the view turns into them, so it draws in early and gently; lamp posts and trunks are passed over. */
   private room(d: V3, want: number) {
-    const f = { x: this.focus.x, y: this.focus.y, z: this.focus.z }, feel = (a: number) => { const c = Math.cos(a), s = Math.sin(a), h = this.phys.ray(f, a ? { x: d.x * c + d.z * s, y: d.y, z: d.z * c - d.x * s } : d, want + 0.4, GROUPS.hitWorld); return h == null ? 99 : h - 0.35; };
+    const f = { x: this.focus.x, y: this.focus.y, z: this.focus.z }, feel = (a: number) => { const c = Math.cos(a), s = Math.sin(a), h = this.feeler(f, a ? { x: d.x * c + d.z * s, y: d.y, z: d.z * c - d.x * s } : d, want + 0.4, GROUPS.hitWorld); return h == null ? 99 : h - 0.35; };
     const side = [0.1, 0.24, 0.42, 0.62].map((a) => [a, feel(a), feel(-a)]), mid = feel(0), thin = mid > 1.2 && mid < want - 0.8 && side[0][1] > want && side[0][2] > want; let max = thin ? want : Math.min(want, mid); this.hard = max;
     // The further to the side a wall is, the less it counts. One hit alone with clear air further out is a post.
     for (const k of [1, 2]) side.forEach(([a, ...h], i) => { const q = h[k - 1], next = side[i + 1]?.[k] ?? 0, last = i ? side[i - 1][k] : mid; if (q < want && !(q > 1.2 && next > want && last > want)) max = Math.min(max, q + a * (0.8 + q * 1.5)); }); return Math.max(0.6, max);

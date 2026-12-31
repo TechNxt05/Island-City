@@ -21,6 +21,6 @@ export class Ambient {
     this.fly(dt); const g = this.g, e = g.camera.eye; if (g.inside || e.y < 0) return; const bloom = inSeason(g.sky.season, 0);
     this.look -= dt; if (this.look <= 0) { this.look = 0.8; this.near = bloom > 0.15 ? blossoms.filter((b) => Math.abs(b.x - e.x) < 34 && Math.abs(b.z - e.z) < 34 && Math.abs(b.y - e.y) < 24) : []; }
     this.wait -= dt; if (this.wait <= 0 && this.near.length) { /* rain knocks them down faster */ this.wait = (g.sky.wet > 0.3 ? 0.16 : 0.3) / bloom; const b = this.near[Math.floor(Math.random() * this.near.length)]; g.fx.petals({ x: b.x, y: b.y + b.h * 0.75, z: b.z }, 2, 3.4); }
-    this.puff -= dt; if (this.puff <= 0) { this.puff = 0.24; if (Math.hypot(SHIP.x + 46 - e.x, SHIP.z - e.z) < 480) g.fx.funnel({ x: SHIP.x + (Math.random() < 0.5 ? 42.7 : 35.7), y: SHIP.top + 10.8, z: SHIP.z }); for (const [x, z] of STEAM) if (Math.hypot(x - e.x, z - e.z) < 75) g.fx.steam({ x, y: g.groundAt(x, z) + 0.1, z }); }
+    this.puff -= dt; if (this.puff <= 0) { this.puff = 0.24; if (g.sea.away || Math.hypot(SHIP.x + 46 - e.x, SHIP.z - e.z) < 480) g.fx.funnel(g.sea.away ? g.sea.out({ x: SHIP.x + (Math.random() < 0.5 ? 42.7 : 35.7), y: SHIP.top + 10.8, z: SHIP.z }) : { x: SHIP.x + (Math.random() < 0.5 ? 42.7 : 35.7), y: SHIP.top + 10.8, z: SHIP.z }); for (const [x, z] of STEAM) if (Math.hypot(x - e.x, z - e.z) < 75) g.fx.steam({ x, y: g.groundAt(x, z) + 0.1, z }); }
   }
 }

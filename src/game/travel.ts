@@ -27,7 +27,7 @@ export class Travel {
     const out = [`${car ? 'Drive' : 'Go'} to the ${p.board?.by === 'flight' && A?.id === 'main' ? 'airfield' : g.map.by === 'fly' && !p.board ? 'helicopter' : 'pier'}, ${far(0)}`]; if (!p.board) out.push(p.then); else { let q = A!; p.legs.slice(1).filter((l) => l.how !== 'land').forEach((_, i, l) => { const to = i === l.length - 1 && t ? isleOf(t.x, t.z)! : ISLES[0]; out.push(`${p.board!.by === 'ferry' ? 'Ferry' : 'Seaplane'} to ${to.name}, ${cash(this.fare(q.id, to.id, p.board!.by))}`); q = to; }); } if (p.legs[n - 1].how === 'land') out.push(`Walk to ${name}, ${far(n - 1)}`); return out;
   }
   /** One line for the corner of the screen. */
-  get hint(): { title: string; line: string } | null { const g = this.g, p = g.map.plan; if (!g.map.way || !p) return null; const s = this.steps(); return s.length ? { title: this.to?.name ?? 'Marked spot', line: s[0] + (p.then && s.length > 1 ? `. Then: ${p.then.charAt(0).toLowerCase() + p.then.slice(1)}` : '') } : null; }
+  get hint(): { title: string; line: string } | null { const g = this.g; if (g.sea.on) return null; const p = g.map.plan; if (!g.map.way || !p) return null; const s = this.steps(); return s.length ? { title: this.to?.name ?? 'Marked spot', line: s[0] + (p.then && s.length > 1 ? `. Then: ${p.then.charAt(0).toLowerCase() + p.then.slice(1)}` : '') } : null; }
   fare(a: IsleId, b: IsleId, by: 'ferry' | 'flight') { return by === 'flight' ? FLIGHT : isleById(a === 'main' ? b : a).fare; }
   /** The boat or plane to board, for somebody who is on a trip and stands at the right counter. */
   board(place: string): Option | null {
@@ -36,11 +36,13 @@ export class Travel {
   }
   /** Tickets sold at a pier or at the airfield. */
   tickets(by: 'ferry' | 'flight', from: IsleId = 'main') { return ISLES.filter((q) => (from === 'main' ? q.id !== 'main' : q.id === 'main')).map((q) => ({ name: `${by === 'ferry' ? 'Ferry' : 'Seaplane'} to ${q.name}`, note: `${cash(this.fare(from, q.id, by))}. ${q.about}.`, run: () => void this.go(q.id, by) })); }
-  private async ready(id: IsleId): Promise<boolean> { const g = this.g; if (id === 'main') return true; if (id === 'dino') return g.isle.state === 'ready' || g.isle.ensure(); if (id === 'hal') return !!(await g.resort.ensureIsle()); if (id === 'vey') return !!(await g.resort.ensureVey()); return g.resort.lands.ensure(id); }
+  async ready(id: IsleId): Promise<boolean> { const g = this.g; if (id === 'main') return true; if (id === 'dino') return g.isle.state === 'ready' || g.isle.ensure(); if (id === 'hal') return !!(await g.resort.ensureIsle()); if (id === 'vey') return !!(await g.resort.ensureVey()); return g.resort.lands.ensure(id); }
+  /** Asks whether to make the journey or to be there at once. */
+  go(id: IsleId, by: 'ferry' | 'flight') { const g = this.g, q = isleById(id); g.menus.choose(`${by === 'ferry' ? 'Ferry' : 'Seaplane'} to ${q.name}`, [{ name: by === 'ferry' ? 'Enjoy the crossing' : 'Enjoy the flight', note: by === 'ferry' ? 'About a minute. Window seats, a snack bar and an open sun deck. You can skip the rest at any time.' : 'About a minute, low over the islands, with a window for every seat. You can skip the rest at any time.', run: () => void this.cross(id, by, true) }, { name: 'Skip the ride', note: `Step off at ${q.name} straight away.`, run: () => void this.cross(id, by, false) }]); }
   /** Crosses the sea and steps off at the pier. */
-  async go(id: IsleId, by: 'ferry' | 'flight') {
+  async cross(id: IsleId, by: 'ferry' | 'flight', ride: boolean) {
     const g = this.g, f = g.focus, A = isleOf(f.x, f.z)?.id ?? 'main', q = isleById(id); if (this.going) return; if (g.police.wanted.stars) return g.toast('Lose the police first', 'bad'); if (g.story.run) return g.toast('Finish your mission first', 'bad'); const cost = this.fare(A, id, by); if (!g.state.spend(cost)) return g.toast('Not enough money', 'bad'); g.audio.cash(); this.going = true;
-    try { g.toast(by === 'ferry' ? 'Casting off' : 'Taking off', 'info'); if (!(await this.ready(id))) { g.state.earn(cost); return g.toast('The sea is too rough. Try again soon.', 'bad'); } await g.hud.fade('', q.name, q.about, () => this.land(id), 900); } finally { this.going = false; }
+    try { g.toast(by === 'ferry' ? 'Casting off' : 'Taking off', 'info'); if (!(await this.ready(id))) { g.state.earn(cost); return g.toast('The sea is too rough. Try again soon.', 'bad'); } if (ride && (await g.sea.cross(id, by === 'ferry' ? 'ferry' : 'plane', A))) return; await g.hud.fade('', q.name, q.about, () => this.land(id), 900); } finally { this.going = false; }
   }
-  private land(id: IsleId) { const g = this.g, q = isleById(id), p = q.pier, yaw = Math.atan2(q.x - p.x, (id === 'main' ? -400 : q.z) - p.z); if (g.player.vehicle) g.toggleVehicle(); g.player.teleport({ x: p.x, y: Math.max(heightAt(p.x, p.z), g.groundAt(p.x, p.z, 4)) + 0.1, z: p.z }, yaw); g.camera.yaw = yaw; g.camera.cut(); g.sky.hour = (g.sky.hour + 0.4) % 24; }
+  land(id: IsleId) { const g = this.g, q = isleById(id), p = q.pier, yaw = Math.atan2(q.x - p.x, (id === 'main' ? -400 : q.z) - p.z); if (g.player.vehicle) g.toggleVehicle(); g.player.teleport({ x: p.x, y: Math.max(heightAt(p.x, p.z), g.groundAt(p.x, p.z, 4)) + 0.1, z: p.z }, yaw); g.camera.yaw = yaw; g.camera.cut(); g.sky.hour = (g.sky.hour + 0.4) % 24; }
 }

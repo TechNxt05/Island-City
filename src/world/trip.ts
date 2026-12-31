@@ -5,6 +5,7 @@ import { heightAt } from './terrain';
 import { beyond } from './edge';
 import { DINO, isleGround } from '../dino/layout';
 import { HAL, halGround } from '../resort/isleplan';
+import { SHIP } from '../resort/plan';
 import { VEY, veyGround } from '../veyra/plan';
 import { LANDS } from '../lands/lands';
 import { BRIDGES, CAUSEWAY } from '../lands/lantern';
@@ -65,15 +66,21 @@ export function landWay(q: Isle, a: V2, b: V2): V2[] {
   if (far < lead + tail) return footWay(q, a, b); return [...(lead > 45 ? footWay(q, a, start).slice(0, -1) : []), ...p.slice(0, -1), ...(tail > 45 ? footWay(q, end, b).slice(1) : [b])];
 }
 
-const SEA = 40, SX = -3560, SZ = -2860, SN = 150; let sea: Float32Array | null = null;
+const SEA = 40, SX = -3560, SZ = -2860, SN = 150; let sea: Float32Array | null = null, wideSea: Float32Array | null = null;
+/** Jetties, and the cruise ship at hers, which are too narrow to show up in the grid. */
+export const moored = (x: number, z: number) => DECKS.some((d) => Math.abs(x - d.x) < d.hx + 26 && Math.abs(z - d.z) < d.hz + 26) || (Math.abs(x - SHIP.x) < SHIP.len + 26 && Math.abs(z - SHIP.z) < SHIP.half + 26);
 /** The open sea, kept clear of every shore. */
 function waters() {
-  if (sea) return sea; const wet = new Uint8Array(SN * SN), cost = new Float32Array(SN * SN); for (let j = 0; j < SN; j++) for (let i = 0; i < SN; i++) { const x = SX + i * SEA, z = SZ + j * SEA; if (beyond(x, z) > -60) continue; let h = -30; for (const q of ISLES) if (Math.abs(x - q.x) < q.half && Math.abs(z - q.z) < q.half) for (const [a, b] of [[0, 0], [20, 0], [-20, 0], [0, 20], [0, -20]]) h = Math.max(h, q.ground(x + a - q.x, z + b - q.z).h); if (h < -2.5) wet[j * SN + i] = 1; }
+  if (sea) return sea; const wet = new Uint8Array(SN * SN), cost = new Float32Array(SN * SN); for (let j = 0; j < SN; j++) for (let i = 0; i < SN; i++) { const x = SX + i * SEA, z = SZ + j * SEA; if (beyond(x, z) > -60 || moored(x, z)) continue; let h = -30; for (const q of ISLES) if (Math.abs(x - q.x) < q.half && Math.abs(z - q.z) < q.half) for (const [a, b] of [[0, 0], [20, 0], [-20, 0], [0, 20], [0, -20]]) h = Math.max(h, q.ground(x + a - q.x, z + b - q.z).h); if (h < -2.5) wet[j * SN + i] = 1; }
   for (let j = 1; j < SN - 1; j++) for (let i = 1; i < SN - 1; i++) { const k = j * SN + i; if (!wet[k]) continue; let shore = 0; for (const d of [1, -1, SN, -SN, SN + 1, SN - 1, -SN + 1, -SN - 1]) if (!wet[k + d]) shore++; cost[k] = shore ? 2.2 : 1; } return (sea = cost);
 }
-const cell = (p: V2) => open(waters(), SN, (p.x - SX) / SEA, (p.z - SZ) / SEA, 12), at = (k: number): V2 => ({ x: SX + (k % SN) * SEA, z: SZ + ((k / SN) | 0) * SEA });
-/** A way over the sea, never over land. */
-export function seaWay(a: V2, b: V2): V2[] { const c = waters(), s = cell(a), e = cell(b); if (s < 0 || e < 0) return [a, b]; const p = search(c, SN, s, e); return p.length ? [a, ...pull(p, c, SN).map(at), b] : [a, b]; }
+/** The part of the sea where a great ship has room to turn. */
+function deepWaters() { if (wideSea) return wideSea; const c = waters(), out = new Float32Array(SN * SN); for (let j = 3; j < SN - 3; j++) for (let i = 3; i < SN - 3; i++) { let ok = true; for (let b = -2; b <= 2 && ok; b++) for (let a = -2; a <= 2 && ok; a++) if (!c[(j + b) * SN + i + a]) ok = false; if (ok) out[j * SN + i] = 1; } return (wideSea = out); }
+/** True where a great ship may go. */
+export const roomy = (p: V2) => { const i = Math.round((p.x - SX) / SEA), j = Math.round((p.z - SZ) / SEA); return i >= 0 && j >= 0 && i < SN && j < SN && deepWaters()[j * SN + i] > 0; };
+const cell = (p: V2, c = waters()) => open(c, SN, (p.x - SX) / SEA, (p.z - SZ) / SEA, 12), at = (k: number): V2 => ({ x: SX + (k % SN) * SEA, z: SZ + ((k / SN) | 0) * SEA });
+/** A way over the sea, never over land. `wide` leaves room for a great ship. */
+export function seaWay(a: V2, b: V2, wide = false): V2[] { const c = wide ? deepWaters() : waters(), s = cell(a, c), e = cell(b, c); if (s < 0 || e < 0) return [a, b]; const p = search(c, SN, s, e); return p.length ? [a, ...pull(p, c, SN).map(at), b] : [a, b]; }
 /** True where there is only water to stand on. */
 export const atSea = (p: V2) => { const q = ISLES.find((o) => Math.abs(p.x - o.x) < o.half && Math.abs(p.z - o.z) < o.half); return !ISLES.some((o) => Math.abs(p.x - o.x) < o.half && Math.abs(p.z - o.z) < o.half && o.ground(p.x - o.x, p.z - o.z).h > -0.5) || !q; };
 

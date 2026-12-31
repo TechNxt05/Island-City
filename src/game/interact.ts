@@ -72,7 +72,7 @@ export class Interact {
   }
   /** The available action, if any. */
   find(): Option | null {
-    const g = this.g, f = g.focus, v = g.player.vehicle; if (g.player.dead || g.races.active || (v && Math.abs(v.speed) > 3)) return null; if (g.inside) return this.room() ?? g.manners.option(); const t = g.sports.option() ?? g.trainOption() ?? (v ? null : g.manners.first()) ?? this.roof() ?? this.knock() ?? g.homes.option() ?? g.scenic.option() ?? g.resort.option() ?? g.romance.option(); if (t) return t;
+    const g = this.g, f = g.focus, v = g.player.vehicle; if (g.player.deck) return g.player.dead ? null : g.sea.option(); if (g.player.dead || g.races.active || (v && Math.abs(v.speed) > 3)) return null; if (g.inside) return this.room() ?? g.manners.option(); const t = g.sports.option() ?? g.trainOption() ?? (v ? null : g.manners.first()) ?? this.roof() ?? this.knock() ?? g.homes.option() ?? g.scenic.option() ?? g.resort.option() ?? g.romance.option(); if (t) return t;
     if (v) { const d = g.drops.near(v.radius + 3.5); if (d) return { text: `Pick up the ${WEAPONS[d.id].name.toLowerCase()}`, run: () => g.drops.take(d) }; }
     const r = v ? 7 : 3; if (!g.story.run && !g.police.wanted.stars) for (const m of g.story.open) { const p = g.story.marker(m); if (dist2(p.x, p.z, f.x, f.z) < r) return { text: `Start mission: ${m.name}`, run: () => g.story.begin(m.id) }; }
     for (const p of ALL_PLACES) if (dist2(p.x, p.z, f.x, f.z) < r) { const o = this.place(p); if (o) return o; } return (g.isle.here ? g.isle.park.option() : g.life.street()) ?? (v ? null : g.bonnet.option() ?? g.manners.option());
