@@ -2,6 +2,7 @@ import { islePaved } from '../dino/layout';
 import { Trouble } from '../core/trouble';
 import { VIEWS, nextView, viewsFor } from './views';
 import { Riders } from './riders';
+import { Bonnet } from './bonnet';
 import { Cabin } from './cabin';
 import { Border } from '../world/edge';
 import { PADS, onDrive } from '../world/layout';
@@ -105,7 +106,7 @@ import { PAINTS, TRAFFIC } from '../entities/vehicleDefs';
 const tick = () => new Promise((r) => setTimeout(r, 0));
 export class Game {
   engine: Engine; scene: Scene; mats!: Mats; phys!: Physics; bank!: Bank; cast!: Cast; fx!: Fx; sky!: Sky; water!: Water; wakes!: Wakes; sealife: SeaLife | null = null; player!: Player; camera!: CameraRig; input: Input; fleet!: Fleet; bus = new Bus();
-  private line!: Line; rail!: Rail; state!: State; traffic!: Traffic; peds!: Peds; paths = new Paths(this); police!: Police; races!: Races; combat!: Combat; isle!: Isle; manners!: Manners; life!: Life; drops = new Drops(this); riders = new Riders(this); cabin = new Cabin(this); homes = new Homes(this); scenic = new Scenic(this); resort = new Resort(this); romance = new Romance(this); lifeMenus!: LifeMenus; /** The ring of weapons. */ arsenal!: Arsenal; private cellSet!: Set<AbstractMesh>; story!: Story; jobs!: Jobs; garage!: Garage; showroom = new Showroom(this); sports = new Sports(this); interact!: Interact; audio!: Sound; map!: GameMap; hud!: Hud; touch!: Touch; menus!: Menus; signals!: Signals; glow!: Glow; wheel!: Wheel; markers!: Markers;
+  private line!: Line; rail!: Rail; state!: State; traffic!: Traffic; peds!: Peds; paths = new Paths(this); police!: Police; races!: Races; combat!: Combat; isle!: Isle; manners!: Manners; life!: Life; drops = new Drops(this); riders = new Riders(this); cabin = new Cabin(this); bonnet = new Bonnet(this); homes = new Homes(this); scenic = new Scenic(this); resort = new Resort(this); romance = new Romance(this); lifeMenus!: LifeMenus; /** The ring of weapons. */ arsenal!: Arsenal; private cellSet!: Set<AbstractMesh>; story!: Story; jobs!: Jobs; garage!: Garage; showroom = new Showroom(this); sports = new Sports(this); interact!: Interact; audio!: Sound; map!: GameMap; hud!: Hud; touch!: Touch; menus!: Menus; signals!: Signals; glow!: Glow; wheel!: Wheel; markers!: Markers;
   /** Vehicles that clean-up must leave alone. */
   reserved = new Set<Vehicle>(); inside: { room: Room; back: V3; yaw: number } | null = null; started = false; startedAt = 0; frozen = false; lastAggro = -99; debug = new URLSearchParams(location.search).has('debug');
   onRecord: ((race: string, value: number) => void) | null = null; hasSave = false; private gems: { m: AbstractMesh; y: number }[] = []; private chute: AbstractMesh | null = null; private hurtAt = -99; private saveT = 30; private weatherT = 200; busy = false; private titleAt: V3 = { x: 0, y: 7, z: 190 };
@@ -254,7 +255,7 @@ export class Game {
     else if (!pl.dead && !this.busy) {
       if (i.hit('jump')) this.jumpHeld = true; if (i.hit('enter') && !this.inside && !this.races.active && !pl.carried) this.toggleVehicle(); if (i.hit('camera')) this.nextView(); if (i.hit('shoulder')) { this.camera.side *= -1; } if (i.hit('phone') && !this.inside && !this.races.active) { if (this.police.wanted.stars) this.toast('Lose the police first', 'bad'); else this.lifeMenus.phone(); }
       if (veh) { if (i.hit('flip')) veh.phys.upright(); if (i.hit('horn')) { if (veh.def.siren) veh.siren = !veh.siren; else veh.horn = 0.45; } if (i.hit('radio')) this.toast(this.audio.nextStation(), 'info'); }
-      this.combat.update(dt); this.interact.update(); this.life.update(dt); this.manners.update(dt);
+      this.combat.update(dt); this.interact.update(); this.life.update(dt); this.manners.update(dt); this.bonnet.update(dt);
     } else this.hud.prompt = null;
     if (pl.air <= 0) this.hurt(dt * 18); if (veh?.dead && veh.kind === 'car' && veh.pos.y < 0) this.toggleVehicle(); if (!pl.dead && pl.health < 60 && this.time - this.hurtAt > 7) pl.health = Math.min(60, pl.health + dt * 4);
     st.count('playtime', dt); if (veh) st.count('distance', Math.abs(veh.speed) * dt); this.story.update(dt); this.races.update(dt); this.jobs.update(dt); this.homes.update(dt); this.nests.update(); this.scenic.cable(dt); this.romance.walk(dt); this.garage.update(dt); this.showroom.update(dt); this.saveT -= dt; if (this.saveT <= 0) { this.saveT = 30; if (!this.inside) void this.save(); } this.weatherT -= dt; if (this.weatherT <= 0) this.rollWeather();

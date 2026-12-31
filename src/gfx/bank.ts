@@ -17,6 +17,9 @@ export class Bank {
   /** Sets the body colour of one copy. */
   tone(m: InstancedMesh, c?: RGB) { m.instancedBuffers.wear = new Vector4(0, 0, 0, 0); m.instancedBuffers.tone = c ? new Color4(c[0] / 255, c[1] / 255, c[2] / 255, 1) : new Color4(0, 0, 0, 0); return m; }
   instance(key: string, build: (g: Geo) => void): InstancedMesh { const i = this.source(key, build).createInstance(key); i.isPickable = false; this.tone(i); this.shadow?.addShadowCaster(i, false); return i; }
+  has(key: string) { return this.src.has(key); }
+  /** A see-through copy, which casts no shadow. */
+  sheer(key: string, build: (g: Geo) => void): InstancedMesh { const i = this.source(key, build, true).createInstance(key); i.isPickable = false; return this.tone(i); }
   model(name: string, scale: [number, number, number], paint?: RGB, burnt = false) {
     return this.tone(this.instance(`${name}|${scale}|${burnt}`, (g) => g.part(part(name), { x: 0, y: 0, z: 0, s: scale }, undefined, burnt ? [52, 48, 46] : undefined)), burnt ? undefined : paint);
   }
