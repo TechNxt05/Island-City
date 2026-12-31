@@ -2,7 +2,7 @@ import { GLASS, GLOW, PAINT, type Part, type RGB } from './geo';
 import { part, partKeys } from './models';
 import { DEFS } from '../entities/vehicleDefs';
 import { hex } from './geo';
-import type { WeaponId } from '../game/weapons';
+import { FIT, type PartId, type WeaponId } from '../game/weapons';
 
 /** One piece of a model to draw: where it sits, and what colour its paint is. */
 interface Piece { p: Part; at?: number[]; s?: readonly number[]; paint?: RGB }
@@ -34,7 +34,7 @@ export function draw(list: Piece[], [R, U, O]: Axes, w: number, h: number, /** E
 
 const made = new Map<string, string>(), keep = (id: string, f: () => HTMLCanvasElement) => { let u = made.get(id); if (u == null) { try { u = f().toDataURL(); } catch (e) { console.warn('No picture of', id, e); u = ''; } made.set(id, u); } return u; };
 /** Side view of a weapon with the muzzle to the right, or an empty text when there is none. */
-export const weaponPicture = (id: WeaponId) => (id === 'fists' ? '' : keep('gun ' + id, () => { const n = 'gun/' + id, blade = id === 'bat' || id === 'machete', list = partKeys(n).filter((k) => k !== 'low').map((k) => ({ p: part(n, k) })); return draw(list, blade ? [[0.42, 0, 0.91], [-0.91, 0, 0.42], [0, 1, 0]] : [[-1, 0, 0], [0, 0, 1], [0, 1, 0]], 260, blade ? 130 : 110, blade ? 0 : 0.62); }));
+export const weaponPicture = (id: WeaponId, parts: PartId[] = []) => (id === 'fists' ? '' : keep(`gun ${id} ${parts.join()}`, () => { const n = 'gun/' + id, blade = id === 'bat' || id === 'machete', f = FIT[id], list: Piece[] = partKeys(n).filter((k) => k !== 'low' && !(k === 'sight' && parts.includes('scope'))).map((k) => ({ p: part(n, k) })); if (f) for (const q of parts) { const at = q === 'suppressor' ? f.muzzle : q === 'foregrip' ? f.under : q === 'bigmag' ? undefined : f.top; if (at) list.push({ p: part('gun/' + q, 'body'), at: [-at[0], 0, at[1]] }); } return draw(list, blade ? [[0.42, 0, 0.91], [-0.91, 0, 0.42], [0, 1, 0]] : [[-1, 0, 0], [0, 0, 1], [0, 1, 0]], 260, blade ? 130 : 110, blade ? 0 : 0.62); }));
 /** A vehicle seen from the front corner. */
 export const vehiclePicture = (id: string, paint?: string | null) => keep(`car ${id} ${paint ?? ''}`, () => {
   const d = DEFS[id], bike = d.built && d.cls === 'bike', name = bike ? 'auto/' + d.built : d.model && partKeys(d.model).length ? d.model : 'craft/' + id, keys = partKeys(name), s = (!bike && d.scale) || [1, 1, 1], tone = hex(paint ?? (bike ? '#2f6fd0' : d.cls === 'sub' ? '#f0b429' : d.cls === 'air' ? '#d8433f' : '#2f6fd0')); if (!keys.length) throw new Error('no model');
