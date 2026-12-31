@@ -1,7 +1,7 @@
 import { clamp } from '../core/math';
 
 /** Long swells: direction and length (radians per metre along x and z), height in metres, speed. */
-const SWELL = [[0.044, 0.012, 0.36, 0.72], [-0.02, 0.066, 0.26, 0.86], [0.1, -0.088, 0.12, 1.25], [0.07, 0.19, 0.05, 1.7]] as const;
+const SWELL = [[0.044, 0.012, 0.36, 0.72], [-0.02, 0.066, 0.26, 0.86], [0.1, -0.088, 0.13, 1.25], [0.07, 0.19, 0.07, 1.7], [-0.23, 0.12, 0.05, 1.95]] as const;
 /** Shared by boats and the sea shader, so hulls ride the visible waves. `k` is the strength from `swellAt`. */
 export function waveHeight(x: number, z: number, t: number, k = 1) { let h = 0; for (const [a, b, m, s] of SWELL) h += Math.sin(x * a + z * b + t * s) * m; return h * k; }
 /** Swell is calm along the shore and in the harbour, and full over deep water. */

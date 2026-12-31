@@ -1,6 +1,7 @@
 import { Color3, Color4, DirectionalLight, Effect, HemisphericLight, Mesh, Scene, ShaderMaterial, Vector3, VertexData } from '../gfx/babylon';
 import { clamp, damp, lerp, smooth, type V3 } from '../core/math';
 import { ENV_GLSL, env } from '../gfx/env';
+import { HEAP_GLSL, cumulus } from '../gfx/clouds';
 import { weave } from '../gfx/noise';
 import { Range } from './range';
 
@@ -8,6 +9,7 @@ Effect.ShadersStore.skyVertexShader = `precision highp float; attribute vec3 pos
 void main(){ d=position; vec4 p=viewProjection*vec4(position*900.+eye,1.); gl_Position=p.xyww; }`;
 Effect.ShadersStore.skyFragmentShader = `precision highp float; varying vec3 d; uniform vec3 top,hor,sunC,sun; uniform float night,cloud,time,detail,storm; uniform vec3 bolt; uniform sampler2D weaveT;
 ${ENV_GLSL}
+${HEAP_GLSL}
 float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float bulk(vec2 q){ return texture2D(weaveT,q).r*.74+texture2D(weaveT,q*3.3+.37).g*.19+.035; }
 float bank(vec2 q){ return texture2D(weaveT,q).r*.74+texture2D(weaveT,q*3.3+.37).g*.19+texture2D(weaveT,q*9.1-.21).g*.07; }
@@ -34,6 +36,7 @@ void main(){ vec3 r=normalize(d); float y=max(r.y,0.);
   vec2 to=normalize(sun.xz/(max(sun.y,0.)+.25)-r.xz/(r.y+.25)+.0001)*.015; float b2=bank(q+to),thick=clamp((b-th)*3.2,0.,1.),lit=clamp(.64+(b-b2)*6.5,0.,1.)*mix(1.,.55,thick);
   vec3 L=(sunC*.62+hor*.35+.14)*day+vec3(.10,.12,.18)*night,S=mix(hor,top,.35)*mix(.72,.46,storm)*(day*.9+.1)+vec3(.02,.025,.045)*night; vec3 cc=mix(S,L,lit*(1.-storm*.55)); cc+=sunC*pow(s,9.)*(1.-thick)*.7*(1.-storm); cc=mix(cc,hor,smoothstep(.22,.02,r.y)*.6); c=mix(c,cc,a*.95); }
 #endif
+ /* great heaped clouds stand along the horizon and tower above it */ if(eHor.w>.01&&r.y>.004){ vec2 o=r.xz/(r.y+.35); vec4 q=heaps(r,texture2D(weaveT,o*1.3+time*.0006).ga-.5+(texture2D(weaveT,o*4.1).ag-.5)*.45); c=mix(c,q.rgb,q.a); }
  /* lightning: a jagged line from the clouds, and the clouds around it lit from inside */
  if(bolt.y>.004&&r.y>-.02){ float a=atan(r.x,r.z)-bolt.x; a=a-6.2832*floor(a/6.2832+.5); float y=r.y,o=(texture2D(weaveT,vec2(y*.55+bolt.z,bolt.z*3.1)).a-.5)*.34+(texture2D(weaveT,vec2(y*2.6+bolt.z,bolt.z*5.3)).a-.5)*.10,w=abs(a-o*smoothstep(.0,.12,abs(y-.42))),top=smoothstep(.46,.38,y); c+=vec3(.72,.80,1.)*bolt.y*(smoothstep(.007,.001,w)*2.2*top+exp(-w*26.)*.30*top+exp(-a*a*3.)*.34); }
  gl_FragColor=vec4(grade(c),1.); }`;
@@ -45,9 +48,9 @@ const KEYS: [number, Color3, Color3, Color3, number, number][] = [
   [7.6, C('#3f83cf'), C('#c9dcea'), C('#ffe6c2'), 1.0, 0.62], [12, C('#2f78cf'), C('#bcdcf0'), C('#fff6e4'), 1.15, 0.68], [16.8, C('#3a7bc6'), C('#d6dfe2'), C('#ffeac8'), 1.05, 0.64],
   [18.6, C('#3a4f92'), C('#ff9a62'), C('#ff9a58'), 0.7, 0.5], [19.7, C('#1a2450'), C('#5d4a6e'), C('#c58fb0'), 0.25, 0.38], [21, C('#070c22'), C('#141d3a'), C('#8fa6dd'), 0.26, 0.44], [24, C('#060a1c'), C('#121a33'), C('#8fa6dd'), 0.26, 0.44],
 ];
-export type Weather = 'clear' | 'cloudy' | 'rain' | 'storm' | 'fog';
+export type Weather = 'clear' | 'cloudy' | 'rain' | 'storm' | 'fog' | 'snow';
 /** What the day brings next, from a number between 0 and 1. */
-export const forecast = (r: number): Weather => (r < 0.56 ? 'clear' : r < 0.76 ? 'cloudy' : r < 0.87 ? 'rain' : r < 0.93 ? 'storm' : 'fog');
+export const forecast = (r: number): Weather => (r < 0.56 ? 'clear' : r < 0.76 ? 'cloudy' : r < 0.87 ? 'rain' : r < 0.92 ? 'storm' : r < 0.96 ? 'snow' : 'fog');
 /** Brightness of a lightning strike, t seconds after it: one flash and one softer echo, never a strobe. */
 export const flash = (t: number) => (t < 0 || t > 1.2 ? 0 : Math.max(Math.exp(-t * 9), t > 0.22 ? 0.45 * Math.exp(-(t - 0.22) * 5) : 0));
 
@@ -58,10 +61,11 @@ export class Sky {
   sun: DirectionalLight; hemi: HemisphericLight; fog = new Color3(); dir = new Vector3(); underwater = false; /** Lamplight round somebody in a hall under the sea, from 0 to 1. */ hall = 0; /** Even light for rooms. */ indoor = false; /** Brightness of the room, and whether it is the club. */ lamps = 1; club = false;
   /** Height of the room's floor above the lowest one, in metres. */
   storey = 0;
+  /** A fresh wind on cloudy days, for the sea. */ get breeze() { return clamp((this.cloud - 0.45) * 2.5, 0, 1); }
   viewDist = 900;
   /** How hard it blows, 0 to 1, and how thick the fog is. */
   gale = 0; haze = 0; /** 1 where the camera stands high enough for rain to fall as snow. */ cold = 0; /** Called when lightning strikes: heading, and distance in metres. */ onBolt: ((a: number, d: number) => void) | null = null; private boltT = 6; private since = 9; private bolt = new Vector3(); /** Gentle light for people who asked their device for less motion. */ private calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  private range: Range; private cloud = 0.25; private rainT = 0; private mat: ShaderMaterial; private t = 0;
+  private range: Range; private cloud = 0.25; private rainT = 0; /** How much snow lies on the ground, and whether it is snowing, from 0 to 1. */ cover = 0; flurry = 0; private mat: ShaderMaterial; private t = 0;
   constructor(private scene: Scene) {
     this.sun = new DirectionalLight('sun', new Vector3(-1, -2, -1), scene); this.hemi = new HemisphericLight('hemi', new Vector3(0, 1, 0), scene);
     this.sun.specular = new Color3(0.7, 0.7, 0.7); this.hemi.specular = Color3.Black();
@@ -69,7 +73,7 @@ export class Sky {
     for (let j = 0; j <= 14; j++) for (let i = 0; i <= 24; i++) { const p = -0.35 + (j / 14) * (Math.PI / 2 + 0.35), a = (i / 24) * Math.PI * 2; pos.push(Math.cos(p) * Math.cos(a), Math.sin(p), Math.cos(p) * Math.sin(a)); }
     for (let j = 0; j < 14; j++) for (let i = 0; i < 24; i++) { const a = j * 25 + i, b = a + 25; idx.push(a, b, a + 1, b, b + 1, a + 1); }
     const v = new VertexData(); v.positions = pos; v.indices = idx; v.applyToMesh(m);
-    this.mat = new ShaderMaterial('sky', scene, 'sky', { attributes: ['position'], uniforms: ['viewProjection', 'eye', 'top', 'hor', 'sunC', 'sun', 'night', 'cloud', 'time', 'detail', 'storm', 'bolt'], samplers: ['weaveT'], uniformBuffers: ['Env'] }); this.mat.setTexture('weaveT', weave(scene)); this.mat.onBindObservable.add(() => env.bind(this.mat.getEffect()));
+    this.mat = new ShaderMaterial('sky', scene, 'sky', { attributes: ['position'], uniforms: ['viewProjection', 'eye', 'top', 'hor', 'sunC', 'sun', 'night', 'cloud', 'time', 'detail', 'storm', 'bolt'], samplers: ['weaveT', 'cumT'], uniformBuffers: ['Env'] }); this.mat.setTexture('weaveT', weave(scene)); this.mat.setTexture('cumT', cumulus(scene, matchMedia('(pointer: coarse)').matches)); this.mat.onBindObservable.add(() => env.bind(this.mat.getEffect()));
     this.mat.backFaceCulling = false; this.mat.disableDepthWrite = true; m.material = this.mat; m.alwaysSelectAsActiveMesh = true; m.isPickable = false; m.applyFog = false;
     this.range = new Range(scene); scene.fogMode = Scene.FOGMODE_LINEAR; scene.clearColor = new Color4(0, 0, 0, 1); this.setDetail(true);
   }
@@ -79,22 +83,22 @@ export class Sky {
   setDetail(on: boolean) { this.detail = on; this.mat.setFloat('detail', on ? 1 : 0); }
   /** Colour grading for the hour and weather, plus the light every shader reads. */
   private mood(top: Color3, hor: Color3, sun: Color3) {
-    const h = this.hour, gold = Math.max(1 - Math.abs(h - 6.6) / 1.5, 1 - Math.abs(h - 18.3) / 1.7, 0) * (1 - this.rainT), n = this.night, r = this.rainT, wet = this.indoor || this.underwater ? 0 : this.wet;
-    env.color('eTop', top); env.color('eHor', hor); env.sun(this.dir, n); env.color('eSunC', this.underwater || this.indoor ? Color3.Black() : sun, wet);
+    const h = this.hour, gold = Math.max(1 - Math.abs(h - 6.6) / 1.5, 1 - Math.abs(h - 18.3) / 1.7, 0) * (1 - this.rainT), n = this.night, r = this.rainT, wet = this.indoor || this.underwater ? 0 : this.wet * (1 - this.flurry);
+    env.color('eTop', top); env.color('eHor', hor, this.indoor || this.underwater || !this.detail ? 0 : clamp(1 - Math.abs(this.cloud - 0.42) * 1.5, 0, 1) * (1 - r) * (1 - this.haze)); env.vec('eSnow', this.indoor || this.underwater ? 0 : this.cover, 0, 0); env.sun(this.dir, n); env.color('eSunC', this.underwater || this.indoor ? Color3.Black() : sun, wet);
     env.vec('eGrade', this.indoor ? 1 : 1.04 + gold * 0.04 + n * 0.12, (1.12 + gold * 0.1) * (1 - r * 0.26) * (1 - n * 0.1), this.indoor ? 0.2 : 0.48 - n * 0.22);
     env.vec('eLift', gold * 0.012 + r * 0.008, 0.004 + r * 0.012 + n * 0.006, 0.018 + n * 0.03 + r * 0.018 - gold * 0.006, this.indoor ? this.storey : 0); env.vec('eGain', 1.012 + gold * 0.05 - n * 0.06 - r * 0.03, 1 - gold * 0.005 - n * 0.02, 1 - gold * 0.07 + n * 0.06 + r * 0.03, this.club ? 1 : 0); env.vec('eCloud', this.t * 0.0016, this.t * 0.0011, this.detail && !this.indoor && !this.underwater ? 0.34 * (1 - r) * (1 - n * 0.6) : 0, 0.0011); const day = this.indoor ? 0 : (0.12 + 0.88 * (1 - n)) * (1 - r * 0.4); env.vec('eSea', (0.55 + this.sun.diffuse.r * 0.55) * day, (0.6 + this.sun.diffuse.g * 0.5) * day, (0.65 + this.sun.diffuse.b * 0.45) * day, this.underwater ? 1 : 0); env.push();
   }
   update(dt: number, eye: V3) {
     this.t += dt; this.hour = (this.hour + dt * this.rate) % 24;
-    const wild = this.weather === 'storm', wantRain = this.weather === 'rain' || wild ? 1 : 0, wantCloud = wantRain ? 1 : this.weather === 'fog' ? 0.9 : this.weather === 'cloudy' ? 0.7 : 0.25;
-    this.wet = lerp(this.wet, wantRain, damp(0.4, dt)); this.cloud = lerp(this.cloud, wantCloud, damp(0.3, dt)); this.rainT = this.wet; this.gale = lerp(this.gale, wild ? 1 : this.weather === 'rain' ? 0.35 : 0, damp(0.35, dt)); this.haze = lerp(this.haze, this.weather === 'fog' ? 1 : 0, damp(0.18, dt));
+    const wild = this.weather === 'storm', white = this.weather === 'snow', wantRain = this.weather === 'rain' || wild ? 1 : white ? 0.72 : 0, wantCloud = wantRain ? 1 : this.weather === 'fog' ? 0.9 : this.weather === 'cloudy' ? 0.7 : 0.25;
+    this.wet = lerp(this.wet, wantRain, damp(0.4, dt)); this.cloud = lerp(this.cloud, wantCloud, damp(0.3, dt)); this.rainT = this.wet; this.flurry = lerp(this.flurry, white ? 1 : 0, damp(white ? 0.9 : 0.25, dt)); this.cover = clamp(this.cover + (white ? dt / 34 : -dt / 70), 0, 1); this.gale = lerp(this.gale, wild ? 1 : this.weather === 'rain' ? 0.35 : white ? 0.12 : 0, damp(0.35, dt)); this.haze = lerp(this.haze, this.weather === 'fog' ? 1 : 0, damp(0.18, dt));
     this.since += dt; if (this.gale > 0.55) { this.boltT -= dt; if (this.boltT <= 0) { this.boltT = 5 + Math.random() * 11; this.since = 0; this.bolt.set((Math.random() - 0.5) * 6.28, 0, Math.random()); this.onBolt?.(this.bolt.x, 300 + Math.random() * 1700); } } const lit = flash(this.since) * (this.calm ? 0.25 : 1); this.bolt.y = this.indoor || this.underwater ? 0 : lit;
     let i = 1; while (KEYS[i][0] < this.hour) i++;
-    const a = KEYS[i - 1], b = KEYS[i], f = (this.hour - a[0]) / (b[0] - a[0]), gray = Math.max(this.rainT * 0.65, this.haze * 0.5);
+    const a = KEYS[i - 1], b = KEYS[i], f = (this.hour - a[0]) / (b[0] - a[0]), gray = Math.max(this.rainT * lerp(0.65, 0.5, this.flurry), this.haze * 0.5);
     const top = Color3.Lerp(a[1], b[1], f), hor = Color3.Lerp(a[2], b[2], f), sc = Color3.Lerp(a[3], b[3], f), si = lerp(a[4], b[4], f), ai = lerp(a[5], b[5], f);
     this.night = 1 - clamp(smooth(5.3, 6.9, this.hour) - smooth(18.4, 19.9, this.hour), 0, 1);
     const g = (c: Color3) => { const l = (c.r * 0.3 + c.g * 0.59 + c.b * 0.11) * 0.8; return Color3.Lerp(c, new Color3(l * 0.95, l, l * 1.06), gray); };
-    const H = g(hor), T = Color3.Lerp(g(top), H, this.haze * 0.75);
+    const H = g(hor), T = Color3.Lerp(g(top), H, this.haze * 0.75); if (this.flurry > 0.01) { /* a snow sky is pale and glows */ const w = new Color3(0.8, 0.84, 0.9).scale(1 - 0.9 * this.night), k = this.flurry * 0.72; Color3.LerpToRef(H, w, k, H); Color3.LerpToRef(T, w.scale(0.86), k, T); }
     // Sun by day, moon by night: whichever is up lights the scene.
     const ang = ((this.hour - 6) / 12) * Math.PI, sx = Math.cos(ang), sy = Math.sin(ang), s = new Vector3(sx, sy, 0.45).normalize(), l = this.night > 0.5 ? s.scale(-1) : s;
     if (l.y < 0.12) { l.y = 0.12; l.normalize(); }
@@ -106,7 +110,7 @@ export class Sky {
     else { this.fog.copyFrom(H); this.scene.fogStart = this.viewDist * lerp(0.35, 0.1, Math.max(this.rainT, this.haze)); this.scene.fogEnd = this.viewDist * lerp(1, 0.62, this.rainT) * lerp(1, 0.42, this.haze); }
     this.scene.fogColor.copyFrom(this.fog);
     const m = this.mat; m.setVector3('eye', new Vector3(eye.x, eye.y, eye.z)); m.setColor3('top', this.underwater ? this.fog : T); m.setColor3('hor', this.underwater ? this.fog : H);
-    m.setColor3('sunC', this.underwater ? Color3.Black() : sc.scale(1 - this.rainT)); m.setVector3('sun', s); m.setFloat('night', this.underwater ? 0 : this.night * (1 - this.rainT)); m.setFloat('cloud', this.underwater ? 0 : this.cloud); m.setFloat('time', this.t); m.setFloat('storm', this.underwater ? 0 : Math.max(this.rainT, this.haze * 0.6)); m.setVector3('bolt', this.bolt);
+    m.setColor3('sunC', this.underwater ? Color3.Black() : sc.scale(1 - this.rainT)); m.setVector3('sun', s); m.setFloat('night', this.underwater ? 0 : this.night * (1 - this.rainT)); m.setFloat('cloud', this.underwater ? 0 : this.cloud); m.setFloat('time', this.t); m.setFloat('storm', this.underwater ? 0 : Math.max(this.rainT * (1 - this.flurry * 0.8), this.haze * 0.6)); m.setVector3('bolt', this.bolt);
     const dawn = smooth(4.6, 5.8, this.hour) * smooth(9, 7.2, this.hour), dusk = smooth(18.6, 20, this.hour) * smooth(23.5, 21.5, this.hour); env.vec('eMist', this.indoor || this.underwater ? 0 : (dawn * 0.0062 + dusk * 0.0016 + this.rainT * 0.003 + this.haze * 0.02) * (1 - 0.6 * smooth(60, 200, eye.y)), 26 + this.haze * 50, this.gale, env.deep); this.range.update(eye, this.rainT, this.indoor || this.underwater);
     this.mood(this.underwater ? this.fog : T, this.underwater ? this.fog : H, sc.scale(this.sun.intensity));
   }

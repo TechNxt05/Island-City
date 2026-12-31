@@ -3,7 +3,7 @@ import { flash, forecast } from '../src/world/sky';
 import { buildTerrain, heightAt, normalAt } from '../src/world/terrain';
 
 describe('weather', () => {
-  it('is fair most of the time, and every kind can happen', () => { const n: Record<string, number> = {}; for (let i = 0; i < 1000; i++) { const w = forecast(i / 1000); n[w] = (n[w] ?? 0) + 1; } expect(Object.keys(n).sort()).toEqual(['clear', 'cloudy', 'fog', 'rain', 'storm']); expect(n.clear).toBeGreaterThan(500); expect(n.storm).toBeLessThan(80); });
+  it('is fair most of the time, and every kind can happen', () => { const n: Record<string, number> = {}; for (let i = 0; i < 1000; i++) { const w = forecast(i / 1000); n[w] = (n[w] ?? 0) + 1; } expect(Object.keys(n).sort()).toEqual(['clear', 'cloudy', 'fog', 'rain', 'snow', 'storm']); expect(n.clear).toBeGreaterThan(500); expect(n.storm).toBeLessThan(80); });
   it('lights the sky at most twice per strike, so it never flickers', () => { let ups = 0, last = 0; for (let t = 0; t < 2; t += 0.005) { const v = flash(t); expect(v).toBeLessThanOrEqual(1); if (v > last + 0.05) ups++; last = v; } expect(ups).toBeLessThanOrEqual(2); expect(flash(3)).toBe(0); expect(flash(-1)).toBe(0); });
 });
 describe('ground', () => {

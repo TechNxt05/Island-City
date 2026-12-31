@@ -1,3 +1,4 @@
+import { HEAP_GLSL, cumulus } from './clouds';
 import { weave } from './noise';
 import { download } from '../core/download';
 import { MaterialPluginBase } from '@babylonjs/core/Materials/materialPluginBase';
@@ -46,8 +47,8 @@ export class Surface extends MaterialPluginBase {
   override prepareDefinesBeforeAttributes(d: MaterialDefines) { if (this.tagged || this.kind === 'decor') d._needUVs = true; d.K_DECOR = this.kind === 'decor'; d.SURFACE = true; d.DEEP = this.kind !== 'glass'; d.SEES = this.sees; d.TONED = this.toned; d.CLEAR = this.kind === 'glass'; d.SCANNED = this.scanned; d.K_WORLD = this.tagged; d.K_GROUND = this.kind === 'ground'; d.K_ROAD = this.kind === 'road'; d.K_PICS = this.kind === 'person'; d.K_SKIN = this.people || this.kind === 'scaly'; d.K_SCALY = this.kind === 'scaly'; d.K_PERSON = this.people; d.SCALES = this.cells; d.K_FACADE = this.kind === 'facade'; d.K_FARLEAF = this.kind === 'farleaf'; d.K_LEAF = this.kind === 'leafy' || this.kind === 'grass' || this.kind === 'farleaf'; d.K_GRASS = this.kind === 'grass'; }
   override getAttributes(a: string[]) { if (this.toned) a.push('tone', 'wear'); if (this.kind === 'facade') a.push('fa', 'fb'); if (this.people) a.push('canon'); if (this.kind === 'decor') a.push('deco'); if (this.kind === 'leafy' || this.kind === 'farleaf') a.push('root'); }
   override getUniformBuffersNames(u: string[]) { u.push('Env'); }
-  override getSamplers(s: string[]) { s.push('scanA', 'scanB', 'signs', 'cloudT', 'mirT', 'skinP', 'headP', 'wearP', 'foldP', 'decoA', 'decoB', 'nearT'); }
-  override hardBindForSubMesh(_u: UniformBuffer, _s: Scene, _e: AbstractEngine, sub: SubMesh) { const e = sub.effect; env.bind(e); if (e) e.setTexture('cloudT', weave(_s)); if (e && this.sees) e.setTexture('nearT', env.around && !env.drawing ? env.around : (dark ??= darkCube(_s))); if (e && this.pics && this.kind === 'decor') { e.setTexture('decoA', this.pics[0]); e.setTexture('decoB', this.pics[1]); } else if (e && this.pics) (['skinP', 'headP', 'wearP', 'foldP'] as const).forEach((n, i) => e.setTexture(n, this.pics![i])); if (e && this.kind === 'facade') e.setTexture('signs', (signs ??= signTexture(_s))); if (e && this.floors) e.setTexture('mirT', env.mirror && !env.drawing ? env.mirror : (none ??= RawTexture.CreateRGBATexture(new Uint8Array(4), 1, 1, _s, false, false, 1))); if (e && this.scanned) { e.setTexture('scanA', detail); e.setTexture('scanB', relief); } }
+  override getSamplers(s: string[]) { s.push('scanA', 'scanB', 'signs', 'cloudT', 'mirT', 'skinP', 'headP', 'wearP', 'foldP', 'decoA', 'decoB', 'nearT', 'cumT'); }
+  override hardBindForSubMesh(_u: UniformBuffer, _s: Scene, _e: AbstractEngine, sub: SubMesh) { const e = sub.effect; env.bind(e); if (e) { e.setTexture('cloudT', weave(_s)); if (this.kind === 'world') e.setTexture('cumT', cumulus(_s)); } if (e && this.sees) e.setTexture('nearT', env.around && !env.drawing ? env.around : (dark ??= darkCube(_s))); if (e && this.pics && this.kind === 'decor') { e.setTexture('decoA', this.pics[0]); e.setTexture('decoB', this.pics[1]); } else if (e && this.pics) (['skinP', 'headP', 'wearP', 'foldP'] as const).forEach((n, i) => e.setTexture(n, this.pics![i])); if (e && this.kind === 'facade') e.setTexture('signs', (signs ??= signTexture(_s))); if (e && this.floors) e.setTexture('mirT', env.mirror && !env.drawing ? env.mirror : (none ??= RawTexture.CreateRGBATexture(new Uint8Array(4), 1, 1, _s, false, false, 1))); if (e && this.scanned) { e.setTexture('scanA', detail); e.setTexture('scanB', relief); } }
   override getCustomCode(type: string): Record<string, string> | null {
     if (type === 'vertex') return {
       CUSTOM_VERTEX_DEFINITIONS: `#ifdef K_DECOR\n${ENV_GLSL}\nattribute vec4 deco; varying vec4 vDeco; varying vec2 vDuv;\n#endif\n#ifdef K_PERSON\nattribute vec4 canon; varying vec3 vCan; varying float vTag;\n#endif\n#ifdef K_LEAF\n${ENV_GLSL}\n#ifndef K_GRASS\nattribute vec2 root;\n#endif\n#endif\n#ifdef K_FACADE\nattribute vec4 fa; attribute vec4 fb; varying vec4 vFa; varying vec4 vFb;\n#endif\n#ifdef K_SCALY\nvarying vec3 vRest; varying vec3 vRestN; varying float vSkin; varying float vOpen;\n#endif\n#ifdef K_WORLD\nvarying float vSurf;\n#endif\n#ifdef TONED\nattribute vec4 tone; attribute vec4 wear; varying vec4 vTone; varying vec3 vLocal; varying float vDent;
@@ -79,6 +80,12 @@ uniform sampler2D skinP; uniform sampler2D headP; uniform sampler2D wearP; unifo
 #ifdef TONED\nvarying vec4 vTone; varying vec3 vLocal; varying float vDent;\n#endif
 #ifdef SCANNED\nuniform highp sampler2DArray scanA; uniform highp sampler2DArray scanB;\n#endif
 ${ENV_GLSL}
+#ifdef K_WORLD
+#ifndef TONED
+${HEAP_GLSL}
+#endif
+#endif
+
 float hash2(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
 float vnoise(vec2 p);
 #ifdef K_DECOR
@@ -282,7 +289,21 @@ if(facG>0.){ gloss=max(gloss,facG*1.3); f0=.12; rough=.2; }
 #endif
 float fresh=0.;
 #ifdef K_GROUND
-fresh=eSunC.w*smoothstep(44.,62.,vPositionW.y+vnoise(vPositionW.xz*.09)*9.)*smoothstep(.50,.80,normalize(vNormalW).y); if(fresh>.01){ baseColor.rgb=mix(baseColor.rgb,vec3(.93,.95,.99)*(.92+.1*vnoise(vPositionW.xz*1.7)),fresh*.9); normalW=normalize(mix(normalW,vNormalW,fresh*.7)); }
+fresh=max(eSunC.w*smoothstep(44.,62.,vPositionW.y+vnoise(vPositionW.xz*.09)*9.),smoothstep(0.,.55,eSnow.x*1.35-vnoise(vPositionW.xz*.11)*.35-vnoise(vPositionW.xz*.9)*.2)*step(.4,vPositionW.y))*smoothstep(.50,.80,normalize(vNormalW).y); if(fresh>.01){ baseColor.rgb=mix(baseColor.rgb,vec3(.93,.95,.99)*(.92+.1*vnoise(vPositionW.xz*1.7)),fresh*.9); normalW=normalize(mix(normalW,vNormalW,fresh*.7)); }
+#endif
+#if !defined(K_GROUND) && !defined(K_SKIN) && !defined(K_DECOR) && !defined(CLEAR)
+if(eSnow.x>.01&&eRoom.z<=0.&&vPositionW.y>.4){ float up=normalize(vNormalW).y;
+#ifdef K_LEAF
+up=.35+.65*vnoise(vPositionW.xz*1.3+vPositionW.y);
+#endif
+ float lay=smoothstep(0.,.6,eSnow.x*1.3-vnoise(vPositionW.xz*.7)*.4)*smoothstep(.45,.85,up);
+#ifdef K_ROAD
+lay*=.25+.6*vnoise(vPositionW.xz*vec2(.5,.5));
+#endif
+#ifdef TONED
+lay*=.35;
+#endif
+ if(surf==29||surf==28||surf==1) lay*=0.; fresh=lay; baseColor.rgb=mix(baseColor.rgb,vec3(.92,.94,.98),lay*.88); rough=mix(rough,.7,lay); gloss*=1.-lay*.8; }
 #endif
 #if defined(K_ROAD) || defined(K_GROUND) || defined(K_WORLD)
 if(fresh<.5&&eSunC.w>.02&&normalW.y>.6&&surf!=5){ float lush=smoothstep(.02,.07,baseColor.g-baseColor.r),pud=smoothstep(.5,.72,vnoise(vPositionW.xz*.17)+vnoise(vPositionW.xz*.61)*.25)*(1.-lush);
@@ -352,7 +373,11 @@ sk*=pTint;
 #ifdef CLEAR
 floor0=baseColor.r>.4?.05:.5; if(vDent>.12){ vec2 g=vLocal.xy*9.+vLocal.z*6.; float w1=abs(vnoise(g)-.5),w2=abs(vnoise(g*2.3+4.)-.5); float ck=(1.-smoothstep(.0,.035,min(w1,w2)))*min(1.,vDent*2.); color.rgb=mix(color.rgb,vec3(.75,.8,.82),ck); floor0=max(floor0,ck*.8); } clearA=fr+(1.-fr)*floor0; color.rgb=(sk*fr+color.rgb*(1.-fr)*floor0)/max(clearA,.001); fr=0.;
 #endif
-if(surf==29){ sk=skyAt(R)+sunHaze(R); vec2 o=vec2(520.,-776.)-vPositionW.xz; float L=length(R.xz)+.001,t=dot(o,R.xz)/L; if(t>0.&&R.y>.0){ float b=length(o-R.xz/L*t),y=vPositionW.y+R.y/L*t,j=vnoise(vec2(b*.05,y*.05)+3.)*34.-17.,top=246.*pow(max(0.,1.-b/259.),1.9)+j; float k=smoothstep(-3.,3.,top-y); vec3 mt=mix(vec3(.30,.33,.30),mix(vec3(.42,.41,.42),vec3(.93,.95,1.),smoothstep(66.,96.,y+j)),smoothstep(30.,52.,y+j)); mt*=eSunC.rgb*.55+eHor.rgb*.42; sk=mix(sk,mix(mt,eHor.rgb,.15),k); } fr=max(fr,.30)*(1.-.35*eSun.w); }
+if(surf==29){ sk=skyAt(R)+sunHaze(R);
+#if defined(K_WORLD) && !defined(TONED)
+{ vec4 hp=heaps(R,normalW.xz*2.); sk=mix(sk,hp.rgb,hp.a*.92); }
+#endif
+ vec2 o=vec2(520.,-776.)-vPositionW.xz; float L=length(R.xz)+.001,t=dot(o,R.xz)/L; if(t>0.&&R.y>.0){ float b=length(o-R.xz/L*t),y=vPositionW.y+R.y/L*t,j=vnoise(vec2(b*.05,y*.05)+3.)*34.-17.,top=246.*pow(max(0.,1.-b/259.),1.9)+j; float k=smoothstep(-3.,3.,top-y); vec3 mt=mix(vec3(.30,.33,.30),mix(vec3(.42,.41,.42),vec3(.93,.95,1.),smoothstep(66.,96.,y+j)),smoothstep(30.,52.,y+j)); mt*=eSunC.rgb*.55+eHor.rgb*.42; sk=mix(sk,mix(mt,eHor.rgb,.15),k); } fr=max(fr,.30)*(1.-.35*eSun.w); }
 if(surf==1) sk*=.8+.35*vnoise(R.xz*3.+vPositionW.xz*.05); color.rgb=mix(color.rgb,sk,clamp(fr*gloss,0.,1.)); }
 #ifdef K_DECOR
 color.rgb+=lampS;
