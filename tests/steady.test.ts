@@ -29,10 +29,10 @@ describe('standing cars', () => {
 describe('the border of the sea', () => {
   it('leaves both islands and the way between them free', () => { for (const [x, z] of [[0, 0], [1270, 1270], [-1270, 1270], [DINO.x, DINO.z], [DINO.x - 700, DINO.z - 700], [DINO.x / 2, DINO.z / 2]]) expect(beyond(x, z), `${x},${z}`).toBeLessThan(-160); });
   it('turns back whoever leaves, and lets go once they are inside', () => {
-    for (const [x0, z0, yaw0] of [[0, 1900, 0], [1900, 300, 1.5], [-3700, -2300, -2], [300, -2000, Math.PI]]) {
+    for (const [x0, z0, yaw0] of [[0, 1900, 0], [1900, 300, 1.5], [-3700, -2300, -2], [-900, -1750, Math.PI]]) {
       const b = new Border(); let x = x0, z = z0, yaw = yaw0, far = 0, took = false; for (let i = 0; i < 3000; i++) { b.update(x, z); if (b.home != null) { took = true; yaw -= b.steer(yaw) * 0.6 * STEP * 2; } else if (took) break; x += Math.sin(yaw) * 60 * STEP * 2; z += Math.cos(yaw) * 60 * STEP * 2; far = Math.max(far, beyond(x, z)); }
       expect(took).toBe(true); expect(b.home).toBeNull(); expect(far).toBeLessThan(400); expect(beyond(x, z)).toBeLessThan(0);
-    } expect(homeward(0, 3000)).toBeCloseTo(Math.PI, 3); expect(openSea(0, 0)).toBe(0); expect(openSea(700, -1750)).toBe(1); expect(openSea(HAL.x, HAL.z)).toBe(0);
+    } expect(homeward(0, 3000)).toBeCloseTo(Math.PI, 3); expect(openSea(0, 0)).toBe(0); expect(openSea(-700, -2050)).toBe(1); expect(openSea(HAL.x, HAL.z)).toBe(0);
   });
 });
 

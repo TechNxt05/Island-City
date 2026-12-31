@@ -1,9 +1,10 @@
 import type { Land } from './ways';
 import { SYLVARA } from './sylvara';
 import { LANTERN } from './lantern';
+import { MIRABEL } from './mirabel';
 
 /** The far islands that share one way of being built, mapped and visited. */
-export const LANDS: Land[] = [SYLVARA, LANTERN];
+export const LANDS: Land[] = [SYLVARA, LANTERN, MIRABEL];
 export const landAt = (x: number, z: number) => LANDS.find((l) => Math.abs(x - l.x) < l.half && Math.abs(z - l.z) < l.half) ?? null;
 export const landById = (id: string) => LANDS.find((l) => l.id === id)!;
 export const LAND_PLACES = LANDS.flatMap((l) => l.spots.map((p) => ({ id: l.id + ':' + p.id, name: p.name, x: l.x + p.x, z: l.z + p.z, yaw: p.yaw, icon: p.icon })));

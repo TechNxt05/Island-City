@@ -27,5 +27,5 @@ export class Lands {
   }
 }
 type Open = (g: Game) => Promise<() => Generator<null, Living>>;
-const load = (id: string): Promise<{ open: Open }> => (id === 'syl' ? import('./sylive') : import('./lanlive'));
+const load = (id: string): Promise<{ open: Open }> => (id === 'syl' ? import('./sylive') : id === 'mir' ? import('./mirlive') : import('./lanlive'));
 export { LAND_PLACES };
