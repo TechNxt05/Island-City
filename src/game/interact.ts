@@ -10,6 +10,10 @@ import type { SportId } from './sportRules';
 import { WEAPONS } from './weapons';
 import { dist2 } from '../core/math';
 import { nestById } from './nestRules';
+import { BEACH_HOTEL } from '../world/country';
+
+/** Where the glass doors to the pool are. */
+const SEA_DOOR = BEACH_HOTEL.hotel.z + 9.4;
 
 interface Option { text: string; run: () => void }
 /** Works out what the E key does where the player stands. */
@@ -43,7 +47,7 @@ export class Interact {
       case 'bank': return v ? null : { text: door('bank', 'Enter Island Bank'), run: () => g.life.door('bank', 'bank') }; case 'jewel': return v ? null : { text: door('jewel', 'Enter Tidewater Jewels'), run: () => g.life.door('jewel', 'jewel') };
       case 'store1': case 'store2': case 'store3': return v ? null : { text: 'Enter the corner store', run: () => g.life.door(p.id, 'store') };
       case 'office': return enter('office', 'Enter Meridian Tower'); case 'mall': return enter('mall', 'Enter the Galleria');
-      case 'club': case 'casino': case 'bar': case 'hotel': case 'gym': return v ? null : { text: door(p.id, `Enter ${p.name}`), run: () => g.life.door(p.id, p.id) };
+      case 'seaside': return enter('seaside', 'Enter the Saltwind Hotel'); case 'club': case 'casino': case 'bar': case 'hotel': case 'gym': return v ? null : { text: door(p.id, `Enter ${p.name}`), run: () => g.life.door(p.id, p.id) };
       case 'estate': return { text: 'Island Estates', run: () => g.lifeMenus.estate() }; case 'chop': return g.life.sell() ?? (v ? null : { text: 'Chop shop', run: () => g.toast('Bring a stolen car here to sell it', 'info') });
       case 'skyline': return v ? null : { text: 'Take the lift to the rooftop pool', run: () => (hot ? g.toast('Lose the police first', 'bad') : this.lift(true)) };
       case 'rail1': case 'rail2': case 'mono1': case 'mono2': case 'mono3': { const r = p.id.startsWith('rail') ? g.rail : g.isle.mono, name = { rail1: 'Foundry Street', rail2: 'Harbour Road', mono1: 'Visitor centre', mono2: 'Lagoon lookout', mono3: 'Island dock' }[p.id], i = r?.line.stops.findIndex((q) => q.name === name) ?? -1; return v || !r || i < 0 ? null : { text: 'Go up to the platform', run: () => r.up(i) }; }
@@ -52,12 +56,13 @@ export class Interact {
     return null;
   }
   /** The lift back down from the rooftop pool. */
-  private roof(): Option | null { const g = this.g, p = g.player.pos; if (g.player.vehicle || Math.abs(p.y - ROOF.y) > 3 || dist2(p.x, p.z, ROOF.x + ROOF.lift.x, ROOF.z + ROOF.lift.z) > 2.4) return null; return { text: 'Take the lift down', run: () => this.lift(false) }; }
+  private roof(): Option | null { const g = this.g, p = g.player.pos; if (!g.player.vehicle && dist2(p.x, p.z, BEACH_HOTEL.hotel.x, SEA_DOOR) < 2.4) return { text: 'Go into the hotel', run: () => (g.police.wanted.stars > 0 ? g.toast('Lose the police first', 'bad') : g.enterRoom('seaside')) }; if (g.player.vehicle || Math.abs(p.y - ROOF.y) > 3 || dist2(p.x, p.z, ROOF.x + ROOF.lift.x, ROOF.z + ROOF.lift.z) > 2.4) return null; return { text: 'Take the lift down', run: () => this.lift(false) }; }
   private lift(up: boolean) { const g = this.g; g.audio.click(); void g.hud.fade('', up ? 'Skyline rooftop' : 'Street level', '', () => { if (up) g.player.teleport({ x: ROOF.x + ROOF.lift.x - 1, y: ROOF.y + 0.1, z: ROOF.z + ROOF.lift.z }, -Math.PI / 2); else g.player.teleport({ x: 0, y: g.groundAt(0, 290) + 0.1, z: 290 }, Math.PI); g.camera.cut(); }, 500); }
   private room(): Option | null {
     const g = this.g, i = g.inside!, r = i.room, p = g.player.pos, s = r.spots.find((q) => (q.f ?? 0) === g.level && dist2(q.x, q.z, p.x, p.z) < 2.2); if (!g.level && dist2(r.exit.x, r.exit.z, p.x, p.z) < 1.6 && (r.id !== 'jail' || g.life.unlocked)) return { text: 'Leave', run: () => g.leaveRoom() }; if (r.id === 'nest') return g.nests.option(); const car = r.id === 'showroom' ? g.showroom.option() : null; if (car) return car; if (!s) return null;
     const pay = (n: number, hp: number, msg: string) => { if (g.player.health >= 100) return g.toast('You are already in good shape', 'info'); if (!g.state.spend(n)) return g.toast('Not enough money', 'bad'); g.player.health = Math.min(100, g.player.health + hp); g.audio.cash(); g.toast(msg, 'good'); };
     if (s.id === 'floors') return { text: s.text, run: () => g.menus.choose('Which floor?', r.floors!.map((f, i) => ({ name: `${i ? 'Floor ' + i : 'Ground floor'}: ${f.name}`, note: i === g.level ? 'You are here' : f.about, run: () => { if (i !== g.level) g.liftTo(i); } })).concat(((h) => (h ? [{ name: 'Roof terrace', note: 'The party is up here', run: () => g.homes.up(h) }] : []))(g.homes.find(r.id)))) };
+    if (s.id === 'pooldoor') return { text: s.text, run: () => { g.audio.click(); void g.hud.fade('', 'Pool garden', '', () => g.goOut({ x: BEACH_HOTEL.hotel.x, y: g.groundAt(BEACH_HOTEL.hotel.x, SEA_DOOR + 1.6) + 0.1, z: SEA_DOOR + 1.6 }, 0), 400); } };
     if (g.homes.find(r.id)) { const o = g.homes.spot(r.id, s.id, s.text); if (o) return o; }
     if (r.people && !['meal', 'heal', 'shop', 'wardrobe'].includes(s.id)) return g.life.spot(r.id, s.id, s.text, s); return { text: s.text, run: { sleep: () => g.sleep(), wardrobe: () => g.menus.wardrobe(false), shop: () => g.menus.wardrobe(true), meal: () => pay(MEAL, 50, 'That hit the spot'), heal: () => pay(60, 100, 'Good as new'), lift: () => g.enterRoom('showroom'), up: () => ('suite' in g.state.d.life.own ? g.enterRoom('suite') : g.toast('The lift goes to the Bayview penthouse. Buy it from Island Estates.', 'info')) }[s.id]! };
   }

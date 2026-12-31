@@ -3,6 +3,7 @@ import type { DecorGeo, Finish } from './decorGeo';
 import { entrance, floors, guest, lip, type Villa } from './villaParts';
 import { D, F, H, INK, PI, ROLL, STAIR, STEEL, TILT, W, WHITE, at, ball, bar, basins, beams, bed, blade, bottle, ceiling, column, core, face, flowers, glow, kitchen, parapet, partition, piano, picture, rail, rug, sofa, stool, wall, wardrobe, type Loc, type Rect, type Side } from './villaKit';
 import { HOSPITAL, MALL } from './grandNew';
+import { SEASIDE } from './grandSea';
 import { NAME, PIC, bow, cafe, city, counter, hash, hoop, monitor, plain, pot, seat, sheet, strongbox, thread } from './towerKit';
 
 type Bands = [number, number, Finish, number?][];
@@ -100,4 +101,4 @@ export const OFFICE: Villa = {
   },
 };
 /** The four big buildings of the city. */
-export const GRAND: Villa[] = [HOTEL, OFFICE, HOSPITAL, MALL];
+export const GRAND: Villa[] = [HOTEL, OFFICE, HOSPITAL, MALL, SEASIDE];
