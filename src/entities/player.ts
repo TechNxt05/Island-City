@@ -1,6 +1,7 @@
 import { RAPIER, GROUPS, type Physics } from '../physics/physics';
 import type { Cast, Character } from './character';
 import type { Vehicle } from './vehicle';
+import { EFFORT, sidestep, type Bulk } from './solid';
 import { clamp, damp, lerp, wrapAngle, yawQuat, type V3 } from '../core/math';
 
 const R = 0.34, HH = 0.54, TALL = (R + HH) * 2;
@@ -15,9 +16,12 @@ export class Player {
   constructor(phys: Physics, private cast: Cast, pos: V3, skin: string) {
     this.pos = { ...pos }; this.prev = { ...pos }; const w = phys.world; this.skin = skin;
     this.body = w.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(pos.x, pos.y + TALL / 2, pos.z)); this.col = w.createCollider(RAPIER.ColliderDesc.capsule(HH, R).setCollisionGroups(GROUPS.player), this.body);
-    this.ctl = w.createCharacterController(0.03); this.ctl.enableAutostep(0.45, 0.2, true); this.ctl.enableSnapToGround(0.4); this.ctl.setMaxSlopeClimbAngle(0.95); this.ctl.setMinSlopeSlideAngle(1.05); this.ctl.setApplyImpulsesToDynamicBodies(true); this.ctl.setCharacterMass(80);
+    this.ctl = w.createCharacterController(0.03); this.ctl.enableAutostep(0.45, 0.2, true); this.ctl.enableSnapToGround(0.4); this.ctl.setMaxSlopeClimbAngle(0.95); this.ctl.setMinSlopeSlideAngle(1.05); this.ctl.setApplyImpulsesToDynamicBodies(false);
     this.char = cast.make(skin);
   }
+  /** Everybody near enough to bump into. */ folk: (() => Bulk[]) | null = null; private squeeze = 0;
+  /** Leaning against something that can move: the body, the way pushed and the effort in newtons. */ onPush: ((body: RAPIER.RigidBody, x: number, z: number, effort: number, dt: number) => void) | null = null; /** Arm strength from training. */ might = 1; /** Seconds of pushing in a row. */ pushing = 0;
+  /** Speed over the ground after walls and people had their say. */ going = 0;
   /** A step into a blow: speed and seconds left. */ private dash = { x: 0, z: 0, t: 0 }; /** Seconds during which the feet stay planted. */ planted = 0; private flips = false;
   /** Steps forward while striking. */
   lunge(x: number, z: number, t: number) { this.dash = { x, z, t }; }
@@ -34,7 +38,7 @@ export class Player {
   get speed() { return Math.hypot(this.vel.x, this.vel.z); }
   /** Height of the eyes above the feet, for this person in these shoes. */
   get eyeLevel() { const c = this.char; return (c.sex === 'women' || this.skin.startsWith('female') ? 1.57 : 1.66) * c.root.scaling.x * (c.current === 'sit' ? 0.74 : 1) + c.heels; }
-  teleport(p: V3, yaw = this.yaw) { this.carried = false; this.pos = { ...p }; this.prev = { ...p }; this.vel = { x: 0, y: 0, z: 0 }; this.yaw = yaw; this.fallFrom = p.y; this.body.setTranslation({ x: p.x, y: p.y + TALL / 2, z: p.z }, true); }
+  teleport(p: V3, yaw = this.yaw) { this.carried = false; this.pos = { ...p }; this.prev = { ...p }; this.vel = { x: 0, y: 0, z: 0 }; this.yaw = yaw; this.fallFrom = p.y; this.squeeze = this.pushing = 0; this.body.setTranslation({ x: p.x, y: p.y + TALL / 2, z: p.z }, true); }
 
   /** A sport that flies, surfs or dives the player: gives the speed to move at. `ghost` ignores obstacles. */ mover: ((dt: number, m: Move, water: number) => V3) | null = null; ghost = false; /** Places the body after its move is chosen. */ stage: ((p: V3, dt: number) => void) | null = null;
   /** Where something holds the player off the ground, such as a pair of jaws. */ hold: V3 | null = null;
@@ -60,15 +64,22 @@ export class Player {
       if (this.jumpBuf > 0 && this.coyote > 0 && !this.dead) { v.y = 7.2; this.jumpBuf = this.coyote = 0; this.fallFrom = this.pos.y; }
     }
     this.air = deep > 2 ? Math.max(0, this.air - dt / 28) : Math.min(1, this.air + dt / 3);
-    this.ctl.computeColliderMovement(this.col, { x: v.x * dt, y: v.y * dt, z: v.z * dt }, undefined, GROUPS.player); const d = this.ctl.computedMovement(), g = this.ctl.computedGrounded();
+    const step = { x: v.x * dt, z: v.z * dt }, near = this.dead || this.stun > 0 || this.swimming ? null : this.folk?.(), wall = near?.length ? sidestep(this.pos, step, near, dt, clamp((this.squeeze - 1.6) / 0.6, 0, 1)) : null; this.squeeze = wall && mag > 0.3 ? this.squeeze + dt : Math.max(0, this.squeeze - dt * 1.5);
+    this.ctl.computeColliderMovement(this.col, { x: step.x, y: v.y * dt, z: step.z }, undefined, GROUPS.player); const d = this.ctl.computedMovement(), g = this.ctl.computedGrounded(); this.lean(dt, mag, run);
+    this.going += (Math.hypot(d.x, d.z) / dt - this.going) * damp(18, dt);
     if (g && !this.grounded && !this.swimming) { const drop = this.fallFrom - this.pos.y; if (drop > 5) this.onFall?.(drop); } if (g) this.fallFrom = this.pos.y; else this.fallFrom = Math.max(this.fallFrom, this.pos.y);
     this.grounded = g; if (v.y > 0 && d.y < v.y * dt * 0.3) v.y = 0; this.pos = { x: this.pos.x + d.x, y: this.pos.y + d.y, z: this.pos.z + d.z }; this.body.setNextKinematicTranslation({ x: this.pos.x, y: this.pos.y + TALL / 2, z: this.pos.z });
+  }
+  /** Pushing a car takes a moment to get going, costs breath, and depends on how hard the player leans in. */
+  private lean(dt: number, mag: number, run: boolean) {
+    let on = false; if (mag > 0.3 && this.grounded && this.onPush) for (let i = 0; i < this.ctl.numComputedCollisions(); i++) { const c = this.ctl.computedCollision(i), b = c?.collider?.parent(); if (!c || !b || !b.isDynamic()) continue; const n = c.normal2 ?? c.normal1, L = Math.hypot(n.x, n.z), s = this.speed; if (L < 0.5 || s < 0.3) continue; let x = -n.x / L, z = -n.z / L; const k = (x * this.vel.x + z * this.vel.z) / s; if (k < 0) { x = -x; z = -z; } if (Math.abs(k) < 0.4) continue; on = true; this.onPush(b, x, z, (run ? EFFORT.run : EFFORT.walk) * this.might * Math.abs(k) * Math.min(1, this.pushing / 0.7), dt); break; }
+    this.pushing = on ? this.pushing + dt : Math.max(0, this.pushing - dt * 3); if (on && run) this.stamina = Math.max(0, this.stamina - dt * 0.09);
   }
   /** Pushes the player over, for example when hit by a car. */
   shove(x: number, y: number, z: number, t = 0.7) { this.vel.x += x; this.vel.y = Math.max(this.vel.y, y); this.vel.z += z; this.grounded = false; this.stun = t; }
 
   view(alpha: number, dt: number) {
-    const c = this.char; c.ground = this.grounded && !this.vehicle && !this.dead && !this.carried && !this.stage ? this.floor : null; c.update(dt); if (this.vehicle) return; const p = this.at(alpha), s = this.speed; if (this.stage) return this.stage(p, dt); c.place(p.x, p.y - 0.02 - (this.swimming ? 0.35 : 0), p.z, this.yaw);
+    const c = this.char; c.ground = this.grounded && !this.vehicle && !this.dead && !this.carried && !this.stage ? this.floor : null; c.update(dt); if (this.vehicle) return; const p = this.at(alpha), s = this.grounded && !this.swimming ? Math.min(this.speed, this.going + 0.25) : this.speed; if (this.stage) return this.stage(p, dt); c.place(p.x, p.y - 0.02 - (this.swimming ? 0.35 : 0), p.z, this.yaw);
     if (this.dead) { if (c.current !== 'die') c.act('die', 1); return; } if (this.stun > 0) { c.play('fall', 1); return; }
     if (this.swimming) c.play(s > 0.6 ? 'swim' : 'tread', 1.1); else if (this.chute) c.play('fall', 0.5); else if (!this.grounded && Math.abs(this.vel.y) > 2.5) c.play(this.vel.y > 0 ? 'jump' : 'fall', 1); else if (this.crouch) { if (s > 0.3) c.play('sneak', this.back(s / 1.2)); else c.play('crouch'); } else if (s > 4.6) c.play('sprint', s / 6.6); else if (s > 2.3) c.play('jog', this.back(s / 3.4)); else if (s > 0.3) c.play('walk', this.back(s / 1.5)); else c.play(this.dance ? 'dance' : 'idle');
   }

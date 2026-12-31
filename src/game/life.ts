@@ -180,7 +180,7 @@ export class Life {
     if (this.hold) this.rob(dt); if (this.people.length && g.combat.aiming && !this.home) this.cower();
     for (const p of this.people) { if (p.r.step(dt, p, () => p.y)) continue; if (p.hp <= 0) p.c.update(dt); }
     for (const p of [...this.people.filter((q) => q.hp > 0 && !q.r.busy), ...this.guests]) { p.t -= dt; if (p.every && p.t <= 0 && !p.c.acting) { p.t = 3 + rnd() * 5; p.c.act(p.every, 1); } if (!p.c.acting) p.c.play(p.clip); p.c.update(dt); } if (this.floor.length) { const k = Math.floor(g.time * 2) & 1; this.floor.forEach((f, i) => f.setEnabled(i === k)); }
-    if (this.dancing && (pl.speed > 0.5 || v || pl.dead || (g.sky.hour > 5 && !g.inside && !this.guests.length))) this.dancing = false; pl.dance = this.dancing; pl.fit = this.power('stamina');
+    if (this.dancing && (pl.speed > 0.5 || v || pl.dead || (g.sky.hour > 5 && !g.inside && !this.guests.length))) this.dancing = false; pl.dance = this.dancing; pl.fit = this.power('stamina'); pl.might = this.power('strength');
     this.drinks = Math.max(0, this.drinks - dt / 45); if (this.drinks > 2) g.camera.yaw += Math.sin(g.time * 1.3) * dt * 0.05 * this.drinks;
     if (!v && pl.speed > 5) this.grow('stamina', dt * 0.05); if (v?.kind === 'car' && Math.abs(v.speed) > 18) this.grow('driving', dt * 0.03); if (pl.crouch && pl.speed > 0.6) this.grow('stealth', dt * 0.07); const hit = g.combat.marked; if (hit && !this.wasHit) this.grow(g.combat.def.gun ? 'shooting' : 'strength', 0.5); this.wasHit = hit;
     if (this.job) this.work(dt); this.happen(dt); this.party(); this.roadblocks(dt); for (const p of PROPS) if (p.id in this.l.own) this.l.own[p.id] = clamp(this.l.own[p.id], 0, this.l.hours);

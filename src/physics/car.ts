@@ -1,4 +1,5 @@
 import { RAPIER, GROUPS, type Physics } from './physics';
+import { rolling } from '../entities/solid';
 import { approach, clamp, dot3, rotate, yawQuat, type Q4, type V3 } from '../core/math';
 
 export interface CarSpec {
@@ -61,6 +62,8 @@ export class CarBody implements Drivable {
   /** Push felt by the driver, in g: to the left and ahead. */
   gSide = 0; gAhead = 0;
   private idle = 0;
+  /** Somebody leaning on it: force in newtons on the ground. Used up in the next step. */
+  shove: { x: number; z: number } | null = null;
 
   constructor(private phys: Physics, public spec: CarSpec, pos: V3, yaw = 0) {
     const s = spec, w = phys.world;
@@ -98,6 +101,7 @@ export class CarBody implements Drivable {
   step(dt: number) {
     const s = this.spec, b = this.body, c = this.controls;
     const active = Math.abs(c.throttle) > 0.01 || c.brake > 0.01 || Math.abs(c.steer) > 0.01;
+    const lean = this.shove; this.shove = null; if (lean) b.wakeUp();
     if (b.isSleeping() && !active) {
       // A resting car that another one moves is given its suspension back at once, or it would sink through its wheels.
       const m = b.linvel(); if (Math.hypot(m.x, m.y, m.z) < 0.03) { this.speed = this.slip = 0; return; } b.wakeUp(); this.idle = 0;
@@ -123,6 +127,7 @@ export class CarBody implements Drivable {
       if (this.speed > 1) brake = -c.throttle * s.brake;
       else drive = c.throttle * s.accel * 0.6 * Math.max(0, 1 - v / (s.top * 0.28));
     } else brake = Math.max(brake, v < 0.6 ? 6 : 0.9 + v * 0.02); // standing cars hold on a slope
+    if (lean && !active) { brake = 0.02; const f = rolling(s.mass, Math.hypot(lean.x, lean.z), (lean.x * fwd.x + lean.z * fwd.z) / (Math.hypot(lean.x, lean.z) || 1), this.speed); if (f) b.applyImpulse({ x: fwd.x * f * dt, y: 0, z: fwd.z * f * dt }, true); else brake = 2; }
     drive *= this.power * (0.55 + 0.45 * this.surface);
 
     const front = s.drive !== 'rear', rear = s.drive !== 'front', n = (front ? 2 : 0) + (rear ? 2 : 0);
@@ -133,7 +138,7 @@ export class CarBody implements Drivable {
       const isFront = i < 2, driven = isFront ? front : rear;
       this.vc.setWheelSteering(i, isFront ? this.steerAngle : 0);
       this.vc.setWheelEngineForce(i, driven ? (drive * s.mass) / n : 0);
-      const hb = c.handbrake && !isFront;
+      const hb = c.handbrake && !isFront && !lean;
       this.vc.setWheelBrake(i, (hb ? s.brake * 0.6 : brake * (isFront ? 1.15 : 0.85)) * s.mass * dt * 0.25);
       this.vc.setWheelFrictionSlip(i, press * (hb ? grip * 0.42 : grip * (isFront ? 1 : 1.06)));
       if (this.vc.wheelIsInContact(i)) this.grounded++;

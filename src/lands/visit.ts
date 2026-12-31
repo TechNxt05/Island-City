@@ -11,7 +11,7 @@ export class Lands {
   private st = new Map<string, { state: State; live: Living | null; was: boolean; failed: number }>(LANDS.map((l) => [l.id, { state: 'far', live: null, was: false, failed: 0 }]));
   constructor(private g: Game, private queue: (f: () => Generator<null>) => void, private hurry: () => void) {}
   state(id: string) { return this.st.get(id)!.state; } live(id: string) { return this.st.get(id)!.live; }
-  private async start(l: Land) { const q = this.st.get(l.id)!, g = this.g; q.state = 'building'; try { const { open } = await load(l.id), make = await open(g); this.queue(function* () { const live = yield* make(); q.live = live; q.state = 'ready'; return; }); } catch (e) { console.warn(`${l.name} did not load`, e); q.state = 'far'; q.failed = 20; } }
+  private async start(l: Land) { const q = this.st.get(l.id)!, g = this.g; q.state = 'building'; try { const { open } = await load(l.id), make = await open(g); this.queue(function* () { const live = yield* make(); q.live = live; q.state = 'ready'; g.solidify(l.id, { x: l.x, z: l.z }); return; }); } catch (e) { console.warn(`${l.name} did not load`, e); q.state = 'far'; q.failed = 20; } }
   /** Finishes building straight away, behind a fade. */
   async ensure(id: string) { const l = landById(id), q = this.st.get(id)!; if (q.state === 'far') await this.start(l); for (let i = 0; i < 1800 && q.state !== 'ready'; i++) { if (q.state === ('far' as State)) return false; this.hurry(); await new Promise((r) => setTimeout(r)); } return q.state === 'ready'; }
   get now(): Land | null { const f = this.g.focus; return LANDS.find((l) => this.state(l.id) === 'ready' && Math.hypot(f.x - l.x, f.z - l.z) < l.half + 250) ?? null; }

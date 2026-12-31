@@ -43,7 +43,9 @@ import { SEASONS, Sky, forecast, inSeason, seasonAt } from '../world/sky';
 import { Water } from '../world/water';
 import { Wakes } from '../world/wake';
 import { SeaLife } from './sealife';
-import { Cast } from '../entities/character';
+import { Cast, Character } from '../entities/character';
+import type { Bulk } from '../entities/solid';
+import { CarBody } from '../physics/car';
 import { Player } from '../entities/player';
 import { Input } from '../core/input';
 import { Bus } from '../core/events';
@@ -58,6 +60,7 @@ import { doorAt } from '../world/parade';
 import { nearestDoor } from '../world/doorsteps';
 import { Manners } from './manners';
 import { buildInteriors, MOOD, ROOMS, type Room } from '../world/interiors';
+import { solidify } from '../world/solids';
 import { STEP, floorAt } from '../world/floors';
 import { Signals, buildSignals } from '../world/signals';
 import { lamps } from '../world/city';
@@ -131,13 +134,15 @@ export class Game {
     if (p.shadow) { const g = (this.shadow = new ShadowGenerator(p.shadow, this.sky.sun)); g.usePercentageCloserFiltering = true; g.filteringQuality = this.settings.quality === 'ultra' ? ShadowGenerator.QUALITY_HIGH : this.settings.quality === 'high' ? ShadowGenerator.QUALITY_MEDIUM : ShadowGenerator.QUALITY_LOW; g.bias = 0.0009; g.normalBias = 150 / p.shadow; /* one shadow pixel in metres, or surfaces facing away from the sun get stripes */ g.darkness = 0; const l = this.sky.sun; l.autoUpdateExtends = false; l.autoCalcShadowZBounds = false; const R = this.settings.quality === 'medium' ? 58 : 75; l.orthoLeft = -R; l.orthoRight = R; l.orthoTop = R; l.orthoBottom = -R; l.shadowMinZ = 1; l.shadowMaxZ = 420; this.casters = new Casters(g, R); this.casters.fixed = this.near; this.bank.shadow = this.cast.shadow = this.casters; }
     this.cellSet = new Set(this.cells); this.candidates = new Candidates(this.scene, this.cellSet);
     this.fleet = new Fleet(this); this.camera = new CameraRig(this.scene, phys); this.player = new Player(phys, this.cast, { x: -240, y: this.groundAt(-240, -211) + 0.1, z: -211 }, 'male-a'); this.player.floor = (x, z) => { const y = this.player.pos.y + 0.55, d = phys.ray({ x, y, z }, { x: 0, y: -1, z: 0 }, 1.05); return d == null ? this.player.pos.y : y - d; };
+    this.player.folk = () => this.bumps(); this.player.onPush = (b, x, z, f, dt) => this.push(b, x, z, f, dt);
     phys.onBefore((dt) => this.fixed(dt)); phys.onAfter((dt) => this.fleet.afterStep(dt)); this.stats = new SceneInstrumentation(this.scene); this.res = 1 / (p.res * sharpness()); this.engine.setHardwareScalingLevel(this.res);
     this.scene.skipFrustumClipping = false; progress(0.94, 'Drawing the map'); await tick(); await this.wire(); progress(0.97, 'Warming up'); await tick(); await this.warm(); progress(1, 'Ready');
   }
   /** Aircraft and boats arrive while the title screen is up, so the first download stays small. Simple shapes stand in if they fail. */
   private craft = Promise.resolve(); private neon!: Neon; private ambient = new Ambient(this); private blasts: Blasts | null = null; nests = new Nests(this);
   decor: Decor | null = null;
-  fetchMore() { this.decor = new Decor(this.scene, !this.preset.detail); void this.cast.want(this.state.d.skin).then((ok) => { if (ok) { this.player.setSkin(this.state.d.skin); /* prepared now, so nobody is missing when the wardrobe opens */ const m = this.player.char.mesh; void m.material?.forceCompilationAsync(m).catch(() => {}); } this.cast.more(); }); this.craft = loadPack('craft').catch((e) => console.warn('Detailed aircraft and boats did not load', e)); void this.craft.then(() => loadPack('sealife')).then(() => { this.sealife = new SeaLife(this); }).catch((e) => console.warn('Sea life did not load', e)); }
+  /** Makes an area's loose objects solid, once it stands. */ solidify(area: string, at?: { x: number; z: number }) { if (new URLSearchParams(location.search).has('bare')) return; void solidify(this.phys, area, at).catch((e) => console.warn('Shapes did not load', area, e)); }
+  fetchMore() { this.solidify('main'); this.decor = new Decor(this.scene, !this.preset.detail, this.phys); void this.cast.want(this.state.d.skin).then((ok) => { if (ok) { this.player.setSkin(this.state.d.skin); /* prepared now, so nobody is missing when the wardrobe opens */ const m = this.player.char.mesh; void m.material?.forceCompilationAsync(m).catch(() => {}); } this.cast.more(); }); this.craft = loadPack('craft').catch((e) => console.warn('Detailed aircraft and boats did not load', e)); void this.craft.then(() => loadPack('sealife')).then(() => { this.sealife = new SeaLife(this); }).catch((e) => console.warn('Sea life did not load', e)); }
   /** Creates every gameplay system once the world exists. */
   private async wire() {
     const save = await loadSave(); this.hasSave = !!save; this.state = new State(save); const ui = document.getElementById('ui')!; this.audio = new Sound(this); this.traffic = new Traffic(this); this.peds = new Peds(this); this.police = new Police(this); this.races = new Races(this); this.combat = new Combat(this); this.combat.sources.push(() => this.peds.targets(), () => this.police.targets()); this.isle = new Isle(this); this.life = new Life(this); this.manners = new Manners(this); this.story = new Story(this); this.jobs = new Jobs(this); this.garage = new Garage(this); this.interact = new Interact(this); this.rail = new Rail(this, this.line); this.map = new GameMap(this); this.hud = new Hud(this, ui); this.touch = new Touch(this, ui); turnScreen(ui, () => { if (this.started && !this.paused) this.pauseMenu(); }); this.menus = new Menus(this, ui); this.lifeMenus = new LifeMenus(this); this.arsenal = new Arsenal(this, ui); this.signals = new Signals(this.scene); this.glow = new Glow(this.scene, lamps); this.markers = new Markers(this.scene); this.wheel = new Wheel(this.bank);
@@ -219,6 +224,14 @@ export class Game {
   sleep() { void this.hud.fade('', 'Good night', 'Your progress has been saved.', () => { this.life.pass((32 - this.sky.hour) % 24); this.sky.hour = 8; this.player.health = 100; this.rollWeather(); void this.save(); }, 900); }
   private rollWeather() { this.sky.weather = forecast(Math.random(), inSeason(this.sky.season, 3)); this.weatherT = 150 + Math.random() * 200; }
 
+  private close: Bulk[] = []; private closeT = 0;
+  /** People within reach, looked up a few times a second and followed in between. */
+  private bumps() { const p = this.player.pos, me = this.player.char; if (this.time >= this.closeT || this.time < this.closeT - 1) { this.closeT = this.time + 0.1; this.close = []; for (const c of Character.all) { if (c === me || !c.stands) continue; const q = c.root.position; if (Math.abs(q.x - p.x) < 2.6 && Math.abs(q.z - p.z) < 2.6 && Math.abs(q.y - p.y) < 2) this.close.push(q); } } return this.close; }
+  /** Leaning on something loose. Vehicles roll if the effort beats their weight; light things slide away. */
+  private push(b: RAPIER.RigidBody, x: number, z: number, effort: number, dt: number) {
+    const v = this.fleet.list.find((q) => q.phys.body.handle === b.handle); if (v?.phys instanceof CarBody) { if (v.driver === 'none' || v.dead) v.phys.shove = { x: x * effort, z: z * effort }; return; }
+    const m = b.mass(), s = b.linvel(), go = s.x * x + s.z * z, f = Math.min(effort, m * 9) - m * (v ? 0.05 : 0.8); if (f > 0 && go < 1.6) b.applyImpulse({ x: x * f * dt, y: 0, z: z * f * dt }, true);
+  }
   private jumpHeld = false;
   private fixed(dt: number) {
     const i = this.input.axes, pl = this.player, v = pl.vehicle;

@@ -88,6 +88,10 @@ const ROLL = -0.15, INWARD = 0.09, STRAIGHT = 0.85;
 const tallness = (v = 0) => 0.97 * (1 + 0.05 * v);
 /** Swaps to a simpler body with distance. Zooming in brings the detail back. */
 export class Character extends Animated {
+  /** Everybody there is, so that nobody can be walked through. */ static all = new Set<Character>();
+  constructor(...a: ConstructorParameters<typeof Animated>) { super(...a); Character.all.add(this); }
+  override dispose() { Character.all.delete(this); super.dispose(); }
+  /** On their feet or in a seat of their own, where somebody could bump into them. */ get stands() { return this.root.isEnabled() && !this.root.parent && !/^(die|fall|knock|down|sleep|swim|tread)/.test(this.current); }
   override update(dt: number) { const cam = this.mesh.getScene().activeCamera; if (cam && this.root.isEnabled()) { const p = cam.globalPosition, q = this.root.parent ? this.root.absolutePosition : this.root.position, d = Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) * (cam.fov / 0.9); this.detail(d < (this.close ? 9.5 : 8.5)); this.close = d < 9.5; if (this.close && this.face) this.live(dt); if (d < 45) { this.layer ??= (q) => this.bearing(q); this.carry(dt); } else this.layer = null; } super.update(dt); }
   /** Set for the player's own people, so clothes can change in place. */ sex = '';
   private wink = 1 + Math.random() * 3; private gaze = 0; private aim2: [number, number] = [0, 0]; private say = Math.random() * 9;
