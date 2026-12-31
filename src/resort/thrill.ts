@@ -20,6 +20,9 @@ export class Thrill {
   coaster(dt: number, v: number, drop: number, lift: boolean, tail: V3) {
     const g = this.g; if (lift && v > 2) { this.clack -= dt * v; if (this.clack <= 0) { this.clack = 0.95; g.audio.clack(); } } this.yell -= dt; if (this.yell <= 0 && drop > 0.45 && v > 9) { this.yell = 3.4; g.audio.whoop(); } if (v > 15 && Math.random() < dt * 26) g.fx.sparks(tail, 4);
   }
+  /** Snow thrown up by the runners, and a shout where it gets steep. */
+  snow(dt: number, p: V3, f: V3, v: number) { const g = this.g; this.mist -= dt; if (v > 5 && this.mist <= 0) { this.mist = 0.05; g.fx.powder({ x: p.x - f.x * 0.9, y: p.y + 0.15, z: p.z - f.z * 0.9 }, Math.round(2 + v * 0.35)); } this.yell -= dt; if (this.yell <= 0 && f.y < -0.42 && v > 13) { this.yell = 6; g.audio.whoop(); } }
+  /** The hum of a zip line starting. */ line(dt: number, v: number) { this.yell -= dt; if (this.yell <= 0 && v > 9) { this.yell = 30; this.g.audio.whoop(); } }
   /** Water thrown up by a slide or a boat. `wall` is the splash at the bottom. */
   water(dt: number, p: V3, f: V3, v: number, deep: boolean, size: number, boat: boolean) {
     const g = this.g; if (deep) { this.mist -= dt; if (this.mist <= 0) { this.mist = 0.35; g.fx.bubbles({ x: p.x - f.x * 1.4, y: p.y, z: p.z - f.z * 1.4 }, 7); } return; }

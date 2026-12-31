@@ -252,7 +252,7 @@ if(surf!=1&&surf<21&&eyeD<320.){
  #ifdef K_GROUND
  float gr=baseColor.g-baseColor.r, sd=baseColor.r-baseColor.b; q=vPositionW.xz; T=vec3(1,0,0); B=vec3(0,0,1);
  /* Splat mapping: how much grass, forest floor, sand, rock and plain ground there is here. The two strongest are drawn and meet where the taller grains win. */
-float rag=(vnoise(q*.55)*.55+vnoise(q*2.3)*.45-.5); gr+=rag*.07; sd+=rag*.12; float green=smoothstep(.025,.075,gr),wood=smoothstep(.54,.46,baseColor.g+rag*.12),sandy=(1.-green)*smoothstep(.13,.21,sd),stony=(1.-green-sandy)*smoothstep(.992,.978,normalW.y);
+float rag=(vnoise(q*.55)*.55+vnoise(q*2.3)*.45-.5); gr+=rag*.07; sd+=rag*.12; float green=smoothstep(.025,.075,gr),wood=smoothstep(.54,.46,baseColor.g+rag*.12),sandy=(1.-green)*smoothstep(.13,.21,sd),stony=(1.-green-sandy)*smoothstep(.992,.978,normalW.y)*(1.-smoothstep(.82,.90,min(baseColor.r,baseColor.b))); /* snow lies smooth over the rock */
 float W5[5]=float[5](green*(1.-wood),green*wood,sandy,stony,max(0.,1.-green-sandy-stony)); int i1=0; for(int i=1;i<5;i++) if(W5[i]>W5[i1]) i1=i; int i2=i1==0?1:0; for(int i=0;i<5;i++) if(i!=i1&&W5[i]>W5[i2]) i2=i;
 vec4 P5[5]=vec4[5](vec4(${LAYER.grass}.,.3,.75,.7),vec4(${LAYER.leaves}.,.3,.75,.7),vec4(${LAYER.sand}.,.22,1.,.5),vec4(${LAYER.rock}.,.11,1.,1.),vec4(1.,.33,.5,.5)); lay=P5[i1].x; sc=P5[i1].y; amt=P5[i1].z; bump=P5[i1].w; w2=W5[i2]/max(W5[i1]+W5[i2],.001); p2=P5[i2]; q2=q; baseColor.rgb*=mix(vec3(1.),vec3(.86,.8,.78),green);
 if((i1==3||i2==3)&&an.y<max(an.x,an.z)*1.6){ vec2 qr; vec3 Tr=vec3(1,0,0); if(an.x>an.z){ qr=vPositionW.zy; Tr=vec3(0,0,1); } else qr=vPositionW.xy; if(i1==3){ q=qr; T=Tr; B=vec3(0,1,0); } else q2=qr; }

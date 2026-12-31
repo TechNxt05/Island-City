@@ -7,6 +7,7 @@ import { heights } from '../world/terrain';
 import { groundColor } from '../world/ground';
 import type { V2 } from '../core/math';
 import { DINO, isleGround, onIsle } from '../dino/layout';
+import { VEY, tarnAt, veyColor, veyHeight } from '../veyra/plan';
 import { COASTER_PTS, HAL, halGround, inLoop, inPool, track } from '../resort/isleplan';
 
 const S = 1600, K = S / (HALF * 2); // map pixels per metre
@@ -37,6 +38,14 @@ export class GameMap {
     if (this.hal) return; const n = 192, c = document.createElement('canvas'); c.width = c.height = n; const x = c.getContext('2d')!, im = x.createImageData(n, n), st = (HAL.half * 2) / n; for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = i * st - HAL.half, b = j * st - HAL.half, q = halGround(a, b), h = q.h, o = (j * n + i) * 4; let r, g, u; if (inPool(a, b)) { r = 96; g = 200; u = 222; } else if (h < 0) { const d = Math.max(0, 1 + h / 30); r = 26 + d * 40; g = 78 + d * 72; u = 116 + d * 60; } else if (q.s) { r = 214; g = 196; u = 170; } else if (h < 2.6) { r = 226; g = 206; u = 156; } else { r = 92; g = 146; u = 78; } im.data.set([r, g, u, h < -30 ? 0 : 255], o); if (i === n - 1 && j % 6 === 5) yield null; }
     x.putImageData(im, 0, 0); const t = track(COASTER_PTS, true, 4, inLoop); x.strokeStyle = '#ff9a3c'; x.lineWidth = 1.4; x.beginPath(); for (const p of t.pts) x.lineTo((p.x + HAL.half) / st, (p.z + HAL.half) / st); x.closePath(); x.stroke(); this.hal = c;
   }
+  /** Veyra Island, drawn the same way. */
+  private vey: HTMLCanvasElement | null = null;
+  private veyMap() { if (!this.vey) for (const _ of this.drawVey()); return this.vey!; }
+  *drawVey(): Generator<null> {
+    if (this.vey) return; const n = 192, c = document.createElement('canvas'); c.width = c.height = n; const x = c.getContext('2d')!, im = x.createImageData(n, n), st = (VEY.half * 2) / n, H = new Float32Array(n * n); for (let j = 0; j < n; j++) { for (let i = 0; i < n; i++) H[j * n + i] = veyHeight(i * st - VEY.half, j * st - VEY.half); if (j & 1) yield null; }
+    for (let j = 0; j < n; j++) { for (let i = 0; i < n; i++) { const a = i * st - VEY.half, b = j * st - VEY.half, h = H[j * n + i], e = h - H[Math.min(n - 1, j + 1) * n + Math.min(n - 1, i + 1)], o = (j * n + i) * 4, s = 0.9 + Math.max(-0.3, Math.min(0.3, e * 0.03)); let q: number[]; if (h < 0) { const d = Math.max(0, 1 + h / 30); q = [26 + d * 40, 78 + d * 72, 116 + d * 60]; } else if (tarnAt(a, b) != null) q = [58, 142, 170]; else { const w = veyColor(VEY.x + a, VEY.z + b, h, Math.abs(e) / st); q = [w[0] * 240 * s, w[1] * 235 * s, w[2] * 235 * s]; } im.data.set([q[0], q[1], q[2], h < -30 ? 0 : 255], o); } if (j & 1) yield null; }
+    x.putImageData(im, 0, 0); this.vey = c;
+  }
   /** Dino Island, drawn a few rows at a time while the island builds, or all at once if the big map needs it first. */
   private isle: HTMLCanvasElement | null = null;
   private isleMap() { if (!this.isle) for (const _ of this.drawIsle()); return this.isle!; }
@@ -59,14 +68,14 @@ export class GameMap {
   }
   /** Rotating minimap centred on the player. */
   mini(c: CanvasRenderingContext2D, w: number, h: number, heading: number, zoom: number, blips: Blip[], cone: number) {
-    const f = this.g.focus, z = zoom, px = w / 2, py = h * 0.6; c.clearRect(0, 0, w, h); c.save(); c.translate(px, py); c.rotate(heading - Math.PI); c.scale(z / K, z / K); c.translate(-(f.x + HALF) * K, -(f.z + HALF) * K); c.fillStyle = '#1a4e74'; c.fillRect((f.x + HALF) * K - 3000, (f.z + HALF) * K - 3000, 6000, 6000); if (Math.abs(f.x) < 2200 && Math.abs(f.z) < 2200) c.drawImage(this.base, 0, 0); if (this.hal && Math.abs(f.z - HAL.z) < 1100) c.drawImage(this.hal, (HAL.x - HAL.half + HALF) * K, (HAL.z - HAL.half + HALF) * K, HAL.half * 2 * K, HAL.half * 2 * K); if (this.isle && Math.hypot(f.x - DINO.x, f.z - DINO.z) < 1700) c.drawImage(this.isle, (DINO.x - DINO.half + HALF) * K, (DINO.z - DINO.half + HALF) * K, DINO.half * 2 * K, DINO.half * 2 * K);
+    const f = this.g.focus, z = zoom, px = w / 2, py = h * 0.6; c.clearRect(0, 0, w, h); c.save(); c.translate(px, py); c.rotate(heading - Math.PI); c.scale(z / K, z / K); c.translate(-(f.x + HALF) * K, -(f.z + HALF) * K); c.fillStyle = '#1a4e74'; c.fillRect((f.x + HALF) * K - 3000, (f.z + HALF) * K - 3000, 6000, 6000); if (Math.abs(f.x) < 2200 && Math.abs(f.z) < 2200) c.drawImage(this.base, 0, 0); if (this.hal && Math.abs(f.z - HAL.z) < 1100) c.drawImage(this.hal, (HAL.x - HAL.half + HALF) * K, (HAL.z - HAL.half + HALF) * K, HAL.half * 2 * K, HAL.half * 2 * K); if (this.vey && Math.hypot(f.x - VEY.x, f.z - VEY.z) < 1500) c.drawImage(this.vey, (VEY.x - VEY.half + HALF) * K, (VEY.z - VEY.half + HALF) * K, VEY.half * 2 * K, VEY.half * 2 * K); if (this.isle && Math.hypot(f.x - DINO.x, f.z - DINO.z) < 1700) c.drawImage(this.isle, (DINO.x - DINO.half + HALF) * K, (DINO.z - DINO.half + HALF) * K, DINO.half * 2 * K, DINO.half * 2 * K);
     if (this.route.length > 1) { c.lineWidth = (5 / z) * K; c.strokeStyle = '#ff7a45'; c.lineJoin = c.lineCap = 'round'; c.beginPath(); this.route.forEach((p, i) => (i ? c.lineTo((p.x + HALF) * K, (p.z + HALF) * K) : c.moveTo((p.x + HALF) * K, (p.z + HALF) * K))); c.stroke(); } c.restore();
     const co = Math.cos(heading - Math.PI), si = Math.sin(heading - Math.PI); for (let b of blips) { const dx = (b.x - f.x) * z, dy = (b.z - f.z) * z; let x = px + dx * co - dy * si, y = py + dx * si + dy * co; b = { ...b, size: (b.size ?? 8) * 1.75 }; const m = b.size! + 3; if (x < m || y < m || x > w - m || y > h - m) { if (!b.edge) continue; const ex = x - px, ey = y - py, k = Math.min(ex > 0 ? (w - m - px) / ex : ex < 0 ? (m - px) / ex : 9, ey > 0 ? (h - m - py) / ey : ey < 0 ? (m - py) / ey : 9); x = px + ex * k; y = py + ey * k; } this.mark(c, x, y, b.yaw != null ? { ...b, yaw: b.yaw - heading + Math.PI } : b); }
     this.mark(c, px, py, { x: 0, z: 0, color: '#fff', yaw: cone - heading + Math.PI, size: 14 });
   }
   /** Full map, north up. */
   full(c: CanvasRenderingContext2D, w: number, h: number, view: { x: number; z: number; s: number }, blips: Blip[], labels: { x: number; z: number; text: string }[]) {
-    c.fillStyle = '#1a4e74'; c.fillRect(0, 0, w, h); const X = (x: number) => w / 2 + (x - view.x) * view.s, Y = (z: number) => h / 2 + (z - view.z) * view.s; c.imageSmoothingEnabled = true; c.drawImage(this.base, X(-HALF), Y(-HALF), HALF * 2 * view.s, HALF * 2 * view.s); c.drawImage(this.halMap(), X(HAL.x - HAL.half), Y(HAL.z - HAL.half), HAL.half * 2 * view.s, HAL.half * 2 * view.s); c.drawImage(this.isleMap(), X(DINO.x - DINO.half), Y(DINO.z - DINO.half), DINO.half * 2 * view.s, DINO.half * 2 * view.s);
+    c.fillStyle = '#1a4e74'; c.fillRect(0, 0, w, h); const X = (x: number) => w / 2 + (x - view.x) * view.s, Y = (z: number) => h / 2 + (z - view.z) * view.s; c.imageSmoothingEnabled = true; c.drawImage(this.base, X(-HALF), Y(-HALF), HALF * 2 * view.s, HALF * 2 * view.s); c.drawImage(this.halMap(), X(HAL.x - HAL.half), Y(HAL.z - HAL.half), HAL.half * 2 * view.s, HAL.half * 2 * view.s); c.drawImage(this.veyMap(), X(VEY.x - VEY.half), Y(VEY.z - VEY.half), VEY.half * 2 * view.s, VEY.half * 2 * view.s); c.drawImage(this.isleMap(), X(DINO.x - DINO.half), Y(DINO.z - DINO.half), DINO.half * 2 * view.s, DINO.half * 2 * view.s);
     if (this.route.length > 1) { c.lineWidth = 5; c.strokeStyle = '#ff7a45'; c.lineJoin = c.lineCap = 'round'; c.beginPath(); this.route.forEach((p, i) => (i ? c.lineTo(X(p.x), Y(p.z)) : c.moveTo(X(p.x), Y(p.z)))); c.stroke(); }
     blips = gather(blips.filter((b) => !b.kind || !this.hidden.has(b.kind)), view.s, this.focusKind); const at = blips.map((b) => ({ x: X(b.x), y: Y(b.z), r: (b.size ?? 8) * 1.25, fix: !b.icon && !b.letter && !b.group }));
     // Symbols that would overlap are nudged apart so each stays readable.

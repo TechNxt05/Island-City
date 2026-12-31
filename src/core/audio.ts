@@ -3,7 +3,7 @@ import type { Vehicle } from '../entities/vehicle';
 import type { Game } from '../game/game';
 type Eng = VehicleSound; 
 const TONE: Record<string, { type: OscillatorType; base: number; range: number; vol: number; cut: number }> = { car: { type: 'sawtooth', base: 42, range: 120, vol: 0.13, cut: 700 }, sport: { type: 'sawtooth', base: 55, range: 190, vol: 0.15, cut: 1300 }, truck: { type: 'square', base: 30, range: 62, vol: 0.12, cut: 420 }, bike: { type: 'sawtooth', base: 70, range: 230, vol: 0.11, cut: 1500 }, boat: { type: 'sawtooth', base: 38, range: 90, vol: 0.13, cut: 560 }, heli: { type: 'square', base: 26, range: 10, vol: 0.12, cut: 380 }, prop: { type: 'sawtooth', base: 60, range: 80, vol: 0.13, cut: 650 }, jet: { type: 'triangle', base: 210, range: 480, vol: 0.05, cut: 2600 }, sub: { type: 'sine', base: 52, range: 30, vol: 0.16, cut: 300 } };
-/** What each control was last told. Sending about 25 of these on every frame came with Chrome's sound engine crashing the page after some 100 seconds; passing on only real changes, at most 25 times a second each, stopped it. */
+/** What each control was last told. Only real changes are passed on, at most 25 times a second each, to keep the sound engine's work small. Chrome has at times crashed the page with a sound error; that was seen after this change too, so its cause is still open. */
 const told = new WeakMap<AudioParam, { v: number; at: number }>();
 function ease(p: AudioParam, v: number, t: number, tc: number) { const q = told.get(p); if (!Number.isFinite(v)) return; if (q) { const d = Math.abs(v - q.v); if (d < 1e-5 || d < Math.abs(q.v) * 0.004 || t - q.at < 0.04) return; q.v = v; q.at = t; } else told.set(p, { v, at: t }); p.setTargetAtTime(v, t, tc); }
 class VehicleSound {
@@ -63,6 +63,9 @@ export class Sound {
     const c = this.c; if (!c) return; if (!this.air) { if (k <= 0) return; const n = c.sampleRate * 2, b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0); let v = 0; for (let i = 0; i < n; i++) { v = v * 0.96 + (Math.random() * 2 - 1) * 0.04; d[i] = v * 6; } const s = c.createBufferSource(), g = c.createGain(), f = c.createBiquadFilter(); s.buffer = b; s.loop = true; f.type = 'bandpass'; f.Q.value = 0.6; g.gain.value = 0; s.connect(f); f.connect(g); g.connect(this.master); s.start(); this.air = { s, g, f }; }
     ease(this.air.g.gain, k * k * 0.5, c.currentTime, 0.15); ease(this.air.f.frequency, 220 + k * 900, c.currentTime, 0.2); if (k <= 0) { const a = this.air; this.air = null; a.g.gain.setTargetAtTime(0, c.currentTime, 0.1); a.s.stop(c.currentTime + 0.6); }
   }
+  /** A waterfall, 0 out of earshot to 1 beside it. */
+  private cascade: { s: AudioBufferSourceNode; g: GainNode } | null = null;
+  falls(k: number) { const c = this.c; if (!c) return; if (!this.cascade) { if (k <= 0) return; const s = c.createBufferSource(), g = c.createGain(), f = c.createBiquadFilter(); s.buffer = this.noise; s.loop = true; f.type = 'lowpass'; f.frequency.value = 1500; g.gain.value = 0; s.connect(f); f.connect(g); g.connect(this.master); s.start(); this.cascade = { s, g }; } ease(this.cascade.g.gain, k * k * 0.22, c.currentTime, 0.2); if (k <= 0) { const a = this.cascade; this.cascade = null; a.s.stop(c.currentTime + 0.8); } }
   breath() { this.burst(0.5, 900, 0.1, 'bandpass'); this.burst(0.9, 420, 0.12); }
   shutter() { this.burst(0.03, 5000, 0.25, 'highpass'); this.burst(0.04, 3000, 0.2, 'bandpass'); }
   reload() { this.burst(0.05, 2400, 0.2, 'bandpass'); this.tone(180, 0.05, 0.12, 'square', 0.06); }

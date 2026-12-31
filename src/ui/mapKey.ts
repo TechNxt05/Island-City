@@ -1,4 +1,5 @@
 import { PARKS as HAL_PARKS } from '../resort/isleplan';
+import { VEY_SPOTS } from '../veyra/plan';
 import { ALL_PLACES } from '../world/layout';
 import { HOURS, isOpen } from '../game/underworld';
 
@@ -19,7 +20,7 @@ export const KEY: { title: string; lines: KeyLine[] }[] = [
   { title: 'Work and crime', lines: [
     L('taxi', 'Taxi depot', 'Drive a taxi shift.', 'taxi'), L('depot', 'Deliveries', 'Parcel runs, and the hill climb race.', 'box'), L('bank', 'Bank', 'Rob the counter, or plan something bigger.', 'bank'), L('jewel', 'Jeweller', 'Smash the display cases.', 'gem'), L('chop', 'Chop shop', 'Sells stolen cars, no questions asked.', 'wrench'), L('gang', 'Gang corner', 'Talk to the gang for jobs, or fight for the corner.', 'skull', { color: '#f0b429' }) ] },
   { title: 'Races and travel', lines: [
-    L('raceway', 'Race track', 'Circuit races, drifting and the Grand Prix.', 'flag'), L('airfield', 'Airfield', 'Buy aircraft, or race on the runway.', 'plane'), L('cruise', 'Cruise ship', 'Walk aboard for the pool, the lounge and the bridge, or sail to Halcyon Isle.', 'boat', { color: '#ffd98a' }), L('haldock', 'Halcyon Isle', 'Ferry pier for the four parks.', 'boat', { color: '#7fe0d0' }), ...HAL_PARKS.map((p) => L('hal' + p.id, p.name, p.about, 'flag', { color: p.color })), L('marina', 'Marina and docks', 'Buy boats and submarines, or take the ferry.', 'boat'), L('station', 'Train station', 'Ride the raised railway, or the monorail on Dino Island.', 'train'), L('centre', 'Visitor centre', 'Dino Island: photo rewards, captures and advice.', 'home', { color: '#8fd06a' }) ] },
+    L('raceway', 'Race track', 'Circuit races, drifting and the Grand Prix.', 'flag'), L('airfield', 'Airfield', 'Buy aircraft, or race on the runway.', 'plane'), L('cruise', 'Cruise ship', 'Walk aboard for the pool, the lounge and the bridge, or sail to Halcyon Isle.', 'boat', { color: '#ffd98a' }), L('haldock', 'Halcyon Isle', 'Ferry pier for the four parks.', 'boat', { color: '#7fe0d0' }), ...HAL_PARKS.map((p) => L('hal' + p.id, p.name, p.about, 'flag', { color: p.color })), ...VEY_SPOTS.map((p) => L('vey' + p.id, p.name, p.about, p.icon, { color: p.color })), L('marina', 'Marina and docks', 'Buy boats and submarines, or take the ferry.', 'boat'), L('station', 'Train station', 'Ride the raised railway, or the monorail on Dino Island.', 'train'), L('centre', 'Visitor centre', 'Dino Island: photo rewards, captures and advice.', 'home', { color: '#8fd06a' }) ] },
 ];
 const OF: Record<string, string> = { store1: 'store', store2: 'store', store3: 'store', football: 'cricket', tennis: 'cricket', viewlake: 'view', viewalba: 'view', viewwest: 'view', vieweast: 'view', azure: 'palace', lodge: 'palace', coral: 'palace', emerald: 'palace', nova: 'palace', police: 'policehq', dinodock: 'marina', dinocentre: 'centre', rail1: 'station', rail2: 'station', mono1: 'station', mono2: 'station', mono3: 'station' };
 /** The key line a place belongs to. */

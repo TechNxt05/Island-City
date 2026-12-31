@@ -33,23 +33,23 @@ export abstract class Ride {
 }
 
 /** Something that follows a track: the coaster train, slides, the flume and the dive. */
-class TrackRide extends Ride {
+export class TrackRide extends Ride {
   private cars: InstancedMesh[] = []; d = 0; v = 0; private wait = 6; private last = false;
-  constructor(g: Game, info: RideInfo, public t0: Track, private o: { cars: number; gap: number; body: (g: Geo) => void; sea?: boolean; coaster?: boolean; speed?: (d: number) => number; home: number; seatsPer: [number, number][]; seatY: number; slide?: boolean; own?: string }) { super(g, info); this.d = o.home; if (o.sea) this.behind = 7; if (info.id === 'dive') { this.behind = 4.6; this.lift = 0.2; } }
+  constructor(g: Game, info: RideInfo, public t0: Track, private o: { cars: number; gap: number; body: (g: Geo) => void; sea?: boolean; coaster?: boolean; speed?: (d: number) => number; home: number; seatsPer: [number, number][]; seatY: number; slide?: boolean; own?: string; /** Runs on snow. */ snow?: boolean; /** Hangs from a cable and stays upright. */ level?: boolean }) { super(g, info); this.d = o.home; if (o.sea) this.behind = 7; if (info.id === 'dive') { this.behind = 4.6; this.lift = 0.2; } }
   get seats() { return this.o.slide ? 1 : this.o.cars * this.o.seatsPer.length; }
   make() { this.cars = Array.from({ length: this.o.cars }, () => this.part(this.o.own ?? this.info.id, this.o.body)); }
   start() { this.t = 0; this.d = this.o.home; this.wait = this.o.slide ? 0.6 : 2.2; this.v = 0; this.last = false; }
-  private at(d: number) { const q = along(this.t0, d); return { p: W(q.p, this.o.sea), f: q.f, up: q.up }; }
+  private at(d: number) { const q = along(this.t0, d); if (this.o.level) { const l = Math.hypot(q.f.x, q.f.z) || 1; return { p: W(q.p), f: { x: q.f.x / l, y: 0, z: q.f.z / l }, up: UP }; } return { p: W(q.p, this.o.sea), f: q.f, up: q.up }; }
   seat(i: number): Seat { const n = this.o.seatsPer.length, [a, e] = this.o.seatsPer[i % n], q = this.at(this.d - Math.floor(i / n) * this.o.gap + e), r = cross(q.up, q.f); return { p: add(add(q.p, r, a), q.up, this.o.seatY), f: q.f, up: q.up }; }
   step(dt: number) {
     const t = this.t0, o = this.o; let over = false; if (this.wait > 0) { this.wait -= dt; this.v = 0; } else {
       if (o.coaster) { const q = along(t, this.d), h = q.p.y, left = t.len + o.home - this.d; if (this.d < 176 && h < 42.5 && this.d > o.home + 4) this.v += (6.5 - this.v) * damp(1.6, dt); else if (this.d <= o.home + 4) this.v += (4 - this.v) * damp(1.2, dt); else this.v = Math.max(5, this.v + (-9.8 * q.f.y - 0.0011 * this.v * this.v) * dt); if (left < 62) this.v = Math.min(this.v, Math.max(1.2, Math.sqrt(2 * 3.2 * Math.max(0, left)) + 0.4)); }
-      else if (o.slide) this.v = clamp(this.v + (-9.8 * along(t, this.d).f.y * 0.75 + 1.2 - 0.012 * this.v * this.v) * dt, 2.5, 19); else this.v += ((o.speed?.(this.d) ?? 4) - this.v) * damp(along(t, this.d).f.y < -0.35 ? 2.6 : 1.4, dt);
+      else if (o.slide) this.v = clamp(this.v + (-9.8 * along(t, this.d).f.y * 0.75 + 1.2 - (o.snow ? 0.0058 : 0.012) * this.v * this.v) * dt, 2.5, o.snow ? 27 : 19); else this.v += ((o.speed?.(this.d) ?? 4) - this.v) * damp(along(t, this.d).f.y < -0.35 ? 2.6 : 1.4, dt);
       this.d += this.v * dt; const end = o.slide ? t.len - 0.3 : t.len + o.home; if (this.d >= end) { this.d = o.slide ? t.len - 0.3 : o.home; over = this.last = true; this.wait = o.slide ? 1e9 : 9; this.v = 0; }
     } this.cars.forEach((m, i) => { const q = this.at(this.d - i * o.gap); put(m, q.p, q.f, q.up); if (o.slide && m.isEnabled() !== this.on) m.setEnabled(this.on); }); return over && this.last;
   }
-  get splash() { return this.o.slide; }
-  effects(T: Thrill, dt: number) { const q = this.at(this.d), o = this.o; if (o.coaster) T.coaster(dt, this.v, -q.f.y, this.d > o.home + 4 && this.d < 176 && q.f.y > 0.1, this.at(this.d - o.cars * o.gap).p); else T.water(dt, q.p, q.f, this.v, this.info.id === 'dive', o.slide ? 1.1 : 2.2, !o.slide); }
+  get splash() { return this.o.slide; } get snow() { return !!this.o.snow; } get dry() { return !!this.o.level; }
+  effects(T: Thrill, dt: number) { const q = this.at(this.d), o = this.o; if (o.coaster) T.coaster(dt, this.v, -q.f.y, this.d > o.home + 4 && this.d < 176 && q.f.y > 0.1, this.at(this.d - o.cars * o.gap).p); else if (o.snow) T.snow(dt, q.p, q.f, this.v); else if (o.level) { if (this.info.id === 'zip') T.line(dt, this.v); } else T.water(dt, q.p, q.f, this.v, this.info.id === 'dive', o.slide ? 1.1 : 2.2, !o.slide); }
 }
 
 /** Things that turn: the wheel, carousel, swings, tower and balloons. */
@@ -92,11 +92,11 @@ export function makeRides(g: Game): Ride[] {
 export class Rides {
   list: Ride[]; now: Ride | null = null; private front = false; private yaw = 0; private pitch = 0; private eye: V3 | null = null; private timer = 0; done: ((r: Ride) => void) | null = null;
   thrill: Thrill;
-  constructor(private g: Game) { this.list = makeRides(g); this.thrill = new Thrill(g); }
+  constructor(private g: Game, list?: Ride[]) { this.list = list ?? makeRides(g); this.thrill = new Thrill(g); }
   /** How fast the rider is going, for the streaks at the edge of the picture. */ get speed() { return this.now instanceof TrackRide && !this.thrill.calm ? this.now.v * 1.5 : 0; }
   near() { const p = this.g.player.pos, x = p.x - HAL.x, z = p.z - HAL.z, y = p.y - HAL.y; return this.list.find((r) => Math.hypot(x - r.info.x, z - r.info.z) < r.info.r && Math.abs(y - r.info.y) < 1.3) ?? null; }
   board(r: Ride) { const g = this.g; if (g.player.vehicle || this.now) return; if (g.police.wanted.stars) return g.toast('Lose the police first', 'bad'); if (!g.state.spend(r.info.price)) return g.toast(`${r.info.name} costs $${r.info.price}`, 'bad'); g.combat.holster(); g.audio.cash(); r.on = true; r.start(); this.now = r; this.front = r.eyes; this.yaw = this.front ? 0 : r.from; this.pitch = 0; this.eye = null; this.thrill.begin(); g.player.carried = true; g.toast(g.input.touching ? 'Change the view with the camera button' : 'Move the mouse to look around, C changes the view, E gets off', 'info'); }
-  leave(done: boolean) { const g = this.g, r = this.now; if (!r) return; this.now = null; r.on = false; const pl = g.player, [x, y, z, yaw] = r.info.out, p = { x: HAL.x + x, y: HAL.y + y, z: HAL.z + z }; pl.stage = null; pl.carried = false; pl.char.setVisible(true); pl.char.root.rotationQuaternion?.copyFrom(Quaternion.Identity()); g.camera.shot = null; pl.teleport(p, yaw); g.camera.yaw = yaw; g.camera.cut(); g.audio.wind(0); pl.stamina = 1; if (r instanceof TrackRide && r.splash) this.thrill.wall({ ...p, y: HAL.y - 0.1 }, yaw, 1.4); if (done && r instanceof TrackRide && this.thrill.top > 8) g.toast(`Top speed ${Math.round(this.thrill.top * 3.6)} km/h`, 'info'); if (done) this.done?.(r); }
+  leave(done: boolean) { const g = this.g, r = this.now; if (!r) return; this.now = null; r.on = false; const pl = g.player, [x, y, z, yaw] = r.info.out, p = { x: HAL.x + x, y: HAL.y + y, z: HAL.z + z }; pl.stage = null; pl.carried = false; pl.char.setVisible(true); pl.char.root.rotationQuaternion?.copyFrom(Quaternion.Identity()); g.camera.shot = null; pl.teleport(p, yaw); g.camera.yaw = yaw; g.camera.cut(); g.audio.wind(0); pl.stamina = 1; if (r instanceof TrackRide && r.snow) g.fx.powder(p, 60); else if (r instanceof TrackRide && r.splash) this.thrill.wall({ ...p, y: HAL.y - 0.1 }, yaw, 1.4); if (done && r instanceof TrackRide && this.thrill.top > 8) g.toast(`Top speed ${Math.round(this.thrill.top * 3.6)} km/h`, 'info'); if (done) this.done?.(r); }
   /** Rides near the player move and carry a few guests; the rest wait. */
   update(dt: number) {
     const g = this.g, e = g.camera.eye; this.timer -= dt; const pick1 = this.timer <= 0; if (pick1) this.timer = 0.35; let full = 0; const most = g.preset.peds < 10 ? 5 : 11; for (const r of [...this.list].sort((a, b) => Number(b.on) - Number(a.on) || this.dist(a) - this.dist(b))) {
