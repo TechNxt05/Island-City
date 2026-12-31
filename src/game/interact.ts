@@ -3,6 +3,7 @@ import { PARKS } from '../resort/isleplan';
 import { LANDS } from '../lands/lands';
 import { VEY_SPOTS } from '../veyra/plan';
 import { ALL_PLACES, ROOF, type Place } from '../world/layout';
+import { FRONT } from '../world/parade';
 import { MEAL } from './state';
 import { FERRY } from '../dino/park';
 import { isOpen, opens } from './underworld';
@@ -56,7 +57,7 @@ export class Interact {
     return null;
   }
   /** The lift back down from the rooftop pool. */
-  private roof(): Option | null { const g = this.g, p = g.player.pos; if (!g.player.vehicle && dist2(p.x, p.z, BEACH_HOTEL.hotel.x, SEA_DOOR) < 2.4) return { text: 'Go into the hotel', run: () => (g.police.wanted.stars > 0 ? g.toast('Lose the police first', 'bad') : g.enterRoom('seaside')) }; if (g.player.vehicle || Math.abs(p.y - ROOF.y) > 3 || dist2(p.x, p.z, ROOF.x + ROOF.lift.x, ROOF.z + ROOF.lift.z) > 2.4) return null; return { text: 'Take the lift down', run: () => this.lift(false) }; }
+  private roof(): Option | null { const g = this.g, p = g.player.pos, h = g.player.vehicle || p.z < 600 || p.z > 700 ? null : FRONT.find((q) => dist2(p.x, p.z, q.x, q.z) < 2.4); if (h) return { text: `Enter the ${h.name}`, run: () => (g.police.wanted.stars > 0 ? g.toast('Lose the police first', 'bad') : g.enterRoom(h.id)) }; if (!g.player.vehicle && dist2(p.x, p.z, BEACH_HOTEL.hotel.x, SEA_DOOR) < 2.4) return { text: 'Go into the hotel', run: () => (g.police.wanted.stars > 0 ? g.toast('Lose the police first', 'bad') : g.enterRoom('seaside')) }; if (g.player.vehicle || Math.abs(p.y - ROOF.y) > 3 || dist2(p.x, p.z, ROOF.x + ROOF.lift.x, ROOF.z + ROOF.lift.z) > 2.4) return null; return { text: 'Take the lift down', run: () => this.lift(false) }; }
   private lift(up: boolean) { const g = this.g; g.audio.click(); void g.hud.fade('', up ? 'Skyline rooftop' : 'Street level', '', () => { if (up) g.player.teleport({ x: ROOF.x + ROOF.lift.x - 1, y: ROOF.y + 0.1, z: ROOF.z + ROOF.lift.z }, -Math.PI / 2); else g.player.teleport({ x: 0, y: g.groundAt(0, 290) + 0.1, z: 290 }, Math.PI); g.camera.cut(); }, 500); }
   private room(): Option | null {
     const g = this.g, i = g.inside!, r = i.room, p = g.player.pos, s = r.spots.find((q) => (q.f ?? 0) === g.level && dist2(q.x, q.z, p.x, p.z) < 2.2); if (!g.level && dist2(r.exit.x, r.exit.z, p.x, p.z) < 1.6 && (r.id !== 'jail' || g.life.unlocked)) return { text: 'Leave', run: () => g.leaveRoom() }; if (r.id === 'nest') return g.nests.option(); const car = r.id === 'showroom' ? g.showroom.option() : null; if (car) return car; if (!s) return null;

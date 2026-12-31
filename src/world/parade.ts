@@ -4,7 +4,7 @@ import { SURF } from '../gfx/surface';
 import { rng, type V3 } from '../core/math';
 import { GLASS, GLOW, Kit } from '../resort/kit';
 import { heightAt } from './terrain';
-import { onDrive } from './layout';
+import { onDrive, placeById } from './layout';
 import { paradeZ } from './roads';
 import { parking } from './city';
 import { PARADE } from './quarters';
@@ -23,6 +23,13 @@ export const HOTELS: { name: string; wall: RGB; trim: RGB; tint: string; floors:
   { name: 'LUMARA', wall: [246, 234, 176], trim: [60, 160, 158], tint: '#0d5560', floors: 4, w: 8.8, style: 1 }, { name: 'SUNDRIFT', wall: [246, 186, 176], trim: [252, 246, 238], tint: '#8c2f2a', floors: 3, w: 10, style: 2 },
   { name: 'MARISOLE', wall: [214, 196, 232], trim: [122, 88, 176], tint: '#432474', floors: 5, w: 9, style: 0 }, { name: 'TIDEWELL', wall: [248, 246, 240], trim: [58, 142, 186], tint: '#12466a', floors: 4, w: 10, style: 1 },
 ];
+
+/** Middle of each hotel along the road: its place in the list, where it starts and its centre. */
+export const SITES = (() => { const out: { i: number; x: number; c: number }[] = [], { x0, x1 } = PARADE; let x = x0 + 2; for (let i = 0; i < HOTELS.length; i++) { const w = HOTELS[i].w; while (x < x1 && [0, 0.5, 1].some((t) => onDrive(x + t * 2 * w, paradeZ(x + t * 2 * w) - 16, 5))) x += 1; if (x + 2 * w > x1) break; out.push({ i, x, c: x + w }); x += 2 * w + 3.4; } return out; })();
+/** A step in front of each hotel's door. */
+export const FRONT = SITES.map(({ i, c }) => { const m = (paradeZ(c + 1) - paradeZ(c - 1)) / 2, L = Math.hypot(1, m), d = -13.7, n = HOTELS[i].name; return { id: n.toLowerCase(), name: n[0] + n.slice(1).toLowerCase() + ' Hotel', x: c - (m / L) * d, z: paradeZ(c) + d / L, yaw: -Math.atan(m) }; });
+/** Where the door to a furnished room is: a hotel of the parade, or a place on the map. */
+export const doorAt = (id: string): { name: string; x: number; z: number } => FRONT.find((q) => q.id === id) ?? placeById(id);
 
 function terrace(k: Kit, W: number, trim: RGB, r: () => number) {
   k.box(0, -0.6, 1.9, W, 0.62, 1.9, [224, 206, 190], { surf: SURF.paving, solid: true });
@@ -68,7 +75,7 @@ export function buildParade(s: Statics) {
   const r = rng(608), { x0, x1 } = PARADE, frame = (x: number, d: number, y: number) => { const m = (paradeZ(x + 1) - paradeZ(x - 1)) / 2, L = Math.hypot(1, m); return new Kit(s, x - (m / L) * d, y, paradeZ(x) + d / L, -Math.atan(m)); };
   const road = (x: number) => heightAt(x, paradeZ(x)) + 0.06, PINK: RGB = [222, 176, 164], STEP = 4;
   for (let x = x0; x < x1; x += STEP) { const c = x + STEP / 2, y = road(c), open = onDrive(c, paradeZ(c) - 10, 4); for (const d of [-1, 1]) { const k = frame(c, 0, y), w = d < 0 ? 2.35 : 2.6; if (d < 0 && open) continue; k.box(0, -0.4, d * (6.25 + w), STEP / 2 + 0.03, 0.55, w, PINK, { surf: SURF.paving, solid: true }); k.box(0, -0.4, d * 6.14, STEP / 2 + 0.03, 0.565, 0.13, Math.floor(x / 12) % 3 === 0 ? [236, 190, 62] : [198, 194, 186], { surf: SURF.kerb }); } }
-  let x = x0 + 2; for (let i = 0; i < HOTELS.length; i++) { const w = HOTELS[i].w; while (x < x1 && [0, 0.5, 1].some((t) => onDrive(x + t * 2 * w, paradeZ(x + t * 2 * w) - 16, 5))) x += 1; if (x + 2 * w > x1) break; const c = x + w; hotel(frame(c, -14.9, Math.max(road(c), road(x), road(x + 2 * w)) + 0.42), i, r); x += 2 * w + 3.4; }
+  for (const { i, x, c } of SITES) { const w = HOTELS[i].w; hotel(frame(c, -14.9, Math.max(road(c), road(x), road(x + 2 * w)) + 0.42), i, r); }
   // palms, lamps, benches, bins and the sea wall
   for (let x = x0 + 3, n = 0; x < x1 - 2; x += 9.5, n++) for (const d of [-7.3, 7.4]) { if (d < 0 && onDrive(x, paradeZ(x) - 8, 4)) continue; const k = frame(x, d, road(x) + 0.15); if (n % 3 === 2) { k.cyl(0, 0, 0, 0.09, 0.055, 6.2, WHITE, { seg: 8, solid: true }); k.cyl(0, 0, 0, 0.18, 0.12, 0.6, WHITE, { seg: 10 }); for (const e of [-1, 1]) { k.rod([0, 6, 0], [0, 6.5, e * 0.8], 0.035, WHITE); k.ball(0, 6.42, e * 0.85, 0.22, 0.22, 0.22, [255, 238, 206], { flag: GLOW }); } glows.push({ p: k.at(0, 0.03, 0), r: 2.6, c: [255, 206, 140], k: 0.5 }, { p: k.at(0, -0.11, 0), r: 8, c: [255, 206, 140], k: 0.6 }); continue; } k.box(0, 0.01, 0, 0.8, 0.02, 0.8, [92, 74, 56]); const p = k.at(0, 0, 0); s.grow('palm', p.x, p.y, p.z, 9.5 + r() * 3.5, 0.24); }
   for (let x = x0 + 4; x < x1 - 4; x += 4) { const k = frame(x, 11.6, road(x) + 0.1), n = Math.round((x - x0) / 4); if (n % 8 === 0) continue; k.box(0, 0.15, 0, 2.02, 0.5, 0.2, WHITE, { surf: SURF.wall, solid: true }); k.box(0, 0.68, 0, 2.02, 0.06, 0.27, [232, 122, 156]); for (const [a, e] of [[-1.3, 1.1], [0.2, 1.5], [1.5, 1]]) { const p = k.at(a, 0, e); s.grow(r() < 0.55 ? 'hibiscus' : r() < 0.6 ? 'fern' : 'paradise', p.x, heightAt(p.x, p.z), p.z, 0.9 + r() * 0.7); }
