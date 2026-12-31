@@ -15,7 +15,7 @@ void main(){ vec3 p=position; p.x+=floor(eye.x/8.)*8.; p.z+=floor(eye.z/8.)*8.; 
 Effect.ShadersStore.seaFragmentShader = `precision highp float; varying vec3 w; varying vec4 sw; uniform vec3 eye,sun,sunC,sky,fogC; uniform vec2 fogR; uniform float time,light,rough; uniform sampler2D mirT,ripT,weaveT; uniform mat4 mirM; uniform float mirK;
 ${ENV_GLSL} ${DEPTH_GLSL} ${HEAP_GLSL}
 vec2 rip(vec2 p){ return texture2D(ripT,p).xy*2.-1.; }
-void main(){ vec3 V=eye-w; float D=length(V); V/=D; vec2 P=w.xz; float depth=seaDepth(P);
+void main(){ vec3 V=eye-w; float D=length(V); V/=D; vec2 P=w.xz; float depth=seaDepth(P); { /* the sea floor map ends in a square: let it sink into the deep before its edge */ vec2 e=abs(P-area.xy)/area.z; depth=mix(depth,max(depth,46.),smoothstep(.84,.99,max(e.x,e.y))); }
  /* three sizes of wind waves drifting across each other, on top of the swell */
  float near=clamp(1.-D/90.,0.,1.); vec2 a=rip(P*.021+time*vec2(.006,.004)),b=rip(vec2(P.x*.8-P.y*.6,P.x*.6+P.y*.8)*.067-time*vec2(.011,.017)),c=rip(vec2(P.x*.6+P.y*.8,P.y*.6-P.x*.8)*.23+time*vec2(.05,.03));
  /* short steep wind waves with sharpened crests */ vec2 e=rip(vec2(P.x*.38+P.y*.92,P.y*.38-P.x*.92)*.0085-time*vec2(.0021,.0034)); vec4 ra=texture2D(ripT,vec2(P.x*.92-P.y*.38,P.x*.38+P.y*.92)*.034+time*vec2(.009,-.012)); vec2 g=(ra.xy*2.-1.)*(.6+ra.z*.9); float open=smoothstep(3.,16.,depth); vec2 s=sw.xy*1.25+(a*.16+b*.17+(g*.17+e*.10)*open)*rough+c*.15*near; if(D<34.){ /* fine wrinkles right by the viewer */ s+=(rip(P*.71-time*vec2(.09,.07))+rip(vec2(-P.y,P.x)*.93+time*vec2(.08,-.11)))*.085*(1.-D/34.); } vec3 N=normalize(vec3(-s.x,1.,-s.y));

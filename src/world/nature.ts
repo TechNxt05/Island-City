@@ -5,6 +5,7 @@ import { onBridge } from './bridge';
 import { heightAt, slopeAt, surfaceAt } from './terrain';
 import type { Statics } from './statics';
 import { Spacing } from './spacing';
+import { plotAt } from './country';
 
 const PINES = ['nature/tree_pineRoundA', 'nature/tree_pineRoundC', 'nature/tree_pineTallA', 'nature/tree_pineTallB', 'nature/tree_pineTallC', 'nature/tree_pineDefaultA'];
 const LEAFY = ['nature/tree_default', 'nature/tree_oak', 'nature/tree_oak_dark', 'nature/tree_detailed', 'nature/tree_fat', 'nature/tree_simple'];
@@ -13,20 +14,20 @@ const PALMS = ['nature/tree_palm', 'nature/tree_palmBend', 'nature/tree_palmTall
 export function buildNature(s: Statics, density: number) {
   const r = rng(2024), room = new Spacing(9); let trees = 0;
   const free = (x: number, z: number, m: number) => {
-    if (onParade(x, z, 3) || onBridge(x, z, 9) || onDrive(x, z, 7)) return false; for (const p of PADS) if (Math.abs(x - p.x) < p.hx + 8 && Math.abs(z - p.z) < p.hz + 8) return false;
+    if (plotAt(x, z, 2.5) || onParade(x, z, 3) || onBridge(x, z, 9) || onDrive(x, z, 7)) return false; for (const p of PADS) if (Math.abs(x - p.x) < p.hx + 8 && Math.abs(z - p.z) < p.hz + 8) return false;
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (surfaceAt(x + a * m, z + b * m)) return false;
     return true;
   };
   const tree = (n: string, x: number, z: number, h: number, sc: number) => {
     s.model(n, { x, y: h - 0.1, z, yaw: r() * 6.28, s: sc }, { far: 'none', collide: 'trunk' }); trees++;
   };
-  const tries = Math.round(16500 * density);
+  const tries = Math.round(24000 * density);
   for (let i = 0; i < tries; i++) {
     const x = (r() * 2 - 1) * 900, z = (r() * 2 - 1) * 900, h = heightAt(x, z); if (h < 2.2 || h > 88) continue;
-    const forest = smooth(-300, -430, x) * smooth(-150, -300, z), mount = 1 - smooth(PEAK.r * 0.7, PEAK.r * 1.3, Math.hypot(x - PEAK.x, z - PEAK.z)) + 1.5 * (1 - smooth(ALBA.r * 0.8, ALBA.r * 1.45, Math.hypot(x - ALBA.x, z - ALBA.z))) * smooth(66, 44, h), sl = slopeAt(x, z), clump = smooth(0.45, 0.7, noise(x / 55 + 3, z / 55));
+    const forest = smooth(-300, -430, x) * smooth(-150, -300, z), mount = 1 - smooth(PEAK.r * 0.7, PEAK.r * 1.3, Math.hypot(x - PEAK.x, z - PEAK.z)) + 1.5 * (1 - smooth(ALBA.r * 0.8, ALBA.r * 1.45, Math.hypot(x - ALBA.x, z - ALBA.z))) * smooth(66, 44, h), sl = slopeAt(x, z), clump = smooth(0.38, 0.62, noise(x / 55 + 3, z / 55));
     const south = z > 600;
     if (south && h < 6.5) { if (r() < 0.1 && free(x, z, 9) && room.take(x, z, 6)) tree(pick(r, PALMS), x, z, h, 6 + r() * 2.5); continue; }
-    const p = forest * 0.75 + mount * 0.42 * (1 - smooth(55, 85, h)) + (1 - forest) * (1 - mount) * 0.62 * clump;
+    const p = forest * 0.75 + mount * 0.42 * (1 - smooth(55, 85, h)) + (1 - forest) * (1 - mount) * 0.9 * clump;
     if (sl > 0.75 || r() > p || !free(x, z, 9)) continue;
     if (x < -470 && x > RUNWAY.x - 60 && z > -330 && z < 640) continue; // clear flight path
     const wild = forest + mount > 0.4; if (!room.take(x, z, wild ? 3.6 : 5.2)) continue;

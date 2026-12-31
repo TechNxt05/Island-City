@@ -262,6 +262,14 @@ if(baseColor.r<.4) baseColor.rgb=vec3(.05,.06,.07); f0=.075; rough=.08;
 }
 float wet=0.,clearA=1.,shadeA=baseColor.r;
 #ifdef SCANNED
+#ifdef K_FARLEAF
+/* far crowns show their shaded side too */ baseColor.rgb*=mix(vec3(1.),vec3(.66,.72,.66),smoothstep(90.,360.,distance(eMisc.yz,vPositionW.xz)));
+#endif
+#ifdef K_GROUND
+vec3 mott=vec3(1.);
+if(eyeD>90.){ /* The same tints as close by, carried on to the horizon. Up there grass is mottled by scrub and dry patches. */ vec2 q=vPositionW.xz; float gr=baseColor.g-baseColor.r,green=smoothstep(.025,.075,gr),far=smoothstep(319.,320.,eyeD),fa=smoothstep(90.,320.,eyeD)*green,m=vnoise(q*.018)*.5+vnoise(q*.06)*.32+vnoise(q*.19)*.18; vec3 mot=mix(vec3(1.),mix(vec3(.68,.86,.78),vec3(.98,1.04,.98),smoothstep(.3,.7,m)),fa);
+ if(far>0.){ float wood=smoothstep(.54,.46,baseColor.g),sandy=(1.-green)*smoothstep(.13,.21,baseColor.r-baseColor.b),dry=smoothstep(.45,.75,vnoise(q*.021)*.6+vnoise(q*.11)*.4)*green*(1.-wood); baseColor.rgb*=mix(vec3(1.),vec3(.90,.70,.66),green); baseColor.rgb*=mix(vec3(1.),vec3(1.22,1.07,1.02),dry*.6); baseColor.rgb=mix(baseColor.rgb,mix(vec3(dot(baseColor.rgb,vec3(.33))),vec3(.93,.87,.74),.75),sandy*.45); baseColor.rgb*=mot; } else mott=mot; }
+#endif
 if(surf!=1&&surf<21&&eyeD<320.){
  vec3 an=abs(normalW); float lay=1.,sc=.33,amt=.5,bump=.5; vec2 q=vPositionW.xz,q2=q; vec4 p2=vec4(0.); float w2=0.; vec3 T=vec3(1,0,0),B=vec3(0,0,1);
  #ifndef K_ROAD
@@ -275,7 +283,7 @@ if(surf!=1&&surf<21&&eyeD<320.){
  /* Splat mapping: how much grass, forest floor, sand, rock and plain ground there is here. The two strongest are drawn and meet where the taller grains win. */
 float rag=(vnoise(q*.55)*.55+vnoise(q*2.3)*.45-.5); gr+=rag*.07; sd+=rag*.12; float green=smoothstep(.025,.075,gr),wood=smoothstep(.54,.46,baseColor.g+rag*.12),sandy=(1.-green)*smoothstep(.13,.21,sd),stony=(1.-green-sandy)*smoothstep(.992,.978,normalW.y)*(1.-smoothstep(.82,.90,min(baseColor.r,baseColor.b))); /* snow lies smooth over the rock */
 float W5[5]=float[5](green*(1.-wood),green*wood,sandy,stony,max(0.,1.-green-sandy-stony)); int i1=0; for(int i=1;i<5;i++) if(W5[i]>W5[i1]) i1=i; int i2=i1==0?1:0; for(int i=0;i<5;i++) if(i!=i1&&W5[i]>W5[i2]) i2=i;
-vec4 P5[5]=vec4[5](vec4(${LAYER.grass}.,.3,.75,.7),vec4(${LAYER.leaves}.,.3,.75,.7),vec4(${LAYER.sand}.,.55,.55,.35),vec4(${LAYER.rock}.,.11,1.,1.),vec4(1.,.33,.5,.5)); lay=P5[i1].x; sc=P5[i1].y; amt=P5[i1].z; bump=P5[i1].w; w2=W5[i2]/max(W5[i1]+W5[i2],.001); p2=P5[i2]; q2=q; { float dry=smoothstep(.45,.75,vnoise(q*.021)*.6+vnoise(q*.11)*.4)*green*(1.-wood); baseColor.rgb*=mix(vec3(1.),vec3(.90,.70,.66),green); baseColor.rgb=mix(baseColor.rgb,baseColor.rgb*vec3(1.22,1.07,1.02),dry*.6); baseColor.rgb=mix(baseColor.rgb,mix(vec3(dot(baseColor.rgb,vec3(.33))),vec3(.93,.87,.74),.75),sandy*.45); }
+vec4 P5[5]=vec4[5](vec4(${LAYER.grass}.,.3,.75,.7),vec4(${LAYER.leaves}.,.3,.75,.7),vec4(${LAYER.sand}.,.55,.55,.35),vec4(${LAYER.rock}.,.11,1.,1.),vec4(1.,.33,.5,.5)); lay=P5[i1].x; sc=P5[i1].y; amt=P5[i1].z; bump=P5[i1].w; w2=W5[i2]/max(W5[i1]+W5[i2],.001); p2=P5[i2]; q2=q; { float dry=smoothstep(.45,.75,vnoise(q*.021)*.6+vnoise(q*.11)*.4)*green*(1.-wood); baseColor.rgb*=mix(vec3(1.),vec3(.90,.70,.66),green); baseColor.rgb*=mott; baseColor.rgb=mix(baseColor.rgb,baseColor.rgb*vec3(1.22,1.07,1.02),dry*.6); baseColor.rgb=mix(baseColor.rgb,mix(vec3(dot(baseColor.rgb,vec3(.33))),vec3(.93,.87,.74),.75),sandy*.45); }
 if((i1==3||i2==3)&&an.y<max(an.x,an.z)*1.6){ vec2 qr; vec3 Tr=vec3(1,0,0); if(an.x>an.z){ qr=vPositionW.zy; Tr=vec3(0,0,1); } else qr=vPositionW.xy; if(i1==3){ q=qr; T=Tr; B=vec3(0,1,0); } else q2=qr; }
  #endif
  #ifdef K_FACADE

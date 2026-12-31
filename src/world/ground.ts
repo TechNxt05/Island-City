@@ -12,8 +12,9 @@ const GRASS: C = [0.4, 0.62, 0.3], GRASS2: C = [0.52, 0.66, 0.32], WOOD: C = [0.
 export function groundColor(x: number, z: number, h: number, slope: number): C {
   let c = mix(GRASS, GRASS2, smooth(0.35, 0.65, fbm(x / 70, z / 70, 3)));
   c = mix(c, WOOD, smooth(-300, -420, x) * smooth(-150, -300, z) * 0.9);
+  /* darker undergrowth where the woods stand */ c = mix(c, WOOD, 0.55 * smooth(0.42, 0.66, noise(x / 55 + 3, z / 55)) * smooth(6, 9, h));
   const south = smooth(520, 680, z);
-  c = mix(c, SAND, 1 - smooth(1.8 + south * 3.6, 3 + south * 4, h + noise(x / 9, z / 9) * 1.2));
+  c = mix(c, SAND, 1 - smooth(1.8 + south * 3.6, 3 + south * 4, h + noise(x / 9, z / 9) * 1.2 + (fbm(x / 24 + 8, z / 24, 3) - 0.35) * 5 * south));
   if (h < 0.5) c = mix(c, SEA, smooth(0, -14, h));
   const mount = 1 - smooth(PEAK.r * 0.8, PEAK.r * 1.2, Math.hypot(x - PEAK.x, z - PEAK.z));
   c = mix(c, ROCK, Math.max(smooth(0.5, 0.85, slope), mount * smooth(45, 80, h + noise(x / 14, z / 14) * 14)));
