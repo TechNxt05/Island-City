@@ -1,5 +1,6 @@
 import { BEACON, NEON_ROW, OLD_TOWN, inNeonRow, inOldTown } from './quarters';
 import type { V2 } from '../core/math';
+import { NESTS } from '../game/nestRules';
 import { HAL, HAL_PLACES, lifted, POOLS as HAL_POOLS, hal, halRegion, inHal, inNacre } from '../resort/isleplan';
 import { GANGWAY, SHIP, SHIP_POOL, aboard, onShip } from '../resort/plan';
 import { LAND_PLACES, landAt, landLake, landPool } from '../lands/lands';
@@ -163,6 +164,7 @@ export const PLACES: Place[] = [
   { id: 'skyline', name: 'Skyline rooftop pool', x: 0, z: 291, yaw: Math.PI, icon: 'glass' }, { id: 'rail1', name: 'Foundry Street station', x: 565, z: 190.2, yaw: Math.PI, icon: 'train' }, { id: 'rail2', name: 'Harbour Road station', x: 715, z: 469.8, yaw: 0, icon: 'train' },
   { id: 'skydive', name: 'Skydive Island City', x: -545, z: 105, yaw: 0, icon: 'chute' }, { id: 'paraglide', name: 'Ember Paragliding', x: -165, z: -722, yaw: 0, icon: 'chute' }, { id: 'surfshack', name: 'Surf Shack', x: -20, z: 838, yaw: 0, icon: 'wave' }, { id: 'divecentre', name: 'Dive Centre', x: -160, z: 838, yaw: 0, icon: 'fish' }, { id: 'jetski', name: 'Jet Ski Hire', x: 262, z: 838, yaw: 0, icon: 'wave' },
   ...HOMES.map((h) => ({ id: h.id, name: h.name, x: h.x, z: h.z + (h.id === 'palace' ? 6.6 : 1.8), yaw: 0, icon: 'home' })),
+  ...NESTS.map((n) => ({ id: n.id, name: n.name, x: n.x, z: n.z, yaw: n.yaw, icon: 'home' })),
   { id: 'cricket', name: 'Island Cricket Ground', x: -198, z: 588, yaw: Math.PI, icon: 'ball' }, { id: 'football', name: 'Harbour Football Park', x: 231, z: 512, yaw: HP, icon: 'ball' }, { id: 'tennis', name: 'Centre Court', x: 398, z: 135, yaw: Math.PI, icon: 'ball' }, { id: 'tower', name: 'Aurora Tower', x: TOWER.x, z: TOWER.z + 9, yaw: Math.PI, icon: 'tower' },
   ...VIEWS.filter((v) => v.y == null).map((v) => ({ id: v.id, name: v.name, x: v.x, z: v.z, yaw: v.yaw, icon: 'eye' })), { id: 'cable', name: 'Alba cable car', x: CABLE.stop.x, z: CABLE.stop.z, yaw: 0.4, icon: 'cable' }, { id: 'cruise', name: 'Cruise ship Aurelia', x: GANGWAY.x, z: GANGWAY.z - 2, yaw: 0, icon: 'boat' },
 ];

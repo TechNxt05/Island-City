@@ -30,6 +30,7 @@ import { Statics, TREE_LOD } from '../world/statics';
 import { SLAB, buildAvenue, buildCity } from '../world/city';
 import { Neon } from '../world/neon';
 import { Ambient } from './ambient';
+import { Nests } from './nests';
 import { buildLandmarks } from '../world/landmarks';
 import { buildNature } from '../world/nature';
 import { SEASONS, Sky, forecast, inSeason, seasonAt } from '../world/sky';
@@ -125,7 +126,7 @@ export class Game {
     this.scene.skipFrustumClipping = false; progress(0.94, 'Drawing the map'); await tick(); await this.wire(); progress(0.97, 'Warming up'); await tick(); await this.warm(); progress(1, 'Ready');
   }
   /** Aircraft and boats arrive while the title screen is up, so the first download stays small. Simple shapes stand in if they fail. */
-  private craft = Promise.resolve(); private neon!: Neon; private ambient = new Ambient(this);
+  private craft = Promise.resolve(); private neon!: Neon; private ambient = new Ambient(this); nests = new Nests(this);
   decor: Decor | null = null;
   fetchMore() { this.decor = new Decor(this.scene, !this.preset.detail); void this.cast.want(this.state.d.skin).then((ok) => { if (ok) { this.player.setSkin(this.state.d.skin); /* prepared now, so nobody is missing when the wardrobe opens */ const m = this.player.char.mesh; void m.material?.forceCompilationAsync(m).catch(() => {}); } this.cast.more(); }); this.craft = loadPack('craft').catch((e) => console.warn('Detailed aircraft and boats did not load', e)); void this.craft.then(() => loadPack('sealife')).then(() => { this.sealife = new SeaLife(this); }).catch((e) => console.warn('Sea life did not load', e)); }
   /** Creates every gameplay system once the world exists. */
@@ -201,7 +202,7 @@ export class Game {
   private nearT = 0;
   private furnish(dt: number) { const d = this.decor; if (!d) return; const r = this.inside?.room; if (r) { const p = this.player.pos; d.update(dt, this.level, p.x - r.x < -9.6 && p.z < -2.6); return; } if ((this.nearT -= dt) > 0) return; this.nearT = 0.7; const f = this.focus; /* the two nearest, as many as are kept */ for (const [id] of DOORS.map(([id, at]): [string, number] => { const q = placeById(at); return [id, Math.hypot(q.x - f.x, q.z - f.z)]; }).filter((q) => q[1] < 75).sort((a, b) => a[1] - b[1]).slice(0, 2)) if (!d.has(id)) { void d.want(id); break; } }
   goOut(p: V3, yaw: number) { this.inside = null; this.level = 0; this.sky.storey = 0; this.sky.indoor = false; this.roomLight(null); this.player.teleport(p, yaw); this.camera.yaw = yaw; this.camera.cut(); }
-  enterRoom(id: string, out?: V3) { const r = ROOMS[id], pl = this.player, was = this.inside, back = out ?? was?.back ?? { ...pl.pos }, yaw = out ? Math.PI : was?.yaw ?? pl.yaw; const wait = this.decor && DRESSED.includes(id) && !this.decor.has(id) ? Promise.race([this.decor.want(id), new Promise<void>((k) => setTimeout(k, 40000))]) : undefined; void this.hud.fade('', wait ? DOORS.find((q) => q[0] === id)?.[2] ?? placeById(id).name : '', wait ? 'Opening the doors' : '', () => { /* never open a door onto nothing */ if (wait && !this.decor?.has(id)) return this.toast('The door is stuck. Check your connection and try again.', 'bad'); this.inside = { room: r, back, yaw }; this.level = 0; this.sky.storey = 0; pl.teleport({ x: r.x, y: r.y + 0.05, z: r.hz ? r.exit.z - (id === 'jail' ? 3.8 : 2) : r.z + 1.4 }, Math.PI); this.camera.yaw = Math.PI; this.sky.indoor = true; this.roomLight(r); this.camera.cut(); }, 0, wait); }
+  enterRoom(id: string, out?: V3) { const r = ROOMS[id], pl = this.player, was = this.inside, back = out ?? was?.back ?? { ...pl.pos }, yaw = out ? Math.PI : was?.yaw ?? pl.yaw; const wait = this.decor && DRESSED.includes(id) && !this.decor.has(id) ? Promise.race([this.decor.want(id), new Promise<void>((k) => setTimeout(k, 40000))]) : undefined; void this.hud.fade('', wait ? DOORS.find((q) => q[0] === id)?.[2] ?? placeById(id).name : '', wait ? 'Opening the doors' : '', () => { /* never open a door onto nothing */ if (wait && !this.decor?.has(id)) return this.toast('The door is stuck. Check your connection and try again.', 'bad'); if (id === 'nest') this.nests.arrive(); this.inside = { room: r, back, yaw }; this.level = 0; this.sky.storey = 0; pl.teleport({ x: r.x, y: r.y + 0.05, z: r.hz ? r.exit.z - (id === 'jail' ? 3.8 : 2) : r.z + 1.4 }, Math.PI); this.camera.yaw = Math.PI; this.sky.indoor = true; this.roomLight(r); this.camera.cut(); }, 0, wait); }
   leaveRoom() { const i = this.inside; if (!i) return; void this.hud.fade('', '', '', () => { this.inside = null; this.sky.indoor = false; this.roomLight(null); this.player.teleport(i.back, i.yaw + Math.PI); this.camera.cut(); if (i.room.id === 'jail' && this.life.unlocked) this.life.hot(2); }, 0); }
   holdWeather(s: number) { this.weatherT = s; }
   sleep() { void this.hud.fade('', 'Good night', 'Your progress has been saved.', () => { this.life.pass((32 - this.sky.hour) % 24); this.sky.hour = 8; this.player.health = 100; this.rollWeather(); void this.save(); }, 900); }
@@ -246,7 +247,7 @@ export class Game {
       this.combat.update(dt); this.interact.update(); this.life.update(dt);
     } else this.hud.prompt = null;
     if (pl.air <= 0) this.hurt(dt * 18); if (veh?.dead && veh.kind === 'car' && veh.pos.y < 0) this.toggleVehicle(); if (!pl.dead && pl.health < 60 && this.time - this.hurtAt > 7) pl.health = Math.min(60, pl.health + dt * 4);
-    st.count('playtime', dt); if (veh) st.count('distance', Math.abs(veh.speed) * dt); this.story.update(dt); this.races.update(dt); this.jobs.update(dt); this.homes.update(dt); this.scenic.cable(dt); this.romance.walk(dt); this.garage.update(dt); this.showroom.update(dt); this.saveT -= dt; if (this.saveT <= 0) { this.saveT = 30; if (!this.inside) void this.save(); } this.weatherT -= dt; if (this.weatherT <= 0) this.rollWeather();
+    st.count('playtime', dt); if (veh) st.count('distance', Math.abs(veh.speed) * dt); this.story.update(dt); this.races.update(dt); this.jobs.update(dt); this.homes.update(dt); this.nests.update(); this.scenic.cable(dt); this.romance.walk(dt); this.garage.update(dt); this.showroom.update(dt); this.saveT -= dt; if (this.saveT <= 0) { this.saveT = 30; if (!this.inside) void this.save(); } this.weatherT -= dt; if (this.weatherT <= 0) this.rollWeather();
     if (this.inside) this.border.home = null; else { const f = this.focus, b = this.border; b.update(f.x, f.z); if (b.home != null) this.hud.warn('Open sea. Turning back to the island'); else if (b.near) this.hud.warn('Nothing but open sea ahead. Turn back'); }
     const goal = this.goals()[0]?.p ?? null; if (this.races.active) this.map.route = this.races.def!.line; else this.map.update(dt, goal); this.beacons(dt);
   }

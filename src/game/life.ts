@@ -34,7 +34,7 @@ export class Life {
   private people: Staff[] = []; private room = ''; private eventT = 60; private blockT = 8; private blocks: Vehicle[] = []; private guests: Person[] = []; private crate: InstancedMesh | null = null; private floor: InstancedMesh[] = []; private wasHit = false;
   constructor(private g: Game) { this.gangs = new Gangs(g); g.combat.sources.push(() => this.staff()); g.bus.on('crime', ({ type }) => { if (type === 'shots' && this.people.length && !this.home) { this.cower(); this.hot(2); } }); }
   /** Your own rooms and the great houses, where nobody gets hurt. */
-  private get home() { const id = this.g.inside?.room.id; return !id || id === 'home' || id === 'suite' || id === 'jail' || !!this.g.homes.find(id); }
+  private get home() { const id = this.g.inside?.room.id; return !id || id === 'home' || id === 'nest' || id === 'suite' || id === 'jail' || !!this.g.homes.find(id); }
   /** Everyone in the room gets down. */
   private cower() { for (const p of this.people) if (p.hp > 0 && p.clip !== 'crouch') { p.clip = 'crouch'; p.every = undefined; } }
   private staff(): Target[] { if (!this.g.inside || this.home) return []; return this.people.filter((p) => p.hp > 0).map((p) => ({ x: p.x, y: p.y, z: p.z, hurt: (dmg, d, how, _head, m): Outcome | void => { if (how === 'sleep') { p.hp = 0; p.clip = ''; p.c.act('die', 1); return 'ko'; } p.hp -= dmg; const o = p.r.take(p, p.hp, m?.poise ?? 45, { x: d.x * 0.6, z: d.z * 0.6 }, m?.high ?? false); if (o === 'ko') { p.clip = ''; this.g.bus.emit('ko', { at: { x: p.x, y: p.y, z: p.z }, cop: false }); } this.cower(); this.hot(how === 'shot' ? 3 : 1); return o; } })); }
@@ -91,7 +91,7 @@ export class Life {
       case 'cell': return this.unlocked ? null : { text, run: () => this.play(new Timing('Cell lock', 4, 0.6, 0.16, 3), (ok) => { if (ok) { this.unlocked = true; g.player.teleport({ x: at.x, y: g.inside!.room.y + 0.05, z: at.z + 2 }, 0); g.toast('The cell is open. Get to the door.', 'good'); } else { g.toast('A guard heard you', 'bad'); this.sentence(3); g.leaveRoom(); } }) };
     } return null;
   }
-  private gym(s: Skill, name: string, text: string): Option { const g = this.g, l = this.l; return { text, run: () => { if (!ready(l, 'gym')) return g.toast('Your muscles need a rest. Come back in a few hours.', 'info'); if (!g.state.spend(20)) return g.toast('Not enough money', 'bad'); this.play(new Timing(name, 8, 0.6, 0.2, 4), (ok) => { waitFor(l, 'gym', 6); this.grow(s, ok ? 9 : 4); g.toast(ok ? 'Great session' : 'You did what you could', ok ? 'good' : 'info'); g.save(); }); } }; }
+  private gym(s: Skill, name: string, text: string): Option { const g = this.g, l = this.l; return { text, run: () => { if (!ready(l, 'gym')) return g.toast('Your muscles need a rest. Come back in a few hours.', 'info'); if (g.inside?.room.id !== 'nest' && !g.state.spend(20)) return g.toast('Not enough money', 'bad'); this.play(new Timing(name, 8, 0.6, 0.2, 4), (ok) => { waitFor(l, 'gym', 6); this.grow(s, ok ? 9 : 4); g.toast(ok ? 'Great session' : 'You did what you could', ok ? 'good' : 'info'); g.save(); }); } }; }
 
   // ---- Hold-ups ----------------------------------------------------------
   private holdOption(kind: LootKind, key: string, text: string, at: Spot): Option {

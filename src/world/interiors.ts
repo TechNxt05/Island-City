@@ -27,17 +27,18 @@ export const ROOMS: Record<string, Room> = {
   gym: { id: 'gym', x: 4100, y: Y, z: 0, hx: 10, hz: 8, h: 2.2, exit: { x: 4100, z: 7 }, spots: [{ x: 4094.2, z: -2.6, id: 'lift', text: 'Lift weights ($20)' }, { x: 4106, z: -0.8, id: 'run', text: 'Use the treadmill ($20)' }, { x: 4100, z: -3.4, id: 'bag', text: 'Hit the bag ($20)' }], people: [{ x: 7.6, z: 1.6, yaw: 1.57, skin: 'male-e', v: 2, clip: 'jog' }, { x: -4.6, z: 4.2, yaw: 1.2, skin: 'female-d', v: 2, every: 'cross' }] },
   suite: { id: 'suite', x: 4300, y: Y, z: 0, hx: 12, hz: 9, h: 2, exit: { x: 4300, z: 8 }, spots: [{ x: 4294, z: -5.4, id: 'sleep', text: 'Sleep and save' }, { x: 4289.8, z: 3.6, id: 'wardrobe', text: 'Change clothes' }, { x: 4295, z: 7.7, id: 'lift', text: 'Take the lift to your garage' }] },
   showroom: { id: 'showroom', x: 4400, y: Y, z: 0, hx: 15, hz: 11, h: 2.5, exit: { x: 4400, z: 10 }, spots: [{ x: 4406.4, z: 9.4, id: 'up', text: 'Take the lift up' }] },
+  nest: { id: 'nest', x: 3300, y: Y, z: 0, hx: 10.5, hz: 6.5, h: 1.45, exit: { x: 3300, z: 5.6 }, spots: [] },
   jail: { id: 'jail', x: 4200, y: Y, z: 0, hx: 8, hz: 6, h: 1.95, exit: { x: 4204.6, z: 5 }, spots: [{ x: 4197.4, z: 1.6, id: 'cell', text: 'Pick the cell lock' }], people: [{ x: 3.4, z: -3.4, yaw: -1.2, skin: 'men/Police' }] },
 };
 Object.assign(ROOMS, TALL);
 /** Floor, walls and trim of the bank, seen until its furnishing has loaded. */
 const LOOK: [RGB, RGB, RGB] = [[214, 206, 190], [232, 226, 212], [120, 92, 50]];
 /** Lamp colour and brightness of each room. */
-export const MOOD: Record<string, [number, number, number, number]> = { diner: [1, 0.97, 0.92, 1.22], clothes: [1.02, 0.99, 0.97, 1.32], store: [1.02, 0.97, 0.86, 1.26], gym: [1, 0.88, 0.78, 1.4], jail: [1, 0.92, 0.84, 1.16], club: [0.62, 0.4, 1, 0.8], casino: [1, 0.9, 0.72, 1.12], bar: [1, 0.93, 0.82, 1.12], home: [1, 0.95, 0.85, 1.36], suite: [1, 0.93, 0.88, 1.08], showroom: [1, 1, 1, 1.36], jewel: [1.02, 0.98, 1.06, 1.42] };
+export const MOOD: Record<string, [number, number, number, number]> = { diner: [1, 0.97, 0.92, 1.22], clothes: [1.02, 0.99, 0.97, 1.32], store: [1.02, 0.97, 0.86, 1.26], gym: [1, 0.88, 0.78, 1.4], jail: [1, 0.92, 0.84, 1.16], club: [0.62, 0.4, 1, 0.8], casino: [1, 0.9, 0.72, 1.12], bar: [1, 0.93, 0.82, 1.12], home: [1, 0.95, 0.85, 1.36], nest: [1, 0.95, 0.86, 1.3], suite: [1, 0.93, 0.88, 1.08], showroom: [1, 1, 1, 1.36], jewel: [1.02, 0.98, 1.06, 1.42] };
 export function buildInteriors(s: Statics) {
   buildTall(s);
   for (const r of Object.values(ROOMS)) {
-    if (r.floors) continue;
+    if (r.floors || r.id === 'nest') continue; /* a home of your own is built when you walk in */
     /* furnished by decor.ts: only what you stand on and bump into is built here */ if (FURNISHED[r.id]) { const hx = r.hx!, hz = r.hz!, h = r.h!, P = s.phys; P.box(r.x, Y - 0.5, r.z, hx, 0.5, hz); P.box(r.x, Y + h * 2 + 0.2, r.z, hx, 0.2, hz); for (const [a, b, c, d] of [[0, -hz, hx, 0.2], [0, hz, hx, 0.2], [-hx, 0, 0.2, hz], [hx, 0, 0.2, hz]]) P.box(r.x + a, Y + h, r.z + b, c, h, d); for (const q of solidsOf(FURNISHED[r.id])) P.box(r.x + q.x, Y + q.y + q.h / 2, r.z + q.z, q.hx, q.h / 2, q.hz, q.yaw); continue; }
     const { x, z } = r, hx = r.hx!, hz = r.hz!, h = r.h!, [floor, wall, trim] = LOOK, g = s.near(x, z), b = (dx: number, y: number, dz: number, a: number, c: number, e: number, col: RGB) => g.box(x + dx, Y + y, z + dz, a, c, e, col);
     s.solid(x, Y - 0.5, z, hx, 0.5, hz, floor); s.solid(x, Y + h * 2 + 0.2, z, hx, 0.2, hz, [244, 244, 244]); for (const [a, c, e, f] of [[0, -hz, hx, 0.2], [0, hz, hx, 0.2], [-hx, 0, 0.2, hz], [hx, 0, 0.2, hz]]) { s.solid(x + a, Y + h, z + c, e, h, f, wall); b(a, 0.12, c, e + 0.04, 0.12, f + 0.04, trim); }

@@ -9,6 +9,7 @@ import { isOpen, opens } from './underworld';
 import type { SportId } from './sportRules';
 import { WEAPONS } from './weapons';
 import { dist2 } from '../core/math';
+import { nestById } from './nestRules';
 
 interface Option { text: string; run: () => void }
 /** Works out what the E key does where the player stands. */
@@ -21,6 +22,7 @@ export class Interact {
     const sport = { skydive: 'sky', paraglide: 'para', surfshack: 'surf', divecentre: 'dive', jetski: 'ski' }[p.id] as SportId | undefined; if (sport) return v ? null : ok({ text: p.name, run: () => g.sports.menu(sport) });
     if (p.id === 'cricket' || p.id === 'football' || p.id === 'tennis') { const id = p.id; return v ? null : ok({ text: p.name, run: () => g.sports.match.menu(id) }); } if (p.id === 'tower') return v ? null : ok({ text: 'Take the tower lift', run: () => g.scenic.tower(0) });
     const look = g.scenic.view(p.id); if (look) return v ? null : ok({ text: look.name, run: () => g.scenic.menu(look) }); if (p.id === 'cable') return v ? null : ok({ text: 'Ride the cable car', run: () => g.scenic.board(0) });
+    const nest = nestById(p.id); if (nest) return v ? null : ok({ text: nest.name, run: () => g.nests.menu(nest) });
     const great = g.homes.find(p.id); if (great) return v ? null : ok({ text: great.name, run: () => g.homes.menu(great) });
     if (p.id.startsWith('hal')) return v || !g.resort.halcyon ? null : p.id === 'haldock' ? { text: 'Halcyon Isle', run: () => g.resort.halcyon!.dock() } : { text: p.name, run: () => g.resort.halcyon!.menu(PARKS.find((q) => 'hal' + q.id === p.id)) };
     if (p.id.startsWith('vey')) return v || !g.resort.veyra ? null : { text: p.name, run: () => g.resort.veyra!.menu(VEY_SPOTS.find((q) => 'vey' + q.id === p.id)) };
@@ -53,7 +55,7 @@ export class Interact {
   private roof(): Option | null { const g = this.g, p = g.player.pos; if (g.player.vehicle || Math.abs(p.y - ROOF.y) > 3 || dist2(p.x, p.z, ROOF.x + ROOF.lift.x, ROOF.z + ROOF.lift.z) > 2.4) return null; return { text: 'Take the lift down', run: () => this.lift(false) }; }
   private lift(up: boolean) { const g = this.g; g.audio.click(); void g.hud.fade('', up ? 'Skyline rooftop' : 'Street level', '', () => { if (up) g.player.teleport({ x: ROOF.x + ROOF.lift.x - 1, y: ROOF.y + 0.1, z: ROOF.z + ROOF.lift.z }, -Math.PI / 2); else g.player.teleport({ x: 0, y: g.groundAt(0, 290) + 0.1, z: 290 }, Math.PI); g.camera.cut(); }, 500); }
   private room(): Option | null {
-    const g = this.g, i = g.inside!, r = i.room, p = g.player.pos, s = r.spots.find((q) => (q.f ?? 0) === g.level && dist2(q.x, q.z, p.x, p.z) < 2.2); if (!g.level && dist2(r.exit.x, r.exit.z, p.x, p.z) < 1.6 && (r.id !== 'jail' || g.life.unlocked)) return { text: 'Leave', run: () => g.leaveRoom() }; const car = r.id === 'showroom' ? g.showroom.option() : null; if (car) return car; if (!s) return null;
+    const g = this.g, i = g.inside!, r = i.room, p = g.player.pos, s = r.spots.find((q) => (q.f ?? 0) === g.level && dist2(q.x, q.z, p.x, p.z) < 2.2); if (!g.level && dist2(r.exit.x, r.exit.z, p.x, p.z) < 1.6 && (r.id !== 'jail' || g.life.unlocked)) return { text: 'Leave', run: () => g.leaveRoom() }; if (r.id === 'nest') return g.nests.option(); const car = r.id === 'showroom' ? g.showroom.option() : null; if (car) return car; if (!s) return null;
     const pay = (n: number, hp: number, msg: string) => { if (g.player.health >= 100) return g.toast('You are already in good shape', 'info'); if (!g.state.spend(n)) return g.toast('Not enough money', 'bad'); g.player.health = Math.min(100, g.player.health + hp); g.audio.cash(); g.toast(msg, 'good'); };
     if (s.id === 'floors') return { text: s.text, run: () => g.menus.choose('Which floor?', r.floors!.map((f, i) => ({ name: `${i ? 'Floor ' + i : 'Ground floor'}: ${f.name}`, note: i === g.level ? 'You are here' : f.about, run: () => { if (i !== g.level) g.liftTo(i); } })).concat(((h) => (h ? [{ name: 'Roof terrace', note: 'The party is up here', run: () => g.homes.up(h) }] : []))(g.homes.find(r.id)))) };
     if (g.homes.find(r.id)) { const o = g.homes.spot(r.id, s.id, s.text); if (o) return o; }
