@@ -91,7 +91,7 @@ export class Character extends Animated {
   private wink = 1 + Math.random() * 3; private gaze = 0; private aim2: [number, number] = [0, 0]; private say = Math.random() * 9;
   /** Blinks, glances about, and moves the jaw while talking. */
   private live(dt: number) {
-    const m = this.mood; this.wink -= dt; if (this.wink < -0.17) this.wink = Math.random() < 0.15 ? 0.12 : 1.8 + Math.random() * 3.8; const w = this.wink < 0 ? Math.sin((-this.wink / 0.17) * Math.PI) : 0; /* rested eyes are open a little wider than the scan */ m.shut = /^die/.test(this.current) ? 1 : -0.16 + w * 1.16; this.gaze -= dt; if (this.gaze < 0) { this.gaze = 0.6 + Math.random() * 2.4; const still = Math.random() < 0.55; this.aim2 = this.regard && Math.random() < 0.8 ? [(Math.random() - 0.5) * 0.06, 0] : still ? [0, 0] : [(Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.14]; if (!still && Math.random() < 0.3) this.wink = Math.min(this.wink, 0); }
+    const m = this.mood; this.wink -= dt; if (this.wink < -0.17) this.wink = Math.random() < 0.15 ? 0.12 : 1.8 + Math.random() * 3.8; const w = this.wink < 0 ? Math.sin((-this.wink / 0.17) * Math.PI) : 0; /* rested eyes are open a little wider than the scan */ m.shut = /^die/.test(this.current) ? 1 : Math.max(this.closed, -0.16 + w * 1.16); this.gaze -= dt; if (this.gaze < 0) { this.gaze = 0.6 + Math.random() * 2.4; const still = Math.random() < 0.55; this.aim2 = this.regard && Math.random() < 0.8 ? [(Math.random() - 0.5) * 0.06, 0] : still ? [0, 0] : [(Math.random() - 0.5) * 0.5, (Math.random() - 0.5) * 0.14]; if (!still && Math.random() < 0.3) this.wink = Math.min(this.wink, 0); }
     const k = Math.min(1, dt * 22); m.look[0] += (this.aim2[0] - m.look[0]) * k; m.look[1] += (this.aim2[1] - m.look[1]) * k; this.say += dt; const s = this.say, talk = this.current === 'talk' ? Math.max(0, Math.sin(s * 11) * 0.6 + Math.sin(s * 17.3) * 0.4) * (Math.sin(s * 1.7) > -0.55 ? 0.07 : 0) : 0; m.jaw += (talk - m.jaw) * Math.min(1, dt * 18); m.brow += ((this.current === 'talk' ? Math.max(0, Math.sin(s * 2.3)) * 0.0016 : 0) - m.brow) * Math.min(1, dt * 6);
   }
   private close = true; override lift = 0.2;
@@ -106,7 +106,8 @@ export class Character extends Animated {
   private bearing(p: Pose) {
     const [f, s] = this.lean, [y, n] = this.neck; const on = (r: RegExp) => Uint8Array.from(this.rigData.file.bones, (b) => (r.test(b) ? 1 : 0)), B = (this.bones ??= [on(/^(?!.*(Leg|Foot))/), on(/Neck|Head/), on(/^Head$/), on(/^Hips$/), on(/^(Abdomen|Torso)$/)]);
     if (Math.abs(f) + Math.abs(s) > 0.003) { tilt(p, f, B[0]); sway(p, s, B[0]); tilt(p, -f * 0.7, B[1]); } if (Math.abs(y) + Math.abs(n) > 0.004) { twist(p, y * 0.4, B[1]); twist(p, y * 0.6, B[2]); tilt(p, n * 0.8, B[2]); }
-    if (this.close && this.sway && this.current === 'walk') { const h = Math.max(-0.075, Math.min(0.075, this.lifted(p) * this.sway)); sway(p, h, B[3]); sway(p, -h * 0.45, B[4]); }
+    if (this.close && this.sway && this.current === 'walk') { const h = Math.max(-0.075, Math.min(0.075, this.lifted(p) * this.sway)); sway(p, h, B[3]); sway(p, -h * 0.45, B[4]); } if (this.clasp) this.reach(p, this.clasp.side, this.clasp.at);
   }
+  /** One hand held out to somebody, in metres from the feet. */ clasp: { side: 'L' | 'R'; at: [number, number, number] } | null = null; /** Eyes closed, from 0 to 1. */ closed = 0;
   /** How much the hips swing in a walk. */ sway = 0;
 }

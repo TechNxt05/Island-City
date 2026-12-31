@@ -12,5 +12,7 @@ export class Wheel {
     const legs = bank.instance('wheelLegs', (g) => { for (const s of [-1, 1]) for (const z of [-2, 2]) { const a = s * 0.36; g.box(s * 3, H / 2, z, 0.22, H * 0.54, 0.22, [70, 72, 84], { q: { x: 0, y: 0, z: Math.sin(a / 2), w: Math.cos(a / 2) } }); } }); legs.position.set(X, Y, Z);
     for (let i = 0; i < N; i++) { const c = COL[i % 4]; this.pods.push(bank.instance('wheelPod' + (i % 4), (g) => { g.box(0, -1.5, 0, 0.95, 0.5, 0.85, c); g.box(0, -0.15, 0, 1.05, 0.09, 0.95, c); for (const x of [-0.85, 0.85]) for (const z of [-0.75, 0.75]) g.box(x, -0.6, z, 0.05, 0.5, 0.05, [70, 72, 84]); })); }
   }
+  /** Where a cabin hangs at a time. */
+  pod(t: number, i: number) { const b = t * 0.11 + (i / N) * 6.2832; return { x: X + Math.cos(b) * R, y: Y + H + Math.sin(b) * R, z: Z }; }
   update(t: number, far: boolean) { const a = t * 0.11; for (const m of [this.rim, ...this.pods]) if (m.isEnabled() === far) m.setEnabled(!far); if (far) return; this.rim.rotation.z = a; this.pods.forEach((p, i) => { const b = a + (i / N) * 6.2832; p.position.set(X + Math.cos(b) * R, Y + H + Math.sin(b) * R, Z); }); }
 }

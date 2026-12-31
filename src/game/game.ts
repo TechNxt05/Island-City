@@ -8,6 +8,7 @@ import { PADS, onDrive } from '../world/layout';
 import { buildHomes } from '../world/homes';
 import { Homes } from './homes';
 import { Scenic } from './scenic';
+import { Romance } from './romance';
 import { buildAlps } from '../world/alps';
 import { buildArenas, FLOOD } from '../world/arenas';
 import { Grass } from '../world/grass';
@@ -92,7 +93,7 @@ import { PAINTS, TRAFFIC } from '../entities/vehicleDefs';
 const tick = () => new Promise((r) => setTimeout(r, 0));
 export class Game {
   engine: Engine; scene: Scene; mats!: Mats; phys!: Physics; bank!: Bank; cast!: Cast; fx!: Fx; sky!: Sky; water!: Water; wakes!: Wakes; sealife: SeaLife | null = null; player!: Player; camera!: CameraRig; input: Input; fleet!: Fleet; bus = new Bus();
-  private line!: Line; rail!: Rail; state!: State; traffic!: Traffic; peds!: Peds; paths = new Paths(this); police!: Police; races!: Races; combat!: Combat; isle!: Isle; life!: Life; drops = new Drops(this); riders = new Riders(this); cabin = new Cabin(this); homes = new Homes(this); scenic = new Scenic(this); lifeMenus!: LifeMenus; /** The ring of weapons. */ arsenal!: Arsenal; private cellSet!: Set<AbstractMesh>; story!: Story; jobs!: Jobs; garage!: Garage; showroom = new Showroom(this); sports = new Sports(this); interact!: Interact; audio!: Sound; map!: GameMap; hud!: Hud; touch!: Touch; menus!: Menus; signals!: Signals; glow!: Glow; wheel!: Wheel; markers!: Markers;
+  private line!: Line; rail!: Rail; state!: State; traffic!: Traffic; peds!: Peds; paths = new Paths(this); police!: Police; races!: Races; combat!: Combat; isle!: Isle; life!: Life; drops = new Drops(this); riders = new Riders(this); cabin = new Cabin(this); homes = new Homes(this); scenic = new Scenic(this); romance = new Romance(this); lifeMenus!: LifeMenus; /** The ring of weapons. */ arsenal!: Arsenal; private cellSet!: Set<AbstractMesh>; story!: Story; jobs!: Jobs; garage!: Garage; showroom = new Showroom(this); sports = new Sports(this); interact!: Interact; audio!: Sound; map!: GameMap; hud!: Hud; touch!: Touch; menus!: Menus; signals!: Signals; glow!: Glow; wheel!: Wheel; markers!: Markers;
   /** Vehicles that clean-up must leave alone. */
   reserved = new Set<Vehicle>(); inside: { room: Room; back: V3; yaw: number } | null = null; started = false; startedAt = 0; frozen = false; lastAggro = -99; debug = new URLSearchParams(location.search).has('debug');
   onRecord: ((race: string, value: number) => void) | null = null; hasSave = false; private gems: { m: AbstractMesh; y: number }[] = []; private chute: AbstractMesh | null = null; private hurtAt = -99; private saveT = 30; private weatherT = 200; busy = false; private titleAt: V3 = { x: 0, y: 7, z: 190 };
@@ -215,7 +216,7 @@ export class Game {
   hurt(n: number, attack = false, melee = false) { const pl = this.player; if (pl.dead || !this.started) return; if (attack) n = this.combat.soften(n, melee); if (n <= 0) return; pl.health = Math.max(0, pl.health - n); this.hurtAt = this.time; this.hud.flash(); if (pl.health <= 0) { pl.dead = true; this.bus.emit('wasted', undefined); void this.wasted(); } }
 
   /** Ends whatever the player was doing, before moving them elsewhere. */
-  private interrupt(why: string) { this.story.run?.fail(why); this.story.update(0); if (this.races.active) this.races.stop(); this.sports.stop(); this.scenic.reset(); this.jobs.cancel(); this.life.endJob(false, ''); this.police.clear(); this.bus.emit('wanted', 0); }
+  private interrupt(why: string) { this.story.run?.fail(why); this.story.update(0); if (this.races.active) this.races.stop(); this.sports.stop(); this.scenic.reset(); this.romance.reset(); this.jobs.cancel(); this.life.endJob(false, ''); this.police.clear(); this.bus.emit('wanted', 0); }
   private respawn(place: string) { const p = placeById(place), pl = this.player; if (pl.vehicle) { const v = pl.vehicle; v.driver = 'none'; pl.vehicle = null; } pl.dead = false; pl.health = 100; pl.air = pl.stamina = 1; pl.chute = false; pl.stun = 0; pl.crouch = false; this.combat.holster(); pl.leave({ x: p.x, y: this.groundAt(p.x, p.z) + 0.1, z: p.z }, 0); this.camera.cut(); void this.save(); }
   private async wasted() { if (this.busy) return; this.busy = true; const st = this.state, fate = this.fate; this.fate = null; st.count('wasted'); this.audio.lose(); await new Promise((r) => setTimeout(r, fate ? 2600 : 1500)); const bill = Math.min(st.money, 100 + Math.round(st.money * 0.04)); await this.hud.fade('dead', fate?.title ?? 'Wasted', fate ? `${fate.text}${bill ? `. Hospital bill $${bill}` : ''}` : bill ? `Hospital bill $${bill}` : 'The hospital treated you for free', () => { const isle = this.isle.here; this.interrupt('You did not make it'); st.lose(bill); this.respawn(isle ? 'dinocentre' : 'hospital'); }, 1900); this.busy = false; }
   private async busted() { if (this.busy || this.player.dead) return; this.busy = true; const st = this.state, stars = this.police.wanted.stars, jail = stars >= 3, f = jail ? 0 : fine(Math.max(1, stars), st.money); st.count('busted'); this.audio.lose(); this.frozen = true; await this.hud.fade('bust', 'Busted', jail ? 'They are taking you in' : `Fine $${f}`, () => { this.frozen = false; this.interrupt('You were arrested'); st.lose(f); this.respawn('police'); }, 1900); this.busy = false; if (jail) this.lifeMenus.jail(stars); }
@@ -234,7 +235,7 @@ export class Game {
   /** Everything that happens on top of the physics, once per frame. */
   private play(dt: number) {
     const i = this.input, pl = this.player, veh = pl.vehicle, st = this.state;
-    if (!this.inside && !this.busy && this.scenic.update(dt)) this.hud.prompt = null;
+    if (!this.inside && !this.busy && (this.romance.update(dt) || this.scenic.update(dt))) this.hud.prompt = null;
     else if (!this.inside && !this.busy && this.sports.update(dt)) { if (i.hit('camera')) this.camera.mode ^= 1; }
     else if (!pl.dead && !this.busy) {
       if (i.hit('jump')) this.jumpHeld = true; if (i.hit('enter') && !this.inside && !this.races.active && !pl.carried) this.toggleVehicle(); if (i.hit('camera')) this.nextView(); if (i.hit('shoulder')) { this.camera.side *= -1; } if (i.hit('phone') && !this.inside && !this.races.active) { if (this.police.wanted.stars) this.toast('Lose the police first', 'bad'); else this.lifeMenus.phone(); }
@@ -242,7 +243,7 @@ export class Game {
       this.combat.update(dt); this.interact.update(); this.life.update(dt);
     } else this.hud.prompt = null;
     if (pl.air <= 0) this.hurt(dt * 18); if (veh?.dead && veh.kind === 'car' && veh.pos.y < 0) this.toggleVehicle(); if (!pl.dead && pl.health < 60 && this.time - this.hurtAt > 7) pl.health = Math.min(60, pl.health + dt * 4);
-    st.count('playtime', dt); if (veh) st.count('distance', Math.abs(veh.speed) * dt); this.story.update(dt); this.races.update(dt); this.jobs.update(dt); this.homes.update(dt); this.scenic.cable(dt); this.garage.update(dt); this.showroom.update(dt); this.saveT -= dt; if (this.saveT <= 0) { this.saveT = 30; if (!this.inside) void this.save(); } this.weatherT -= dt; if (this.weatherT <= 0) this.rollWeather();
+    st.count('playtime', dt); if (veh) st.count('distance', Math.abs(veh.speed) * dt); this.story.update(dt); this.races.update(dt); this.jobs.update(dt); this.homes.update(dt); this.scenic.cable(dt); this.romance.walk(dt); this.garage.update(dt); this.showroom.update(dt); this.saveT -= dt; if (this.saveT <= 0) { this.saveT = 30; if (!this.inside) void this.save(); } this.weatherT -= dt; if (this.weatherT <= 0) this.rollWeather();
     if (this.inside) this.border.home = null; else { const f = this.focus, b = this.border; b.update(f.x, f.z); if (b.home != null) this.hud.warn('Open sea. Turning back to the island'); else if (b.near) this.hud.warn('Nothing but open sea ahead. Turn back'); }
     const goal = this.goals()[0]?.p ?? null; if (this.races.active) this.map.route = this.races.def!.line; else this.map.update(dt, goal); this.beacons(dt);
   }
@@ -251,7 +252,7 @@ export class Game {
   /** What E does at a station or on a train. */
   trainOption() { return this.rail.option() ?? (this.isle.near ? this.isle.mono?.option() ?? null : null); }
   private beacons(dt: number) {
-    const m = this.markers, f = this.focus, got = this.state.d.treasure; m.begin(dt); if (!this.inside) {
+    const m = this.markers, f = this.focus, got = this.state.d.treasure; m.begin(dt); if (this.romance.active) { /* no markers in the picture on a date */ } else if (!this.inside) {
       if (!this.races.active && !this.story.run) for (const q of this.story.open) { const p = this.story.marker(q); if (dist2(p.x, p.z, f.x, f.z) < 220) m.beam({ x: p.x, y: this.groundAt(p.x, p.z), z: p.z }, 1.5, '#ffc94d', 7); }
       if (!this.races.active) for (const p of ALL_PLACES) if (dist2(p.x, p.z, f.x, f.z) < 110) m.beam({ x: p.x, y: this.groundAt(p.x, p.z), z: p.z }, 1.2, '#3fc1b0', 2.4);
       this.sports.marks(m); if (!this.sports.goal) for (const q of this.goals()) { const y = q.p.y ?? Math.max(0, this.groundAt(q.p.x, q.p.z)), at = { x: q.p.x, y, z: q.p.z }; if (q.ring) m.ring(at, q.r * 0.6, '#ff7a45', f); else if (dist2(at.x, at.z, f.x, f.z) < 600) m.beam(at, Math.min(q.r, 6) * 0.7, '#ff7a45', q.p.y != null ? 40 : 14); }
@@ -271,7 +272,7 @@ export class Game {
       { const eyes = this.started && this.camera.eyes, c = pl.char; c.headless = eyes && !this.studio; pl.face = eyes && !v && !pl.dead && !pl.carried && pl.aim == null ? this.camera.yaw : null; if (this.started && !v) c.setVisible(eyes || this.camera.gap > 0.95); if (v?.ride && c.riding) c.riding = eyes ? { ...v.ride, lean: Math.min(0.05, v.ride.lean) } : v.ride; for (const q of this.fleet.list) q.cabin = eyes && q === v; this.cabin.update(dt, eyes); if (eyes && v && !v.openTop) c.headless = true; }
       const eye = this.camera.eye; const fd = (f: { x: number; z: number }) => Math.hypot(f.x - eye.x, f.z - eye.z), fn = FLOOD.reduce((a, b) => (fd(b) < fd(a) ? b : a)), fl = fd(fn) < 420 ? fn : null; env.vec('eFlood', fl?.x ?? 0, fl?.z ?? 0, fl?.rx ?? 0, fl?.rz ?? 0); this.sky.underwater = eye.y < this.water.heightAt(eye.x, eye.z) - 0.05; this.cull(dt, eye); if (!this.started) this.sky.rate = 0; else this.sky.rate = 1 / 60; this.sky.update(dt, eye); this.water.update(dt, eye, this.sky); this.wakes.update(dt, eye); this.sealife?.update(this.paused ? 0 : dt, eye); env.vec('eMisc', this.time % 3600, eye.x, eye.z, TREE_LOD(this.preset.near)); this.grass?.update(eye); this.fx.update(dt, eye, this.inside ? 0 : this.sky.wet, this.sky.gale, this.sky.cold = clamp((heightAt(eye.x, eye.z) - 46) / 12, 0, 1)); this.pushed(eye); const lit = Math.round(this.sky.night * 48) / 50; if (lit !== this.mats.lights.level) { this.mats.lights.level = lit; this.mats.world.markDirty(true); } this.signals.update(this.time); this.wheel.update(this.time, Math.hypot(eye.x - 180, eye.z - 992) > this.sky.viewDist); this.glow.update(dt, eye, this.camera.yaw, this.sky.night, this.fleet.list, this.time); this.shadows(dt, this.started ? t : this.titleAt); if (this.started) this.hud.update(dt); this.audio.update(dt);
     }
-    if (this.studio) this.studioShot(dt); if (this.started) this.touch.update(); this.extras?.update(dt, this.player.vehicle && !this.inside && !this.paused ? Math.abs(this.player.vehicle.speed) : 0, heightAt(this.player.pos.x, this.player.pos.z), this.player.pos, !!this.studio); this.scene.render(); this.adapt(raw); this.input.endFrame();
+    if (this.studio) this.studioShot(dt); if (this.started) this.touch.update(); this.extras?.update(dt, this.player.vehicle && !this.inside && !this.paused ? Math.abs(this.player.vehicle.speed) : 0, heightAt(this.player.pos.x, this.player.pos.z), this.player.pos, !!this.studio); this.adapt(raw); /* before drawing: a new size empties the canvas, which would show as a dark flicker */ this.scene.render(); this.input.endFrame();
   }
   private soles = 1;
   /** Shoe prints on the beach. */

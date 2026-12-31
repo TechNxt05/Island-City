@@ -6,7 +6,7 @@ import { SubMesh } from '@babylonjs/core/Meshes/subMesh';
 import { BoundingInfo } from '@babylonjs/core/Culling/boundingInfo';
 import { Matrix, Mesh, Quaternion, TransformNode, Vector3, VertexBuffer, type Scene, type StandardMaterial } from '../gfx/babylon';
 import type { Casters } from '../gfx/casters';
-import { footAt, plant, Pose, RigData, mixPose, palette, pull, ride, sample, shoulder, tilt, strike, sway, twist, hipsAt, unpack, type Face, type Mood, type Outfit, type Ride, type RigFile, type Stance, type Strike } from './rig';
+import { footAt, reach, plant, Pose, RigData, mixPose, palette, pull, ride, sample, shoulder, tilt, strike, sway, twist, hipsAt, unpack, type Face, type Mood, type Outfit, type Ride, type RigFile, type Stance, type Strike } from './rig';
 
 /** Hands our own bone matrices to the engine instead of letting it animate bones one by one. */
 /** People and dinosaurs get the same bone count, so they share one shader and nothing has to compile during play. */
@@ -89,6 +89,8 @@ export class Animated {
   }
   /** The point of a stride, from 0 to 1, at which the left foot is furthest forward. */
   private lead(clip: string) { const k = this.skel + clip; let v = LEADS.get(k); if (v == null) { const d = this.rig.data, p = new Pose(d.n, !!d.get(this.skel).pos), L = d.length(clip, this.skel); let best = -9; v = 0; for (let i = 0; i < 24; i++) { sample(d, this.skel, clip, (i / 24) * L, true, p); const z = footAt(d, this.skel, p, 'L')[2]; if (z > best) { best = z; v = i / 24; } } LEADS.set(k, v); } return v; }
+  /** Puts one hand at a point in metres from the feet. */
+  protected reach(p: Pose, side: 'L' | 'R', at: [number, number, number]) { reach(this.rig.data, this.skel, p, side, at, this.root.scaling.x); }
   /** How much higher the left foot is than the right one, in the body's units. */
   protected lifted(p: Pose) { return footAt(this.rig.data, this.skel, p, 'L')[1] - footAt(this.rig.data, this.skel, p, 'R')[1]; }
   /** Plays once, then returns to normal animation. */
