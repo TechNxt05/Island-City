@@ -50,7 +50,7 @@ const C = (h: string) => Color3.FromHexString(h);
 // hour, zenith, horizon, sunlight, sun strength, ambient strength
 const KEYS: [number, Color3, Color3, Color3, number, number][] = [
   [0, C('#060a1c'), C('#121a33'), C('#8fa6dd'), 0.26, 0.44], [4.8, C('#0b1230'), C('#2a2c4e'), C('#8fa6dd'), 0.24, 0.44], [6.1, C('#3d5b97'), C('#f3a77c'), C('#ffb27a'), 0.55, 0.5],
-  [7.6, C('#3f83cf'), C('#c9dcea'), C('#ffe6c2'), 1.0, 0.62], [12, C('#2f78cf'), C('#bcdcf0'), C('#fff6e4'), 1.15, 0.68], [16.8, C('#3a7bc6'), C('#d6dfe2'), C('#ffeac8'), 1.05, 0.64],
+  [7.6, C('#3f83cf'), C('#cbdbe6'), C('#ffe2b8'), 1.14, 0.56], [12, C('#2f78cf'), C('#bfd9ea'), C('#fff0d8'), 1.32, 0.6], [16.8, C('#3a7bc6'), C('#d6dde0'), C('#ffe2b8'), 1.2, 0.56],
   [18.6, C('#3a4f92'), C('#ff9a62'), C('#ff9a58'), 0.7, 0.5], [19.7, C('#1a2450'), C('#5d4a6e'), C('#c58fb0'), 0.25, 0.38], [21, C('#070c22'), C('#141d3a'), C('#8fa6dd'), 0.26, 0.44], [24, C('#060a1c'), C('#121a33'), C('#8fa6dd'), 0.26, 0.44],
 ];
 export type Weather = 'clear' | 'cloudy' | 'rain' | 'storm' | 'fog' | 'snow';
@@ -100,7 +100,7 @@ export class Sky {
   private mood(top: Color3, hor: Color3, sun: Color3) {
     const h = this.hour, gold = Math.max(1 - Math.abs(h - 6.6) / 1.5, 1 - Math.abs(h - 18.3) / 1.7, 0) * (1 - this.rainT), n = this.night, r = this.rainT, wet = this.indoor || this.underwater ? 0 : this.wet * (1 - this.flurry);
     env.color('eTop', top); env.color('eHor', hor, this.indoor || this.underwater || !this.detail ? 0 : clamp(1 - Math.abs(this.cloud - 0.42) * 1.5, 0, 1) * (1 - r) * (1 - this.haze)); env.vec('eSnow', this.indoor || this.underwater ? 0 : this.cover, this.detail && this.glint ? 1 : 0, this.season); env.sun(this.dir, n); env.color('eSunC', this.underwater || this.indoor ? Color3.Black() : sun, wet);
-    env.vec('eGrade', this.indoor ? 1 : 1.04 + gold * 0.04 + n * 0.12, (1.12 + gold * 0.1) * (1 - r * 0.26) * (1 - n * 0.1), this.indoor ? 0.2 : 0.48 - n * 0.22);
+    env.vec('eGrade', this.indoor ? 1 : 1.04 + gold * 0.04 + n * 0.12, (0.99 + gold * 0.12 + n * 0.08) * (1 - r * 0.2) * (1 - n * 0.1), this.indoor ? 0.2 : 0.34 - n * 0.08);
     env.vec('eLift', gold * 0.012 + r * 0.008, 0.004 + r * 0.012 + n * 0.006, 0.018 + n * 0.03 + r * 0.018 - gold * 0.006, this.indoor ? this.storey : 0); env.vec('eGain', 1.012 + gold * 0.05 - n * 0.06 - r * 0.03, 1 - gold * 0.005 - n * 0.02, 1 - gold * 0.07 + n * 0.06 + r * 0.03, this.club ? 1 : 0); env.vec('eCloud', this.t * 0.0016, this.t * 0.0011, this.detail && !this.indoor && !this.underwater ? 0.34 * (1 - r) * (1 - n * 0.6) : 0, 0.0011); const day = this.indoor ? 0 : (0.12 + 0.88 * (1 - n)) * (1 - r * 0.4); env.vec('eSea', (0.55 + this.sun.diffuse.r * 0.55) * day, (0.6 + this.sun.diffuse.g * 0.5) * day, (0.65 + this.sun.diffuse.b * 0.45) * day, this.underwater ? 1 : 0); env.push();
   }
   update(dt: number, eye: V3) {

@@ -142,7 +142,9 @@ if(surf==16){ vec3 up=vec3(0,1,0),tn=normalize(cross(up,normalW)+vec3(1e-5,0,0))
 if(surf==19||surf==20){ bool kerb=surf==20; vec2 p=vPositionW.xz; float g=kerb?.9:1.05; vec2 q=p/g; if(!kerb) q.x+=.5*mod(floor(q.y),2.); vec2 f=abs(fract(q)-.5),id=floor(q); float w=length(fwidth(q)),k=1.-smoothstep(.15,.6,w); float j=kerb?smoothstep(.5,.485,max(f.x,f.y)):smoothstep(.5,.488-w*.5,max(f.x,f.y)); float h=hash2(id); baseColor.rgb*=mix(.95,(.62+.38*j)*(.88+.18*h),k); if(!kerb){ float st=vnoise(p*.35)*.6+vnoise(p*1.7)*.4; baseColor.rgb*=.8+.3*st; if(eyeD<30.){ vec2 c=floor(p*2.2); float gm=hash2(c+7.); if(gm>.93) baseColor.rgb*=.72+.28*smoothstep(.05,.075,length(fract(p*2.2)-.5+(vec2(h,hash2(c))-.5)*.5)); } } surf=0; }
 #endif
 #ifdef K_ROAD
-{ vec2 p=vPositionW.xz; float lum=dot(baseColor.rgb,vec3(.33)),mark=smoothstep(.42,.6,max(baseColor.r,baseColor.g)),px=length(fwidth(p)),k=1.-smoothstep(.15,.9,px); vec3 tar=baseColor.rgb*vec3(1.03,1.,.95); float big=vnoise(p*.07)*.55+vnoise(p*.31)*.45; tar*=.78+.42*big;
+{ vec2 p=vPositionW.xz; float lum=dot(baseColor.rgb,vec3(.33)),mark=smoothstep(.42,.6,max(baseColor.r,baseColor.g)),px=length(fwidth(p)),k=1.-smoothstep(.15,.9,px); vec3 tar=baseColor.rgb*vec3(.99,1.,1.03); float big=vnoise(p*.07)*.55+vnoise(p*.31)*.45; tar*=.80+.36*big;
+ /* pale stones in the tar, seen close by */ { vec2 g=p*46.,gi=floor(g); float st=hash2(gi),nr=1.-smoothstep(.006,.022,px); vec2 o=fract(g)-.5-(vec2(hash2(gi+7.),hash2(gi+13.))-.5)*.5; tar*=1.+nr*(smoothstep(.42,.18,length(o))*(st-.42)*.62-.03); }
+ /* thin cracks that wander and branch */ { vec2 w=p+vec2(vnoise(p*1.3),vnoise(p*1.3+31.))*1.4+vec2(vnoise(p*5.),vnoise(p*5.+17.))*.22; float a=abs(vnoise(w*.42+3.)-.5),b=abs(vnoise(w*.9+71.)-.5),z=smoothstep(.50,.68,vnoise(p*.055+9.)); float ck=max(smoothstep(.0055,.001,a)*smoothstep(.35,.6,vnoise(p*.7+50.)),smoothstep(.009,.002,b)*z); tar*=1.-ck*.45*k*(.3+.7*z); }
  vec2 c=floor(p/vec2(5.5,7.)),q=p-(c+.5)*vec2(5.5,7.); float h=hash2(c+3.); if(h>.8){ vec2 hs=vec2(.7+h*1.2,.8+hash2(c)*2.); vec2 e=hs-abs(q+(hash2(c+1.)-.5)*1.5); float m=min(e.x,e.y); if(m>0.) tar=mix(tar,tar*(h>.92?1.22:.62),k)*mix(1.,.55+.45*smoothstep(.0,.05,m),k); }
  vec2 mc=floor(p/23.),mq=p-(mc+vec2(.3)+.4*vec2(hash2(mc),hash2(mc+5.)))*23.; float mr=length(mq); if(mr<.42&&hash2(mc+9.)>.45){ float rg=step(.36,mr); vec2 gr=abs(fract(mq*9.)-.5); tar=mix(tar,vec3(.16,.155,.15)*(.7+.6*step(.3,max(gr.x,gr.y))*(1.-rg)+.25*rg),k); mark=0.; gloss=.35*k; rough=.45; }
  float oil=smoothstep(.72,.9,vnoise(p*.9+40.)*.7+vnoise(p*3.1)*.3); tar*=1.-.35*oil*k; float wear=smoothstep(.36,.62,vnoise(p*2.3)*.55+vnoise(p*8.)*.45)*.6+.25*vnoise(p*21.); vec3 paint=baseColor.rgb*(.72+.2*big); baseColor.rgb=mix(tar,mix(paint,tar*1.25,wear*.75*k+.12),mark); }
@@ -263,21 +265,21 @@ if(surf!=1&&surf<21&&eyeD<320.){
  if(an.y<max(an.x,an.z)){ if(an.x>an.z){ q=vPositionW.zy; T=vec3(0,0,1); B=vec3(0,1,0); } else { q=vPositionW.xy; T=vec3(1,0,0); B=vec3(0,1,0); } }
  #endif
  #ifdef K_ROAD
- lay=${LAYER.asphalt}.; sc=.42; amt=.62; bump=.75;
+ lay=${LAYER.asphalt}.; sc=.42; amt=.5; bump=.7;
  #endif
  #ifdef K_GROUND
  float gr=baseColor.g-baseColor.r, sd=baseColor.r-baseColor.b; q=vPositionW.xz; T=vec3(1,0,0); B=vec3(0,0,1);
  /* Splat mapping: how much grass, forest floor, sand, rock and plain ground there is here. The two strongest are drawn and meet where the taller grains win. */
 float rag=(vnoise(q*.55)*.55+vnoise(q*2.3)*.45-.5); gr+=rag*.07; sd+=rag*.12; float green=smoothstep(.025,.075,gr),wood=smoothstep(.54,.46,baseColor.g+rag*.12),sandy=(1.-green)*smoothstep(.13,.21,sd),stony=(1.-green-sandy)*smoothstep(.992,.978,normalW.y)*(1.-smoothstep(.82,.90,min(baseColor.r,baseColor.b))); /* snow lies smooth over the rock */
 float W5[5]=float[5](green*(1.-wood),green*wood,sandy,stony,max(0.,1.-green-sandy-stony)); int i1=0; for(int i=1;i<5;i++) if(W5[i]>W5[i1]) i1=i; int i2=i1==0?1:0; for(int i=0;i<5;i++) if(i!=i1&&W5[i]>W5[i2]) i2=i;
-vec4 P5[5]=vec4[5](vec4(${LAYER.grass}.,.3,.75,.7),vec4(${LAYER.leaves}.,.3,.75,.7),vec4(${LAYER.sand}.,.22,1.,.5),vec4(${LAYER.rock}.,.11,1.,1.),vec4(1.,.33,.5,.5)); lay=P5[i1].x; sc=P5[i1].y; amt=P5[i1].z; bump=P5[i1].w; w2=W5[i2]/max(W5[i1]+W5[i2],.001); p2=P5[i2]; q2=q; baseColor.rgb*=mix(vec3(1.),vec3(.86,.8,.78),green);
+vec4 P5[5]=vec4[5](vec4(${LAYER.grass}.,.3,.75,.7),vec4(${LAYER.leaves}.,.3,.75,.7),vec4(${LAYER.sand}.,.55,.55,.35),vec4(${LAYER.rock}.,.11,1.,1.),vec4(1.,.33,.5,.5)); lay=P5[i1].x; sc=P5[i1].y; amt=P5[i1].z; bump=P5[i1].w; w2=W5[i2]/max(W5[i1]+W5[i2],.001); p2=P5[i2]; q2=q; { float dry=smoothstep(.45,.75,vnoise(q*.021)*.6+vnoise(q*.11)*.4)*green*(1.-wood); baseColor.rgb*=mix(vec3(1.),vec3(.90,.70,.66),green); baseColor.rgb=mix(baseColor.rgb,baseColor.rgb*vec3(1.42,1.10,1.02),dry*.7); baseColor.rgb=mix(baseColor.rgb,mix(vec3(dot(baseColor.rgb,vec3(.33))),vec3(.93,.87,.74),.75),sandy*.45); }
 if((i1==3||i2==3)&&an.y<max(an.x,an.z)*1.6){ vec2 qr; vec3 Tr=vec3(1,0,0); if(an.x>an.z){ qr=vPositionW.zy; Tr=vec3(0,0,1); } else qr=vPositionW.xy; if(i1==3){ q=qr; T=Tr; B=vec3(0,1,0); } else q2=qr; }
  #endif
  #ifdef K_FACADE
  if(surf==0) amt=.35;
  #endif
  #if defined(K_WORLD) || defined(K_FACADE)
- if(surf==0&&an.y>=.6){ if(baseColor.g-baseColor.r>.05){ lay=${LAYER.grass}.; sc=.3; amt=.75; bump=.7; baseColor.rgb*=vec3(.86,.8,.78); } else baseColor.rgb*=.9; }
+ if(surf==0&&an.y>=.6){ if(baseColor.g-baseColor.r>.05){ lay=${LAYER.grass}.; sc=.3; amt=.75; bump=.7; baseColor.rgb*=vec3(.90,.70,.66); } else baseColor.rgb*=.9; }
  if(surf==3||(surf==0&&an.y<.6)){ lay=${LAYER.plaster}.; sc=.3; amt=.8; bump=.5; } else if(surf==4){ if(an.y<.6){ lay=${LAYER.brick}.; sc=.42; amt=.75; bump=1.; } } else if(surf==5){ lay=${LAYER.leaves}.; sc=.5; amt=.7; bump=.9; } else if(surf==6){ lay=${LAYER.rock}.; sc=.2; amt=1.; bump=1.; }
  #endif
  float near=1.-smoothstep(40.,150.,eyeD),mid=1.-smoothstep(140.,320.,eyeD);
@@ -325,6 +327,8 @@ if(fresh<.5&&eSunC.w>.02&&normalW.y>.6&&surf!=5){ float lush=smoothstep(.02,.07,
  wet=eSunC.w; baseColor.rgb*=1.-wet*.32; gloss=max(gloss,wet*mix(.35,.95,pud)*(1.-lush*.88)); rough=mix(rough,mix(.45,.08,pud),wet); normalW=normalize(mix(normalW,vec3(0,1,0),pud*wet)); if(eyeD<24.&&surf<21){ /* rings where drops land */ vec2 q=vPositionW.xz*2.6,id=floor(q); float h=hash2(id),tm=fract(eMisc.x*1.25+h); vec2 o=fract(q)-.5-(vec2(hash2(id+3.),hash2(id+9.))-.5)*.4; float l=length(o); normalW=normalize(normalW+vec3(o.x,0.,o.y)/(l+.001)*smoothstep(.07,0.,abs(l-tm*.32))*(1.-tm)*.5*wet*(.10+.90*pud)*(1.-smoothstep(12.,24.,eyeD))); } f0=max(f0,.05); }
 #endif`,
       CUSTOM_FRAGMENT_BEFORE_FOG: `
+/* The engine cuts light off at 1. Give back what it cut, and expose for the sun as a camera would, so shade is truly darker than sunshine. */
+if(eRoom.z<=0.&&eKey.w<=0.){ color.rgb+=max(diffuseBase*diffuseColor-1.,0.)*baseColor.rgb; color.rgb*=mix(1.,.78,clamp(dot(eSunC.rgb,vec3(.3,.59,.11))/1.15,0.,1.)*(1.-eSun.w)*(.35+.65*clamp(aggShadow*2.-1.,0.,1.))); }
 #ifdef K_DECOR
 /* Light from the four nearest ceiling lamps, so shape and polish show. */
 if(eRoom.z>0.){ vec2 rel=vPositionW.xz-eRoom.xy,g=rel/3.2-.5,n=floor(g); float hy=vPositionW.y-60.-eLift.w,H=eMood.w; vec2 d=max(eRoom.zw-abs(rel),0.); vec3 V=viewDirectionW; float li=0.;
@@ -341,11 +345,11 @@ if(eRoom.z>0.){ vec2 rel=vPositionW.xz-eRoom.xy,d=max(eRoom.zw-abs(rel),0.),c=(f
 #endif
 #endif
 #ifdef K_LEAF
-{ float th=pow(max(dot(-viewDirectionW,eSun.xyz),0.),3.); color.rgb+=baseColor.rgb*vec3(1.05,1.1,.55)*eSunC.rgb*(.10+.55*th)*clamp(aggShadow*2.-1.,0.,1.); }
+{ float th=pow(max(dot(-viewDirectionW,eSun.xyz),0.),3.); color.rgb+=baseColor.rgb*vec3(1.05,1.1,.55)*eSunC.rgb*(.16+.60*th)*clamp(aggShadow*2.-1.,0.,1.)+baseColor.rgb*(eTop.rgb*.12+eHor.rgb*.16)*(1.-eSun.w); }
 #endif
-{ vec3 V=viewDirectionW,H=normalize(V+eSun.xyz); float sunV=clamp(aggShadow*2.-1.,0.,1.),floor0=0.,cs=eCloud.z*smoothstep(.5,.68,texture2D(cloudT,(vPositionW.xz+eSun.xz/max(eSun.y,.2)*160.)*eCloud.w+eCloud.xy).r); color.rgb*=1.-cs*sunV; sunV*=1.-cs*1.6; /* shadow of a passing cloud */
+{ vec3 V=viewDirectionW,H=normalize(V+eSun.xyz); float sunV=clamp(aggShadow*2.-1.,0.,1.),floor0=0.,cs=eCloud.z*smoothstep(.5,.68,texture2D(cloudT,(vPositionW.xz+eSun.xz/max(eSun.y,.2)*160.)*eCloud.w+eCloud.xy).r); color.rgb-=baseColor.rgb*eSunC.rgb*max(dot(normalW,eSun.xyz),0.)*cs*sunV*.8; color.rgb=max(color.rgb,0.); sunV*=1.-cs*1.6; /* shadow of a passing cloud */
 #if defined(K_ROAD) || defined(K_FACADE) || (defined(K_WORLD) && !defined(TONED))
-/* sunlight thrown back by the glass towers lands as bright, wavering window shapes in the shade below */ if(eSnow.y>.5&&eRoom.z<=0.&&eSun.w<.6&&vPositionW.y>4.&&abs(vPositionW.x)<200.&&abs(vPositionW.z-160.)<150.){ vec2 sd=normalize(eSun.xz+1e-4),q=vec2(dot(vPositionW.xz,vec2(-sd.y,sd.x)),dot(vPositionW.xz,sd)*.55+vPositionW.y*1.1); float zone=smoothstep(.46,.62,vnoise(q*vec2(.06,.05)+7.)); if(zone>0.){ q+=(vec2(vnoise(q*.8),vnoise(q*.8+19.))-.5)*.9; vec2 f=abs(fract(q/vec2(1.9,2.7))-.5); float pane=smoothstep(.45,.30,max(f.x,f.y))*(.45+.75*vnoise(q*1.9)); color.rgb+=baseColor.rgb*eSunC.rgb*vec3(1.,.97,.88)*pane*zone*(1.-sunV)*(1.-cs)*(1.-eSunC.w)*(1.-eSun.w)*.85; } }
+/* sunlight thrown back by the glass towers lands as bright, wavering window shapes in the shade below */ if(eSnow.y>.5&&eRoom.z<=0.&&eSun.w<.6&&vPositionW.y>4.&&abs(vPositionW.x)<200.&&abs(vPositionW.z-160.)<150.){ vec2 sd=normalize(eSun.xz+1e-4),q=vec2(dot(vPositionW.xz,vec2(-sd.y,sd.x)),dot(vPositionW.xz,sd)*.55+vPositionW.y*1.1); float zone=smoothstep(.70,.86,vnoise(q*vec2(.06,.05)+7.)); if(zone>0.){ q+=(vec2(vnoise(q*.8),vnoise(q*.8+19.))-.5)*.9; vec2 f=abs(fract(q/vec2(1.9,2.7))-.5); float pane=smoothstep(.45,.30,max(f.x,f.y))*(.45+.75*vnoise(q*1.9)); color.rgb+=baseColor.rgb*eSunC.rgb*vec3(1.,.97,.88)*pane*zone*(1.-sunV)*(1.-cs)*(1.-eSunC.w)*(1.-eSun.w)*.34; } }
 #endif
  float ex=mix(160.,6.,rough*rough);
 #ifdef K_PERSON

@@ -33,11 +33,11 @@ export function makeMaterials(scene: Scene) {
   ground.diffuseTexture = tex('groundT', 256, 256, (c) => { c.fillStyle = '#e9e9e9'; c.fillRect(0, 0, 256, 256); for (let i = 0; i < 900; i++) { const v = 205 + r() * 50; c.fillStyle = `rgba(${v},${v},${v},.35)`; c.beginPath(); c.arc(r() * 256, r() * 256, 2 + r() * 9, 0, 7); c.fill(); } });
 
   const roadTex = (kind: 'street' | 'highway' | 'plain' | 'track') => tex('road_' + kind, 256, 256, (c) => {
-    c.fillStyle = kind === 'track' ? '#3b3c42' : '#4a4c53'; c.fillRect(0, 0, 256, 256); speckle(c, 256, 256, 2600, 50, 110, 0.22);
+    c.fillStyle = kind === 'track' ? '#3b3c42' : '#6f6e6b'; c.fillRect(0, 0, 256, 256); speckle(c, 256, 256, 2600, kind === 'track' ? 50 : 84, kind === 'track' ? 110 : 140, 0.22);
     if (kind === 'plain') return;
     if (kind === 'track') { c.fillStyle = '#e8e8e8'; c.fillRect(4, 0, 6, 256); c.fillRect(246, 0, 6, 256); c.fillStyle = 'rgba(20,20,24,.28)'; c.fillRect(70, 0, 34, 256); c.fillRect(150, 0, 34, 256); return; }
     c.fillStyle = '#d9d9d4'; c.fillRect(8, 0, 4, 256); c.fillRect(244, 0, 4, 256);
-    c.fillStyle = '#e8b93a'; if (kind === 'highway') { c.fillRect(121, 0, 4, 256); c.fillRect(131, 0, 4, 256); } else { c.fillRect(126, 0, 5, 120); }
+    c.fillStyle = '#e8b93a'; if (kind === 'highway') { c.fillRect(121, 0, 4, 256); c.fillRect(131, 0, 4, 256); } else { c.fillRect(122, 0, 3, 256); c.fillRect(129, 0, 3, 256); }
   });
   const road = (kind: 'street' | 'highway' | 'plain' | 'track') => { const m = std('road_' + kind, scene); new Surface(m, 'road'); m.diffuseTexture = roadTex(kind); m.zOffset = -1; return m; };
   const dirt = std('dirt', scene); new Surface(dirt, 'dirt');
@@ -46,7 +46,7 @@ export function makeMaterials(scene: Scene) {
     for (let y = 0; y < 256; y += 2) { const e = 14 + Math.sin((y / 256) * Math.PI * 6) * 6 + Math.sin((y / 256) * Math.PI * 14) * 4; const g = c.createLinearGradient(0, 0, 256, 0); const f = e / 256; g.addColorStop(0, 'rgba(140,108,74,0)'); g.addColorStop(f, 'rgba(140,108,74,.5)'); g.addColorStop(f + 0.08, '#8c6c4a'); g.addColorStop(0.92 - f, '#8c6c4a'); g.addColorStop(1 - f, 'rgba(140,108,74,.5)'); g.addColorStop(1, 'rgba(140,108,74,0)'); c.fillStyle = g; c.fillRect(0, y, 256, 2); }
     c.fillStyle = 'rgba(92,70,48,.45)'; c.fillRect(66, 0, 30, 256); c.fillRect(160, 0, 30, 256);
   }, true);
-  dirt.useAlphaFromDiffuseTexture = true; dirt.zOffset = -1;
+  /* Cut, never blended: the picture's alpha also stores distance, and a blend with that turned far roads magenta. */ dirt.transparencyMode = 1; dirt.alphaCutOff = 0.45; dirt.zOffset = -1;
   const marks = std('marks', scene); new Surface(marks, 'road'); marks.zOffset = -2;
   const mats = { world, facade, leaf, grass, farleaf, paint, glass, ground, street: road('street'), highway: road('highway'), plain: road('plain'), track: road('track'), dirt, marks };
   return { ...mats, lights };
