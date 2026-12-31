@@ -139,10 +139,10 @@ export class Game {
   /** Draws everything once behind the loading screen, so shaders and models are already on the graphics card when they are first seen. */
   private async warm() {
     const s = this.scene, cam = this.camera.cam, eye = { x: 0, y: 30, z: 190 }, cars = new Set([...Object.values(TRAFFIC).flat(), 'police']); cam.position.set(eye.x, eye.y, eye.z); cam.setTarget(new Vector3(0, 0, 100));
-    const made = [...cars].map((id, i) => { const v = this.fleet.spawn(id, { x: i * 6 - 50, y: 60, z: 150 }, 0, PAINTS[0]); v.view(1, 0); return v; }); this.fx.warm(); this.markers.begin(0); this.markers.beam({ x: 0, y: 5, z: 150 }, 1, '#ffffff'); this.markers.ring({ x: 5, y: 9, z: 150 }, 1, '#ffffff', eye); this.sky.update(0, eye); this.water.update(0, eye, this.sky); this.glow.update(1, eye, 0, 1, [], 0);
+    const made = [...cars].map((id, i) => { const v = this.fleet.spawn(id, { x: i * 6 - 50, y: 60, z: 150 }, 0, PAINTS[0]); v.view(1, 0); return v; }); this.fx.warm(); const dials = this.cabin.sample({ x: 0, y: 20, z: 150 }); this.markers.begin(0); this.markers.beam({ x: 0, y: 5, z: 150 }, 1, '#ffffff'); this.markers.ring({ x: 5, y: 9, z: 150 }, 1, '#ffffff', eye); this.sky.update(0, eye); this.water.update(0, eye, this.sky); this.glow.update(1, eye, 0, 1, [], 0);
     for (const m of this.cells) m.setEnabled(true); this.candidates.dirty = true; s.skipFrustumClipping = true; const pick = s.customLODSelector;
     for (const far of [false, true]) { s.customLODSelector = (m) => { const l = (m as Mesh).getLODLevels?.() ?? []; return far && l.length ? l[l.length - 1].mesh : m; }; await s.whenReadyAsync(); s.render(); await tick(); }
-    freezeMaterials(this.mats); s.customLODSelector = pick; s.skipFrustumClipping = false; this.markers.begin(0); this.markers.end(); for (const v of made) this.fleet.remove(v); this.cullT = 0;
+    freezeMaterials(this.mats); s.customLODSelector = pick; s.skipFrustumClipping = false; this.markers.begin(0); this.markers.end(); for (const v of made) this.fleet.remove(v); dials.dispose(); this.cullT = 0;
   }
   /** Heavy extras are fetched the first time one is switched on. */
   private extras: import('../gfx/effects').Effects | null = null;

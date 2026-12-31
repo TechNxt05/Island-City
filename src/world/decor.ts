@@ -25,7 +25,7 @@ interface Ready { root: TransformNode; storeys: Mesh[]; movers: [Mesh, NonNullab
 /** Sends pictures to the graphics card one layer at a time; -1 finishes with the smaller copies used at a distance. */
 function layers(scene: Scene, t: RawTexture2DArray) {
   const e = scene.getEngine() as unknown as { _gl: WebGL2RenderingContext; _bindTextureDirectly(target: number, tex: unknown, forUse?: boolean, force?: boolean): void; updateTextureSamplingMode(mode: number, tex: unknown, mips?: boolean): void }, gl = e._gl, T = gl.TEXTURE_2D_ARRAY, tex = t.getInternalTexture()!;
-  return (i: number, px?: Uint8ClampedArray, S = 0) => { e._bindTextureDirectly(T, tex, true, true); if (px) { gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.texSubImage3D(T, 0, 0, 0, i, S, S, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(px.buffer)); } else gl.generateMipmap(T); e._bindTextureDirectly(T, null); if (!px) e.updateTextureSamplingMode(Texture.TRILINEAR_SAMPLINGMODE, tex, true); };
+  return (i: number, px?: Uint8ClampedArray, S = 0) => { e._bindTextureDirectly(T, tex, true, true); if (px) { (e as unknown as { _unpackFlipY(v: boolean): void })._unpackFlipY(false); gl.texSubImage3D(T, 0, 0, 0, i, S, S, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(px.buffer)); } else gl.generateMipmap(T); e._bindTextureDirectly(T, null); if (!px) e.updateTextureSamplingMode(Texture.TRILINEAR_SAMPLINGMODE, tex, true); };
 }
 /** Furnishes rooms with photographed materials. A room is fetched when somebody comes near its door, and only the last few are kept. */
 export class Decor {

@@ -107,7 +107,7 @@ export class Vehicle {
   get ride() { const h = this.helm; if (h) return h.ride ?? null; return (this.def.built && BUILT[this.def.built].ride) || null; }
   get seat() { const h = this.helm; if (h) return h.seat; return this.def.built ? BUILT[this.def.built].seat : this.def.cls === 'boat' ? ([0, 0.75, -0.2] as [number, number, number]) : undefined; }
   get openTop() { return this.def.cls === 'boat' || !!(this.def.built && BUILT[this.def.built].open); }
-  get anchor() { return this.bodyNode; }
+  get anchor() { return this.bodyNode; } /** The near version of the bodywork. */ get shell() { return this.body; }
   /** Seen from the driver's seat, so the driver is not drawn. */ cabin = false; private pane: InstancedMesh | null = null;
   /** Where the driver's eyes are, in the vehicle's own directions. */
   get eyes(): V3 {
