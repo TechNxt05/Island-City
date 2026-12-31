@@ -32,7 +32,7 @@ void main(){ vec3 V=eye-w; float D=length(V); V/=D; vec2 P=w.xz; float depth=sea
  float wash=smoothstep(1.1,.05,d+.28*sin(time*.8+fz*18.)),roll=smoothstep(.6,1.,sin(d*2.9+time*1.05+fz*9.))*smoothstep(3.4,.5,d),cap=smoothstep(.72,1.,sw.z*.75+a.x*.3)*smoothstep(.95,1.7,rough+sw.w*.25)*.7;
  float want=clamp(wash*1.05+roll*.62+cap,0.,1.),foam=smoothstep(1.-want,1.38-want,lace)*step(.01,want)*clamp(1.4-D/500.,0.,1.); col=mix(col,vec3(.96,.98,.98)*light*(.6+.4*shade),foam*.9);
  float al=mix(.30,.80,1.-exp(-max(depth,0.)*.3)); al=max(al,max(fr,foam*.9)); al=mix(al,1.,smoothstep(34.,45.,depth)); /* no sea floor is drawn under the open sea, so nothing may show through */ if(eye.y<0.){ /* from below: a bright round window straight up, a mirror of the deep further out */ float up=smoothstep(.48,.80,-V.y+(a.x+b.y)*.10+c.x*.06); col=mix(fogC*.85,mix(vec3(.42,.86,.92),vec3(.92,1.,1.),pow(max(dot(-V,sun),0.),24.))*light,up)+vec3(.35,.6,.6)*light*pow(max(l1*l2*1.7,0.),4.)*(.25+up*.6); al=.92; }
- float fg=clamp((D-fogR.x)/(fogR.y-fogR.x),0.,1.); col=mix(col,fogC,fg)+sunHaze(-V)*fg; gl_FragColor=vec4(grade(col),mix(al,1.,fg)); }`;
+ float fg=clamp((D-fogR.x)/(fogR.y-fogR.x),0.,1.); col=mix(col,fogC,fg)+sunHaze(-V)*fg; /* past the haze the open sea shows again as a blue band under the horizon */ if(eye.y>0.){ vec3 off=mix(eHor.rgb,eTop.rgb*.55+eHor.rgb*.18,.62)+sunHaze(-V)*.8; col=mix(col,off,fg*smoothstep(fogR.y*1.15,fogR.y*3.6,D)*.62*(1.-eSunC.w*.85)); } gl_FragColor=vec4(grade(col),mix(al,1.,fg)); }`;
 
 export class Water {
   /** Set by the optional sea reflections. */
