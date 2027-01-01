@@ -1,7 +1,7 @@
 import type { Game } from '../game/game';
 import { Crowd, type Extra } from '../resort/crowd';
 import { buildSylvara } from './sylbuild';
-import { ALL_SEEN, BEASTS, HERDS, SIGHTING, type BeastDef } from './beasts';
+import { ALL_SEEN, HERDS, SIGHTING, type BeastDef } from './beasts';
 import { HOLLOW, LODGE, STEPS, SYL, pond, pondAt, PONDS, sylHeight, woods } from './sylvara';
 import type { Living } from './visit';
 import { Wild } from './wild';
@@ -18,7 +18,7 @@ class Sylvara implements Living {
   crowd: Crowd; private mist = 0; private mote = 0;
   constructor(private g: Game, public wild: Wild) { this.crowd = new Crowd(g, 50); this.crowd.list = LOCALS; wild.met = (d) => this.met(d); }
   private get seen() { return this.g.state.d.fun.filter((k) => k.startsWith('syl:')); }
-  private met(d: BeastDef) { const g = this.g, id = 'syl:' + d.id, l = g.state.d.fun; if (l.includes(id)) return; l.push(id); const n = this.seen.length, all = Object.keys(BEASTS).length; g.state.earn(SIGHTING); g.toast(`${d.name} seen, ${n} of ${all}. ${d.note} +$${SIGHTING}`, 'good'); if (n === all) { g.state.earn(ALL_SEEN); g.toast(`Every animal on Sylvara seen. The rangers thank you with $${ALL_SEEN.toLocaleString('en-US')}.`, 'good'); } void g.save(); }
+  private met(d: BeastDef) { const g = this.g, id = 'syl:' + d.id, l = g.state.d.fun; if (l.includes(id)) return; l.push(id); const n = this.seen.length, all = new Set(HERDS.map((h) => h[0])).size; g.state.earn(SIGHTING); g.toast(`${d.name} seen, ${n} of ${all}. ${d.note} +$${SIGHTING}`, 'good'); if (n === all) { g.state.earn(ALL_SEEN); g.toast(`Every animal on Sylvara seen. The rangers thank you with $${ALL_SEEN.toLocaleString('en-US')}.`, 'good'); } void g.save(); }
   option() { const g = this.g; if (g.player.vehicle) return null; const q = this.crowd.nearest(2); return !q?.e.line ? this.wild.option() : q.e.line ? { text: `Talk to ${q.e.name!.startsWith('Ranger') ? q.e.name! : 'the ' + q.e.name!.toLowerCase()}`, run: () => { g.manners.local(q); } } : null; }
   update(dt: number) {
     const g = this.g, e = g.camera.eye, x = e.x - SYL.x, z = e.z - SYL.z, fx = HOLLOW.x + Math.sin(HOLLOW.fall) * 27, fz = HOLLOW.z + Math.cos(HOLLOW.fall) * 27, d = Math.hypot(x - fx, z - fz), E = pond('emerald'); this.crowd.update(dt); this.wild.update(dt);

@@ -9,7 +9,7 @@ import { SURF } from '../src/gfx/surface';
 
 const eye = { x: 0.36, y: 1.34, z: 0.32 }, room: Room = { eye, w: 0.75, cowl: { y: 1.04, z: 1.2 }, floor: 0.4, roof: 1.6, back: -0.9, sill: 0.95, glass: 0.8, face: 0.87, wheel: { y: 0.97, z: 0.75, r: 0.185 } };
 describe('cabin themes', () => {
-  it('give every car, truck, aircraft and boat its own', () => { const need = DEF_LIST.filter((d) => d.cls !== 'bike' && d.id !== 'jetski' && !('rider' in d)).map((d) => d.id), missing = need.filter((id) => !themeOf(id)); expect(missing).toEqual([]); });
+  it('give every car, truck, aircraft and boat its own', () => { const need = DEF_LIST.filter((d) => d.cls !== 'bike' && d.id !== 'jetski' && !['dunequad', 'sandbug'].includes(d.id) /* open to the sky, with their own wheel */ && !('rider' in d)).map((d) => d.id), missing = need.filter((id) => !themeOf(id)); expect(missing).toEqual([]); });
   it('have different names and colours', () => { const all = Object.values(THEMES), look = all.map((t) => [t.top, t.seat, t.trim, t.wheel].join('|')); expect(new Set(all.map((t) => t.name)).size).toBe(all.length); expect(new Set(look).size).toBe(all.length); });
   it('keep the road in view and build a wheel for everyone who needs one', () => {
     for (const [id, t] of Object.entries(THEMES)) { const g = new Geo(), lit = furnish(g, room, t), n = g.n; expect(n, id).toBeGreaterThan(50); expect(lit.some((p) => p.use === 'cluster'), id).toBe(true); let bad = 0; for (let i = 0; i < n * 3; i++) if (!Number.isFinite(g.pos[i])) bad++; expect(bad, id).toBe(0);

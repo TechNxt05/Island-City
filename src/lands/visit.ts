@@ -1,10 +1,11 @@
 import type { IsleId } from '../world/trip';
+import type { Markers } from '../gfx/markers';
 import type { Game } from '../game/game';
 import type { Land } from './ways';
 import { LANDS, LAND_PLACES, landById } from './lands';
 
 /** What an island does while somebody is on it. */
-export interface Living { update(dt: number): void; hide(): void; option(): { text: string; run: () => void } | null }
+export interface Living { update(dt: number): void; hide(): void; option(): { text: string; run: () => void } | null; /** Lights on the ground that show the way. */ marks?(m: Markers): void }
 type State = 'far' | 'building' | 'ready';
 export const FERRY = 30;
 /** Loads the far islands when you come near, runs the one you are on, and takes you there and back. */
@@ -22,11 +23,12 @@ export class Lands {
   /** What can be done at one of the marked places. */
   here(id: string) { const [land, spot] = id.split(':'), l = landById(land), p = l?.spots.find((s) => s.id === spot); return !p || this.state(land) !== 'ready' ? null : { text: p.name, run: () => this.menu(l, p.id) }; }
   menu(l: Land, at?: string) { const g = this.g, p = l.spots.find((s) => s.id === at); g.menus.choose(p?.name ?? l.name, [...l.spots.filter((q) => q.id !== at).map((q) => ({ name: q.name, note: q.about, run: () => this.put(l, q.id, q.name, q.about, 400) })), ...g.travel.tickets('ferry', l.id as IsleId), ...g.travel.tickets('seaplane', l.id as IsleId), g.travel.shuttle(l.id as IsleId, true)]); }
+  marks(m: Markers) { const l = this.now; if (l) this.live(l.id)!.marks?.(m); }
   option() { const l = this.now; return l ? this.live(l.id)!.option() : null; }
   update(dt: number) {
     const g = this.g, f = g.focus, here = this.now; for (const l of LANDS) { const q = this.st.get(l.id)!; q.failed -= dt; if (g.started && !g.inside && q.state === 'far' && q.failed <= 0 && Math.hypot(f.x - l.x, f.z - l.z) < l.half + 700) void this.start(l); if (!q.live) continue; if (here === l) { q.live.update(dt); q.was = true; } else if (q.was) { q.was = false; q.live.hide(); } }
   }
 }
 type Open = (g: Game) => Promise<() => Generator<null, Living>>;
-const load = (id: string): Promise<{ open: Open }> => (id === 'syl' ? import('./sylive') : id === 'mir' ? import('./mirlive') : import('./lanlive'));
+const load = (id: string): Promise<{ open: Open }> => (id === 'syl' ? import('./sylive') : id === 'mir' ? import('./mirlive') : id === 'qad' ? import('./qadlive') : import('./lanlive'));
 export { LAND_PLACES };

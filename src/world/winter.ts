@@ -23,7 +23,8 @@ export const dry = (o: { night: number; cloud: number; summer: number }) => 0.00
 
 /** The same rule for shaders. eSnow holds the cover, glass glint plus wet ground, the season and the snow line. */
 export const SNOW_GLSL = `float alpineAt(vec2 p){ return smoothstep(380.,300.,distance(p,vec2(${ALBA.x}.,${ALBA.z}.)))*smoothstep(-528.,-562.,p.y); }
-float highSnow(vec3 p){ float l=eSnow.w-${LOWER}.*alpineAt(p.xz); return smoothstep(l-6.,l+8.,p.y+vnoise(p.xz*.06)*6.-3.); }
+/* no snow ever lies on the desert island */ float warmAt(vec2 p){ return smoothstep(560.,660.,distance(p,vec2(2100.,-1760.))); }
+float highSnow(vec3 p){ float l=eSnow.w-${LOWER}.*alpineAt(p.xz); return smoothstep(l-6.,l+8.,p.y+vnoise(p.xz*.06)*6.-3.)*warmAt(p.xz); }
 float soaked(){ return eSnow.y>.5?(eSnow.y-1.)*2.:eSnow.y*2.; }
 `;
 

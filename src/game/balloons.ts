@@ -32,7 +32,7 @@ export const balloon = (skin: number) => (g: Geo) => {
 };
 /** Places where a balloon stands ready. The first belongs to the meadow on the city island. */
 export const SITES: { id: string; name: string; x: number; z: number; skin: number }[] = [
-  { id: 'balloon', name: 'Skylark Balloons', x: -240, z: -180, skin: 0 }, { id: 'syl', name: 'Sanctuary balloon', x: -1920 + 0, z: 640 + 220, skin: 2 }, { id: 'mir', name: 'Mirabilia balloon', x: 500 + 60, z: -1800 + 260, skin: 3 },
+  { id: 'balloon', name: 'Skylark Balloons', x: -240, z: -180, skin: 0 }, { id: 'syl', name: 'Sanctuary balloon', x: -1920 + 0, z: 640 + 220, skin: 2 }, { id: 'mir', name: 'Mirabilia balloon', x: 500 + 60, z: -1800 + 260, skin: 3 }, { id: 'qad', name: 'Dune balloon', x: 2100 - 44, z: -1760 + 318, skin: 1 },
 ];
 /** Which way the air moves at a height: it turns as you climb, so finding the right layer takes you where you want. */
 export function windAt(y: number, t: number) { const a = 0.9 + y * 0.022 + Math.sin(t * 0.006) * 0.9, v = 1.4 + 2.2 * smooth(10, 140, y); return { x: Math.sin(a) * v, z: Math.cos(a) * v }; }

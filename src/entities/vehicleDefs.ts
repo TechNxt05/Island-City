@@ -55,6 +55,8 @@ const list: VehicleDef[] = [
   { id: 'streetbike', name: 'Wasp 400', cls: 'bike', price: 5000, health: 70, built: 'streetbike', engine: 'bike', paint: true, handling: H(320, 12.5, 47, 2.5, 'rear', 0.4) },
   { id: 'sportbike', name: 'Falcon RR', cls: 'bike', price: 16000, health: 70, built: 'sportbike', engine: 'bike', paint: true, handling: H(300, 16.5, 63, 2.9, 'rear', 0.2) },
   { id: 'dirtbike', name: 'Mudhopper', cls: 'bike', price: 4500, health: 80, built: 'dirtbike', engine: 'bike', paint: true, handling: H(260, 12, 37, 2.6, 'rear', 1, { suspension: 0.45 }) },
+  { id: 'dunequad', name: 'Jackal 350', cls: 'offroad', price: 3800, health: 90, built: 'dunequad', engine: 'bike', paint: true, handling: H(340, 11.5, 31, 2.4, 'all', 1, { suspension: 0.34 }) },
+  { id: 'sandbug', name: 'Sand Viper', cls: 'offroad', price: 11000, health: 130, built: 'sandbug', engine: 'sport', paint: true, handling: H(780, 13.5, 42, 2.5, 'all', 1, { suspension: 0.5 }) },
   craft('speedboat', 'Marlin', 'boat', 15000, { kind: 'boat', mass: 1500, half: { x: 1.3, y: 0.7, z: 3 }, cy: 0.7, accel: 11, top: 27, turn: 1.15, draft: 0.45 }, 'boat', { model: 'water/boat-speed-a', scale: [1.5, 1.5, 1.8] }),
   craft('raceboat', 'Barracuda', 'boat', 34000, { kind: 'boat', mass: 1300, half: { x: 1.3, y: 0.65, z: 3.6 }, cy: 0.65, accel: 15, top: 38, turn: 1.2, draft: 0.4 }, 'boat', { model: 'water/boat-speed-j', scale: [1.5, 1.5, 1.7] }),
   craft('fishing', 'Old Salt', 'boat', 7000, { kind: 'boat', mass: 2600, half: { x: 1.6, y: 0.9, z: 3.4 }, cy: 0.9, accel: 6, top: 15, turn: 0.9, draft: 0.7 }, 'boat', { model: 'water/boat-fishing-small', scale: [1.9, 1.9, 1.9], health: 150 }),

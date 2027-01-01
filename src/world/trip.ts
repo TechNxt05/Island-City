@@ -13,7 +13,7 @@ import { BRIDGES, CAUSEWAY } from '../lands/lantern';
 import { heads, onSpan, roadWay, shutSea } from './crossings';
 
 /** Works out how to really get somewhere: by road, on foot along the paths, and over the sea by boat or by air. */
-export type IsleId = 'main' | 'dino' | 'hal' | 'vey' | 'syl' | 'lan' | 'mir';
+export type IsleId = 'main' | 'dino' | 'hal' | 'vey' | 'syl' | 'lan' | 'mir' | 'qad';
 /** How to cross the sea. */
 export type By = 'ferry' | 'flight' | 'boat' | 'fly' | 'road'; /** What tickets are sold for. */ export type Ticket = 'ferry' | 'flight' | 'seaplane';
 export interface Isle { id: IsleId; name: string; x: number; z: number; half: number; /** Where ferries land. */ pier: V2; /** The place that stands for the pier. */ dock: string; fare: number; about: string; /** Height, and 1 or more on a path. */ ground(x: number, z: number): { h: number; s: number } }
@@ -92,7 +92,7 @@ export function landWay(q: Isle, a: V2, b: V2): V2[] {
   if (far < lead + tail) return footWay(q, a, b); return [...(lead > 14 ? footWay(q, a, start).slice(0, -1) : []), ...p.slice(0, -1), ...(tail > 14 ? footWay(q, end, b).slice(1) : [b])];
 }
 
-const SEA = 40, SX = -3560, SZ = -2860, SN = 150; let sea: Float32Array | null = null, wideSea: Float32Array | null = null;
+const SEA = 40, SX = -3560, SZ = -2860, SN = 175; let sea: Float32Array | null = null, wideSea: Float32Array | null = null;
 /** Jetties, and the cruise ship at hers, which are too narrow to show up in the grid. */
 export const moored = (x: number, z: number) => DECKS.some((d) => Math.abs(x - d.x) < d.hx + 26 && Math.abs(z - d.z) < d.hz + 26) || (Math.abs(x - SHIP.x) < SHIP.len + 26 && Math.abs(z - SHIP.z) < SHIP.half + 26);
 /** The open sea, kept clear of every shore. */

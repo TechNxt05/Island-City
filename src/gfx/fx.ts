@@ -115,6 +115,8 @@ export class Fx {
   /** A thin puff from a tailpipe. */
   exhaust(p: V3, sooty: boolean, n = 1) { this.haze(sooty ? 'soot' : 'exhaust', [0.1, 0.18], [0.5, 1.1], sooty ? [0.16, 0.16, 0.17] : [0.72, 0.74, 0.78], sooty ? 0.3 : 0.16, 0.5, 0.18, 4, p, n, 0.12); }
   /** Dirt thrown up by wheels and heavy feet. */
+  /** Sand carried low over the ground by the wind, thin on a fair day and in sheets in a storm. */
+  sandblow(p: V3, k: number) { this.haze(k > 0.3 ? 'sandstorm' : 'sandveil', k > 0.3 ? [3.5, 7] : [0.8, 1.8], k > 0.3 ? [0.9, 1.8] : [1.2, 2.4], [0.88, 0.68, 0.44], k > 0.3 ? 0.32 : 0.13, 0.25, k > 0.3 ? 3 : 1.2, 1.9, p, k > 0.3 ? 2 : 1, 0.2, (s) => { const v = k > 0.3 ? 20 : 5; s.gravity = new Vector3(0.8 * v, 0.2, 0.6 * v); }); }
   dirt(p: V3, n: number, big = 1, sand = false) { this.haze(sand ? 'sand' : big > 1.5 ? 'dirtbig' : 'dirt', [0.5 * big, 0.95 * big], [0.8, 1.9], sand ? [0.88, 0.78, 0.58] : [0.62, 0.52, 0.39], 0.5, 0.9 * big, 0.8 * big, 2.6, p, n, 0.12); }
   /** Damp air squeezed into white threads behind a wing tip. */
   vapour(p: V3, /** How far it has come since the last frame. */ back: V3) { this.haze('vapour', [0.2, 0.3], [1.4, 2.2], [0.96, 0.98, 1], 0.42, 0.02, 0.03, 4, p, Math.min(8, 1 + Math.round(Math.hypot(back.x, back.y, back.z) * 3)), 0.02, (s) => { s.startPositionFunction = (_m, at) => { const k = Math.random(); at.set(p.x - back.x * k, p.y - back.y * k, p.z - back.z * k); }; }); }

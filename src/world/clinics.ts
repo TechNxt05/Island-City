@@ -8,7 +8,7 @@ import { CLINICS } from './clinicPlan';
 
 const GREEN: RGB = [40, 158, 104], WHITE: RGB = [240, 243, 243];
 /** The colours each island builds in: walls, band, roof. */
-const LOOK: Record<string, [RGB, RGB, RGB]> = { syl: [[226, 214, 190], [122, 84, 54], [86, 98, 74]], lan: [[232, 178, 142], [188, 104, 74], [214, 190, 160]], mir: [[228, 214, 186], [172, 142, 98], [150, 96, 70]], hal: [[240, 232, 236], [150, 110, 190], [112, 96, 160]], vey: [[238, 242, 246], [110, 84, 66], [222, 230, 240]], dino: [[222, 224, 210], [92, 118, 84], [84, 92, 86]] };
+const LOOK: Record<string, [RGB, RGB, RGB]> = { qad: [[228, 190, 140], [176, 112, 70], [206, 156, 104]], syl: [[226, 214, 190], [122, 84, 54], [86, 98, 74]], lan: [[232, 178, 142], [188, 104, 74], [214, 190, 160]], mir: [[228, 214, 186], [172, 142, 98], [150, 96, 70]], hal: [[240, 232, 236], [150, 110, 190], [112, 96, 160]], vey: [[238, 242, 246], [110, 84, 66], [222, 230, 240]], dino: [[222, 224, 210], [92, 118, 84], [84, 92, 86]] };
 /** The small hospital of an island: one storey on a plinth, glass doors under a canopy, and a green cross. */
 export function buildClinic(s: Statics, id: string) {
   const c = CLINICS.find((q) => q.id === id)!, [wall, band, roof] = LOOK[id], o = new Kit(s, c.x, 0, c.z, c.yaw); let hi = -99, lo = 99; for (const a of [-7, 0, 7]) for (const e of [-6, 0, 6]) { const p = o.at(a, 0, e), h = heightAt(p.x, p.z); hi = Math.max(hi, h); lo = Math.min(lo, h); } const k = new Kit(s, c.x, hi + 0.08, c.z, c.yaw), deep = (hi - lo + 1.4) / 2;

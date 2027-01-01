@@ -7,13 +7,15 @@ import { live, newLife, swell, swing, type Life } from '../dino/alive';
 import { GROUPS, RAPIER } from '../physics/physics';
 import { heightAt } from '../world/terrain';
 import { row, type Bulk } from '../entities/solid';
-import { clamp, damp, dist2, wrapAngle, type V3 } from '../core/math';
+import { clamp, damp, dist2, smooth, wrapAngle, type V3 } from '../core/math';
 import { BEASTS, CHASE, STOP, blow, next, prowl, temper, temperOf, type Act, type Beast, type BeastDef, type Herd } from './beasts';
 
 /** A folk-tale creature on the bones of a real animal. */
 export interface Form { id: string; name: string; note: string; scale: number; recolor?: (c: Uint8Array) => void; /** Adds wings, horns and the like, and returns what moves them. */ dress: (a: Animated, g: Game) => ((dt: number, run: number) => void) | null }
 /** Animals that let people touch them, and how they show that they like it. */
-const TAME: Partial<Record<Beast, string>> = { sheep: 'leans its woolly head into your hand', alpaca: 'hums with its eyes half closed', cow: 'gives a long, warm sigh', horse: 'rests its chin on your shoulder', deer: 'sniffs your palm, all whiskers' };
+const TAME: Partial<Record<Beast, string>> = { sheep: 'leans its woolly head into your hand', alpaca: 'hums with its eyes half closed', cow: 'gives a long, warm sigh', horse: 'rests its chin on your shoulder', camel: 'blinks its long lashes at you and hums', deer: 'sniffs your palm, all whiskers' };
+/** How a rider sits: hips, hands on the reins, and feet either side of the hump. */
+const SADDLE = { hips: [0.9, 0] as [number, number], lean: 0.05, hand: [0.14, 1.12, 0.34] as [number, number, number], foot: [0.44, 0.34, 0.16] as [number, number, number] };
 interface One { /** Seconds it still trusts you after a kind hand. */ calm?: number; extra: ((dt: number, run: number) => void) | null; def: BeastDef; a: Animated; life: Life; x: number; y: number; z: number; yaw: number; v: number; act: Act; t: number; sense: number; home: { x: number; z: number; r: number }; goal: { x: number; z: number }; herd: number; i: number; n: number; scale: number; pitch: number; bend: number; bendT: number; loud: number; turned: number; faced: number; body: RAPIER.RigidBody | null; bite: number; /** How far its patience has gone, from 0 to 1. */ anger: number }
 /** Herds that graze, wander, look up, run or warn you off. Hunters chase and eat, proud animals charge once their patience ends. The folk-tale creatures of Mirabilia harm nobody. */
 export class Wild {
@@ -23,6 +25,17 @@ export class Wild {
   option(): { text: string; run: () => void } | null {
     const g = this.g, pl = g.player; if (this.forms || pl.vehicle || pl.speed > 0.6) return null; const o = this.list.find((q) => TAME[q.def.id] && q.a.root.isEnabled() && q.act !== 'flee' && dist2(q.x, q.z, pl.pos.x, pl.pos.z) < q.def.long * 0.5 * q.scale + 1.1 && Math.abs(q.y - pl.pos.y) < 1.5); if (!o) return null;
     return { text: `Stroke the ${o.def.name.toLowerCase().replace(/^(wild|dairy|spotted) /, '')}`, run: () => { pl.yaw = Math.atan2(o.x - pl.pos.x, o.z - pl.pos.z); pl.char.act('interact', 0.9); o.act = 'rest'; o.t = 20; o.anger = 0; o.calm = 14; const k = o.def.long * 0.3; g.hearts.burst({ x: o.x + Math.sin(o.yaw) * k, y: o.y + o.def.tall * 0.9, z: o.z + Math.cos(o.yaw) * k }, 4); g.audio.check(); g.toast(`The ${o.def.name.toLowerCase()} ${TAME[o.def.id]}`, 'good'); } };
+  }
+  /** The one somebody is riding. */ rider: One | null = null; private high = 0;
+  /** The nearest calm animal of a kind, within reach of a hand. */ tamest(id: Beast) { const p = this.g.player.pos; return this.list.find((q) => q.def.id === id && q.scale > 0.8 && q.a.root.isEnabled() && q.act !== 'flee' && dist2(q.x, q.z, p.x, p.z) < q.def.long * 0.5 * q.scale + 1.1) ?? null; }
+  mount(o: One) { const g = this.g, pl = g.player; if (this.rider || pl.vehicle) return; g.combat.holster(); this.solid(o, false); o.act = 'rest'; o.v = 0; this.rider = o; this.high = 0; g.camera.yaw = o.yaw; g.toast('W A S D to ride, Shift to gallop, E to get down', 'info'); }
+  dismount() { const o = this.rider, g = this.g, pl = g.player; if (!o) return; this.rider = null; pl.carried = false; pl.char.riding = null; pl.char.posing = null; g.camera.chase = null; o.act = 'graze'; o.t = 0; o.goal = { x: o.x, z: o.z }; o.home = { ...o.home, x: o.x, z: o.z }; if (pl.dead) return; for (const e of [1, -1, 2, -2]) { const x = o.x + Math.cos(o.yaw) * 1.5 * e, z = o.z - Math.sin(o.yaw) * 1.5 * e; if (this.bar(x, z)) continue; pl.teleport({ x, y: g.groundAt(x, z) + 0.08, z }, o.yaw); break; } g.camera.cut(); }
+  /** Goes where the rider looks. It sways at a walk, rocks at a gallop, and takes a moment to get up and go. */
+  private steer(o: One, dt: number) {
+    const g = this.g, pl = g.player, a = g.input.axes, d = o.def; if (pl.dead || pl.vehicle) return this.dismount(); o.t += dt; const len = Math.min(1, Math.hypot(a.x, a.y)), fast = a.up < 0, want = len < 0.1 ? 0 : fast ? d.run * 0.66 : d.walk * 1.9 * len; if (len > 0.1) { const to = g.camera.yaw + Math.atan2(-a.x, a.y), k = (o.v > 5 ? 1.1 : 1.7) * dt; o.yaw += clamp(wrapAngle(to - o.yaw), -k, k); } o.v += clamp((want - o.v) * damp(1.5, dt), -9 * dt, 4.5 * dt); if (o.v < 0.05) o.v = 0;
+    if (o.v > 0.1) { const s = { x: Math.sin(o.yaw), y: 0, z: Math.cos(o.yaw) }, hit = g.phys.ray({ x: o.x, y: o.y + 1.2, z: o.z }, s, d.long * 0.55 + o.v * 0.25, GROUPS.hitSolid), nx = o.x + s.x * o.v * dt, nz = o.z + s.z * o.v * dt; if (hit != null || heightAt(nx, nz) < 0.9) o.v *= Math.max(0, 1 - dt * 9); else { o.x = nx; o.z = nz; } }
+    o.y += clamp(heightAt(o.x, o.z) - o.y, -9 * dt, 9 * dt); const L = d.long * 0.32, sx = Math.sin(o.yaw) * L, sz = Math.cos(o.yaw) * L; o.pitch += (-Math.atan2(heightAt(o.x + sx, o.z + sz) - heightAt(o.x - sx, o.z - sz), L * 2) - o.pitch) * damp(5, dt); this.show(o, dt, 1, o); this.high += (1 - this.high) * damp(2, dt);
+    const run = smooth(d.walk * 1.5, d.run * 0.5, o.v), w = o.v > 0.1 ? Math.sin(o.t * (run > 0.5 ? 9 : 4.2)) : 0, up = (d.tall * 0.81 * o.scale + w * (0.02 + run * 0.07)) * (0.55 + 0.45 * this.high), back = -0.24 * o.scale; pl.ride({ x: o.x + Math.sin(o.yaw) * back, y: o.y + up - Math.sin(o.pitch) * back - 0.9, z: o.z + Math.cos(o.yaw) * back }, o.yaw); pl.char.riding = SADDLE; pl.char.play('drive'); g.camera.chase = { yaw: 0, pitch: 0, dist: 6.2 + run * 1.6, lift: 1.5, min: 0.8, free: true }; if (run > 0.4 && Math.random() < dt * 14) g.fx.dirt({ x: o.x, y: o.y + 0.1, z: o.z }, 1, 0.7, true);
   }
   private warnedOf = new Set<string>();
   /** Says once per visit what to look out for. */
@@ -52,6 +65,7 @@ export class Wild {
   update(dt: number) {
     const g = this.g, pl = g.player, f = g.focus, eye = g.camera.eye, veh = pl.vehicle, speed = veh ? Math.abs(veh.speed) : pl.speed, off = !g.started || pl.dead || f.y - heightAt(f.x, f.z) > 14 || !!g.inside;
     for (const o of this.list) {
+      if (o === this.rider) { this.steer(o, dt); continue; }
       const d = o.def, cam = dist2(o.x, o.z, eye.x, eye.z), dist = dist2(o.x, o.z, f.x, f.z); if (cam > 330) { o.a.setVisible(false); this.solid(o, false); continue; } o.t += dt; o.loud = Math.max(0, o.loud - dt); if (o.calm) o.calm = Math.max(0, o.calm - dt); o.sense -= dt;
       if (o.sense <= 0) { o.sense = 0.25; const a = { dist, speed, crouch: pl.crouch && !veh, vehicle: !!veh, loud: o.loud > 0, facing: Math.abs(wrapAngle(Math.atan2(o.x - f.x, o.z - f.z) - g.camera.yaw)) < 0.8, off: off || g.romance.active || pl.swimming }; let to: Act | null = null; if (!this.forms && o.scale > 0.7) { if (o.act !== 'tired') o.anger = clamp(o.anger + temper(d, a) * 0.25, 0, 1); to = prowl(d, o.act, o.t, a, Math.max(0, dist2(o.x, o.z, o.home.x, o.home.z) - o.home.r), o.anger); } this.set(o, (o.calm ?? 0) > 0 && !a.loud && speed < 4 ? 'rest' : to ?? next(d, o.act, o.t, a)); if (o.act === 'flee' && o.t < 0.3) for (const q of this.list) if (q.herd === o.herd && q.def.mood === 'shy' && dist2(q.x, q.z, o.x, o.z) < 18) this.set(q, 'flee'); if (o.v > 0.3 && cam < 130) this.probe(o); if (!off && dist < 22 + d.long * 2 && cam < 60 && g.inView(o.x, o.z)) this.met?.(d, this.forms?.[o.herd]); }
       if (o.act === 'hunt' && !veh && !pl.dead && dist < d.long * 0.42 + 0.75 && Math.abs(pl.pos.y - o.y) < 1.8) this.seize(o); if (o.act === 'charge' && !pl.dead && dist < d.long * 0.45 + (veh ? veh.radius * 0.7 : 0.9) && Math.abs(f.y - o.y) < 2.5) this.ram(o, dist);
@@ -75,6 +89,6 @@ export class Wild {
     const a = o.a, d = o.def, on = cam < this.g.sky.viewDist * 0.5; a.setVisible(on); if (!on) return; a.detail(cam < 16 + d.long * 3); const [w, r] = d.gait; if (!a.acting) { if (o.v > d.walk * 1.8) a.play('run', Math.min(2.5, o.v / r / o.scale)); else if (o.v > 0.15) a.play('walk', o.v / w / o.scale); else a.play(o.act === 'eat' || (o.act === 'graze' && o.t > 2.5 && (o.i * 3 + Math.floor(o.t / 7)) % 4 !== 3) ? 'eat' : 'idle', 1); }
     o.turned += (wrapAngle(o.yaw - o.faced) / Math.max(dt, 0.001) - o.turned) * damp(6, dt); o.faced = o.yaw; const dist = dist2(f.x, f.z, o.x, o.z); live(o.life, dt, d.tall, clamp((o.v - d.walk) / Math.max(1, d.run - d.walk), 0, 1), dist < 20 ? wrapAngle(Math.atan2(f.x - o.x, f.z - o.z) - o.yaw) : null, o.turned, false); a.lazy = cam < 40 ? 1 : !this.g.inView(o.x, o.z) ? 8 : cam < 100 ? 2 : 4; a.update(dt); o.extra?.(dt, clamp((o.v - d.walk) / Math.max(1, d.run - d.walk), 0, 1)); a.root.position.set(o.x, o.y, o.z); Quaternion.RotationYawPitchRollToRef(o.yaw, o.pitch, 0, a.root.rotationQuaternion!);
   }
-  hide() { for (const o of this.list) { o.a.setVisible(false); this.solid(o, false); } }
+  hide() { this.dismount(); for (const o of this.list) { o.a.setVisible(false); this.solid(o, false); } }
 }
 export type { Beast };

@@ -10,6 +10,7 @@ import { heightAt } from '../world/terrain';
 import type { InstancedMesh } from '../gfx/babylon';
 import { onIsle } from '../dino/layout';
 import { JEEPS } from '../lands/sylvara';
+import { RIDES } from '../lands/qadira';
 import { landAt } from '../lands/lands';
 import { HAL_CARS, inHal } from '../resort/isleplan';
 
@@ -25,7 +26,7 @@ interface Slot { def: string; x: number; z: number; yaw: number; paint: string |
 export const YARD = [{ x: -242, z: -217, yaw: 0 }, { x: -237.4, z: -217, yaw: 0 }, { x: -242, z: -226, yaw: 0 }, { x: -237.4, z: -226, yaw: 0 }]; const REACH = 17, BED = 0.92, TRUCK = 'flatbed';
 /** Vehicles the player owns, plus craft that wait around the map. */
 export class Garage {
-  active: Vehicle | null = null; private links = new Map<Vehicle, OwnedVehicle>(); private slots: Slot[] = [...AMBIENT, ...HAL_CARS, ...JEEPS].map((a) => ({ def: a.def, x: a.x, z: a.z, yaw: a.yaw, paint: a.paint ?? null, v: null, owned: null })); private t = 0;
+  active: Vehicle | null = null; private links = new Map<Vehicle, OwnedVehicle>(); private slots: Slot[] = [...AMBIENT, ...HAL_CARS, ...JEEPS, ...RIDES].map((a) => ({ def: a.def, x: a.x, z: a.z, yaw: a.yaw, paint: a.paint ?? null, v: null, owned: null })); private t = 0;
   constructor(private g: Game) {}
   ownedOf(v: Vehicle) { return this.links.get(v) ?? null; }
   private bind(v: Vehicle, o: OwnedVehicle) { v.owned = true; v.setMods(o); if (o.style || o.rims || o.wing) v.setLook(o); this.links.set(v, o); }

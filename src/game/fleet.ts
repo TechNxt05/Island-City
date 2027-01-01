@@ -1,4 +1,5 @@
 import type { Game } from './game';
+import { QAD, sands } from '../lands/qadira';
 import { inTube } from '../world/crossings';
 import { Vehicle } from '../entities/vehicle';
 import { Riders } from './riders';
@@ -41,7 +42,7 @@ export class Fleet {
   remove(v: Vehicle) { const i = this.list.indexOf(v); if (i >= 0) { this.list.splice(i, 1); this.g.riders.drop(v); this.g.cabin.gone(v); this.g.bonnet.gone(v); v.dispose(); } }
   nearest(p: V3, max: number, ok: (v: Vehicle) => boolean = () => true) { let best: Vehicle | null = null, bd = max; for (const v of this.list) { const q = v.pos, d = Math.hypot(q.x - p.x, (q.y - p.y) * 0.6, q.z - p.z) - v.length * 0.32; if (d < bd && ok(v)) { bd = d; best = v; } } return best; }
 
-  surface(v: Vehicle, x: number, z: number, y: number) { const off = v.def.handling?.offroad ?? 1, s = surfaceAt(x, z), wet = (1 - this.g.sky.wet * 0.16) * (1 - this.g.sky.cover * 0.2 * (1 - off * 0.4)); if (s === 1 || s === 3 || onPavedPad(x, z) || y > heightAt(x, z) + 0.6) return wet; return (s === 2 ? lerp(0.82, 1, off) : lerp(0.6, 1, off)) * wet; }
+  surface(v: Vehicle, x: number, z: number, y: number) { const off = v.def.handling?.offroad ?? 1, s = surfaceAt(x, z), wet = (1 - this.g.sky.wet * 0.16) * (1 - this.g.sky.cover * 0.2 * (1 - off * 0.4)); if (s === 1 || s === 3 || onPavedPad(x, z) || y > heightAt(x, z) + 0.6) return wet; const sea = x > QAD.x - QAD.half && Math.abs(z - QAD.z) < QAD.half && x < QAD.x + QAD.half ? sands(x - QAD.x, z - QAD.z) : 0; /* deep sand swallows the wheels of a road car */ return (s === 2 ? lerp(0.82, 1, off) : lerp(0.6 - sea * 0.16, 1, off)) * wet; }
   step(dt: number) { for (const v of this.list) { const p = v.pos; v.step(dt, v.phys instanceof CarBody ? this.surface(v, p.x, p.z, p.y) : 1); if (v.phys instanceof CarBody) v.soil(dt, !surfaceAt(p.x, p.z) && !onTarmac(p.x, p.z) && !onPavedPad(p.x, p.z), this.g.sky.wet); if (v.phys instanceof CarBody) v.raise = p.y > heightAt(p.x, p.z) + 0.5 ? 0 : surfaceAt(p.x, p.z) ? 0.07 : onTarmac(p.x, p.z) ? 0.055 : 0; } }
   afterStep(dt: number) {
     const g = this.g; g.garage?.carry(); for (const v of [...this.list]) {

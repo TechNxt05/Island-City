@@ -1,4 +1,5 @@
 import { Geo, GLASS, PAINT, hex, type RGB } from '../gfx/geo';
+import { DUNE } from './duneCars';
 import { attitude } from '../physics/craft';
 import type { Part } from '../gfx/geo';
 import type { Ride } from './rig';
@@ -12,7 +13,7 @@ const sideCyl = attitude(0, 0, -HP);
 type Build = (g: Geo, c: RGB) => void;
 /** Moving pieces: spinning rotors and propellers. */
 export interface Rotor { at: [number, number, number]; axis: 'y' | 'z' | 'x'; geo: (g: Geo) => void; rate: number }
-export interface Built { build: Build; rotors?: Rotor[]; seat?: [number, number, number]; seatAnim?: string; ride?: Ride; open?: boolean; wheels?: { r: number; w: number } }
+export interface Built { build: Build; rotors?: Rotor[]; seat?: [number, number, number]; seatAnim?: string; ride?: Ride; open?: boolean; wheels?: { r: number; w: number }; /** Four wheels: how far they stand out and ahead, and the size of the body. */ four?: { track: number; front: number; rear: number; half: [number, number, number]; cy: number; /** Where the driver looks from. */ eye: [number, number, number] } }
 
 const blades = (n: number, len: number, w: number, axis: 'y' | 'z') => (g: Geo) => { for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; if (axis === 'y') g.box(Math.cos(a) * len * 0.5, 0, Math.sin(a) * len * 0.5, len / 2, 0.03, w, K, { yaw: -a }); else g.box(Math.cos(a) * len * 0.5, Math.sin(a) * len * 0.5, 0, len / 2, w, 0.03, K, { q: attitude(0, 0, a) }); } };
 const bike = (o: { fairing: boolean; high: boolean }): Build => (g, c) => {
@@ -41,7 +42,7 @@ export const NAV: Record<string, Nav[]> = {
 };
 /** The simple shapes below are used only if the detailed models could not be downloaded. */
 export const BUILT: Record<string, Built> = {
-  cycle: CYCLE,
+  cycle: CYCLE, ...DUNE,
   streetbike: { build: bike({ fairing: false, high: false }), seat: [0, 0.62, -0.28], seatAnim: 'drive', open: true, ride: { hips: [0.97, -0.16], lean: 0.58, hand: [0.29, 1.1, 0.35], foot: [0.18, 0.5, -0.17] }, wheels: { r: 0.34, w: 0.09 } },
   sportbike: { build: bike({ fairing: true, high: false }), seat: [0, 0.62, -0.3], seatAnim: 'drive', open: true, ride: { hips: [0.98, -0.24], lean: 0.8, hand: [0.29, 1.1, 0.35], foot: [0.18, 0.5, -0.19] }, wheels: { r: 0.34, w: 0.12 } },
   dirtbike: { build: bike({ fairing: false, high: true }), seat: [0, 0.74, -0.28], seatAnim: 'drive', open: true, ride: { hips: [1.12, -0.16], lean: 0.58, hand: [0.29, 1.22, 0.35], foot: [0.18, 0.54, -0.15] }, wheels: { r: 0.36, w: 0.08 } },
