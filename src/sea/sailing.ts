@@ -19,6 +19,7 @@ export interface Cruise { id: string; name: string; note: string; past: IsleId[]
 export const CRUISES: Cruise[] = [
   { id: 'near', name: 'Halcyon and Veyra', note: 'Past four parks and a white castle. You land on Veyra, under its snowy mountain.', past: ['hal', 'vey'] },
   { id: 'dunes', name: 'Round to the dunes', note: 'Past the snowy mountain. You land on Qadira, the island of sand.', past: ['vey', 'qad'] },
+  { id: 'towns', name: 'Ten towns', note: 'Past four parks. You land on Meridia, where ten small towns share one island.', past: ['hal', 'mer'] },
   { id: 'far', name: 'Lanterns and wonders', note: 'Past the canal city. You land on Mirabilia, the isle of wonders.', past: ['lan', 'mir'] },
   { id: 'wild', name: 'Forest and dinosaurs', note: 'Past the great trees of Sylvara. You land on Dino Island.', past: ['syl', 'dino'] },
 ];

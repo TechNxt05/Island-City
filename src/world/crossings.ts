@@ -10,6 +10,7 @@ export const CROSSINGS: Crossing[] = [
   { id: 'ternhead', name: 'Ternhead Bridge', about: 'Stone arches and two great towers to Sylvara', kind: 'towers', from: 'main', to: 'syl', a: { x: -806, y: 4.6, z: 560 }, b: { x: -1540, y: 2.8, z: 690 }, half: 7.4, rise: 25, gate: [293, 453] },
   { id: 'harp', name: 'Harpstring Bridge', about: 'Two tall masts and a fan of cables to Veyra Island', kind: 'harp', from: 'main', to: 'vey', a: { x: 872, y: 6.8, z: -44 }, b: { x: 1464, y: 9, z: -300 }, half: 8.2, rise: 27, gate: [202, 442] },
   { id: 'ironbow', name: 'Ironbow Bridge', about: 'One great arch of steel from the snow of Veyra to the sand of Qadira', kind: 'arch', from: 'vey', to: 'qad', a: { x: 1462, y: 9, z: -336 }, b: { x: 1800, y: 5.2, z: -1360 }, half: 8, rise: 27, gate: [399, 679] },
+  { id: 'ponteverde', name: 'Ponte dei Mercanti', about: 'An old covered bridge with shops on both sides, from Halcyon Isle to the ten towns', kind: 'shops', from: 'hal', to: 'mer', a: { x: -150, y: 3.5, z: 1850 }, b: { x: -610, y: 4.9, z: 2370 }, half: 9, rise: 11, gate: [300, 390] },
   { id: 'glasswater', name: 'Glasswater Tunnel', about: 'A road of glass on the bed of the sea to Halcyon Isle', kind: 'glass', from: 'main', to: 'hal', a: { x: 132, y: 4.6, z: 846 }, b: { x: 40, y: 3.4, z: 1390 }, half: 4.9, rise: 0, line: [[0, 4.7], [20, 4.5], [50, 2.6], [78, 0.9], [202, -16], [372, -16], [466, -4.9], [500, 0], [530, 3.3], [552, 3.3]] },
 ];
 export const crossing = (id: string) => CROSSINGS.find((c) => c.id === id)!;

@@ -13,7 +13,7 @@ import { BRIDGES, CAUSEWAY } from '../lands/lantern';
 import { heads, onSpan, roadWay, shutSea } from './crossings';
 
 /** Works out how to really get somewhere: by road, on foot along the paths, and over the sea by boat or by air. */
-export type IsleId = 'main' | 'dino' | 'hal' | 'vey' | 'syl' | 'lan' | 'mir' | 'qad';
+export type IsleId = 'main' | 'dino' | 'hal' | 'vey' | 'syl' | 'lan' | 'mir' | 'qad' | 'mer';
 /** How to cross the sea. */
 export type By = 'ferry' | 'flight' | 'boat' | 'fly' | 'road'; /** What tickets are sold for. */ export type Ticket = 'ferry' | 'flight' | 'seaplane';
 export interface Isle { id: IsleId; name: string; x: number; z: number; half: number; /** Where ferries land. */ pier: V2; /** The place that stands for the pier. */ dock: string; fare: number; about: string; /** Height, and 1 or more on a path. */ ground(x: number, z: number): { h: number; s: number } }

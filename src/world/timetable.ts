@@ -11,7 +11,7 @@ export type Phase = 'gate' | 'push' | 'taxi' | 'roll' | 'climb' | 'away' | 'land
 export interface PlaneAt { x: number; y: number; z: number; yaw: number; pitch: number; roll: number; phase: Phase; /** Seconds until this phase ends. */ left: number; speed: number; flight: number }
 const A = 7.05, R = RUNWAY.x, X = TAXI.x, LINE = -150, EXIT = 60, HP = Math.PI / 2;
 /** Where flights go, in turn. */
-export const ROUTES: IsleId[] = ['vey', 'hal', 'syl', 'lan', 'dino', 'mir', 'qad'];
+export const ROUTES: IsleId[] = ['vey', 'hal', 'syl', 'lan', 'dino', 'mir', 'qad', 'mer'];
 interface Way { pts: [number, number][]; len: number; cum: number[] }
 /** A taxi route with its corners rounded off. */
 function way(raw: [number, number][], r = 12): Way { const p: [number, number][] = [raw[0]]; for (let i = 1; i + 1 < raw.length; i++) { const [ax, az] = raw[i - 1], [bx, bz] = raw[i], [cx, cz] = raw[i + 1], d = Math.hypot(ax - bx, az - bz), e = Math.hypot(cx - bx, cz - bz), q = Math.min(r, d / 2, e / 2), s = [bx + ((ax - bx) / d) * q, bz + ((az - bz) / d) * q], f = [bx + ((cx - bx) / e) * q, bz + ((cz - bz) / e) * q]; for (let k = 0; k <= 6; k++) { const t = k / 6, u = 1 - t; p.push([u * u * s[0] + 2 * u * t * bx + t * t * f[0], u * u * s[1] + 2 * u * t * bz + t * t * f[1]]); } } p.push(raw[raw.length - 1]); const cum = [0]; for (let i = 1; i < p.length; i++) cum.push(cum[i - 1] + Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1])); return { pts: p, cum, len: cum[cum.length - 1] }; }
@@ -38,7 +38,7 @@ export const bound = (p: PlaneAt): IsleId => ROUTES[p.flight % ROUTES.length], n
 
 /** The island ferries: each has its berth at the city and a list of islands it calls at in turn. */
 export interface Boat { id: string; name: string; /** Middle of the boat at its berth, lying with the bow to the east. */ berth: V2; /** Which side the quay is on: 1 left, the north. */ calls: IsleId[] }
-export const BOATS: Boat[] = [{ id: 'tern', name: 'Tern', berth: { x: -226, z: 960.2 }, calls: ['hal'] }, { id: 'heron', name: 'Heron', berth: { x: -182, z: 960.2 }, calls: ['syl', 'dino'] }, { id: 'osprey', name: 'Osprey', berth: { x: 180, z: 1014.6 }, calls: ['vey', 'lan', 'mir', 'qad'] }];
+export const BOATS: Boat[] = [{ id: 'tern', name: 'Tern', berth: { x: -226, z: 960.2 }, calls: ['hal', 'mer'] }, { id: 'heron', name: 'Heron', berth: { x: -182, z: 960.2 }, calls: ['syl', 'dino'] }, { id: 'osprey', name: 'Osprey', berth: { x: 180, z: 1014.6 }, calls: ['vey', 'lan', 'mir', 'qad'] }];
 export const LIE = 34, SLIDE = 8, CALL = 24, TOP = 22, SHY = 30;
 export interface BoatAt { x: number; z: number; yaw: number; speed: number; at: IsleId | null; /** The island it goes to, or has just left. */ to: IsleId; /** Seconds until it leaves, or until it arrives. */ left: number; home: boolean }
 interface Trip { to: IsleId; c: Course; run: number; len: number; all: number }

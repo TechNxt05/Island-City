@@ -9,8 +9,10 @@ export const snowLine = (season: number) => { let s = 0, n = 0; for (let i = 0; 
 /** How much colder the high valley round Mount Alba is than the coast: 0 outside it, 1 in the middle. */
 export const alpine = (x: number, z: number) => smooth(380, 300, Math.hypot(x - ALBA.x, z - ALBA.z)) * smooth(-528, -562, z);
 /** The snow line lies this much lower there. */ const LOWER = 72;
+/** 0 where no snow ever lies, whatever the height: the desert island, and the great rock on the beach of Meridia. */
+export const warmAt = (x: number, z: number) => smooth(560, 660, Math.hypot(x - 2100, z + 1760)) * smooth(60, 80, Math.hypot(x + 720, z - 3205));
 /** Snow on level ground at a place, 0 to 1: `cover` is what lies in the lowlands. */
-export function snowAt(x: number, y: number, z: number, cover: number, line: number) { const l = line - LOWER * alpine(x, z); return Math.max(cover, smooth(l - 6, l + 8, y + noise(x * 0.06, z * 0.06) * 6 - 3)); }
+export function snowAt(x: number, y: number, z: number, cover: number, line: number) { const l = line - LOWER * alpine(x, z); return Math.max(cover, smooth(l - 6, l + 8, y + noise(x * 0.06, z * 0.06) * 6 - 3)) * warmAt(x, z); }
 /** How thick the ice on Mirror Lake is, 0 to 1. It bears people from a half, in winter and spring. */
 export const iceAt = (line: number) => smooth(-6.5, -9.5, line - LOWER);
 export const onLake = (x: number, z: number, m = 1.1) => Math.hypot((x - LAKE.x) / LAKE.rx, (z - LAKE.z) / LAKE.rz) < m;
@@ -23,7 +25,7 @@ export const dry = (o: { night: number; cloud: number; summer: number }) => 0.00
 
 /** The same rule for shaders. eSnow holds the cover, glass glint plus wet ground, the season and the snow line. */
 export const SNOW_GLSL = `float alpineAt(vec2 p){ return smoothstep(380.,300.,distance(p,vec2(${ALBA.x}.,${ALBA.z}.)))*smoothstep(-528.,-562.,p.y); }
-/* no snow ever lies on the desert island */ float warmAt(vec2 p){ return smoothstep(560.,660.,distance(p,vec2(2100.,-1760.))); }
+/* as in warmAt above */ float warmAt(vec2 p){ return smoothstep(560.,660.,distance(p,vec2(2100.,-1760.)))*smoothstep(60.,80.,distance(p,vec2(-720.,3205.))); }
 float highSnow(vec3 p){ float l=eSnow.w-${LOWER}.*alpineAt(p.xz); return smoothstep(l-6.,l+8.,p.y+vnoise(p.xz*.06)*6.-3.)*warmAt(p.xz); }
 float soaked(){ return eSnow.y>.5?(eSnow.y-1.)*2.:eSnow.y*2.; }
 `;

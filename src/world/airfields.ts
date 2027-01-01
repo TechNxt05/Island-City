@@ -5,7 +5,7 @@ import type { V2 } from '../core/math';
 export const CORE = { x: -620, z: 150, y: 7 };
 /** Edges of the reclaimed land around it, and the road through the gate. */
 export const PLATE = { x0: -776, x1: -494, z0: -212, z1: 512 }, ROAD = { z: 160, half: 6 };
-export type FieldId = 'main' | 'dino' | 'hal' | 'vey' | 'syl' | 'lan' | 'mir' | 'qad';
+export type FieldId = 'main' | 'dino' | 'hal' | 'vey' | 'syl' | 'lan' | 'mir' | 'qad' | 'mer';
 export interface Airfield { id: FieldId; name: string; x: number; z: number; /** The gate looks east at 0, and north at a quarter turn. */ yaw: number; top: number; /** Length of the causeway to the shore. */ reach: number; /** Seconds its timetable runs ahead of the city's. */ ahead: number }
 const HP = Math.PI / 2;
 export const CITY: Airfield = { id: 'main', name: 'City Airport', x: CORE.x, z: CORE.z, yaw: 0, top: CORE.y, reach: 0, ahead: 0 };
@@ -16,6 +16,7 @@ export const AIRFIELDS: Airfield[] = [
   { id: 'lan', name: 'Lantern Airport', x: 1880, z: 1756, yaw: HP, top: 4, reach: 66, ahead: 95 },
   { id: 'mir', name: 'Mirabilia Airport', x: 1071, z: -1690, yaw: Math.PI, top: 4, reach: 52, ahead: 55 },
   { id: 'qad', name: 'Qadira Airport', x: 2801, z: -1700, yaw: Math.PI, top: 4, reach: 60, ahead: 30 },
+  { id: 'mer', name: 'Meridia Airport', x: -1754, z: 2700, yaw: 0, top: 4, reach: 52, ahead: 55 },
   { id: 'dino', name: 'Dino Island Airport', x: -2650, z: -1159, yaw: HP, top: 4, reach: 82, ahead: 8 },
 ];
 export const airfield = (id: string): Airfield => AIRFIELDS.find((f) => f.id === id) ?? CITY;
