@@ -7,9 +7,9 @@ const shape = (c: RGB) => (g: Geo) => { const P: [number, number][] = []; for (l
 export class Hearts {
   private list: { m: InstancedMesh; x: number; y: number; z: number; t: number; d: number; s: number; w: number }[] = [];
   constructor(private g: Game) {}
-  burst(p: { x: number; y: number; z: number }, n = 4, gold = false) { for (let i = 0; i < n && this.list.length < 24; i++) { const m = this.g.bank.instance(gold ? 'heartgold' : 'heart', shape(gold ? [255, 190, 110] : [255, 84, 120])); m.scaling.setAll(0.001); this.list.push({ m, x: p.x + (rnd() - 0.5) * 0.5, y: p.y, z: p.z + (rnd() - 0.5) * 0.5, t: -i * 0.16, d: 1.5 + rnd() * 0.7, s: 0.8 + rnd() * 0.6, w: rnd() * 6 }); } }
+  burst(p: { x: number; y: number; z: number }, n = 4, gold = false, size = 1) { for (let i = 0; i < n && this.list.length < 24; i++) { const m = this.g.bank.instance(gold ? 'heartgold' : 'heart', shape(gold ? [255, 190, 110] : [255, 84, 120])); m.scaling.setAll(0.001); this.list.push({ m, x: p.x + (rnd() - 0.5) * 0.5, y: p.y, z: p.z + (rnd() - 0.5) * 0.5, t: -i * 0.16, d: 1.5 + rnd() * 0.7, s: (0.8 + rnd() * 0.6) * size, w: rnd() * 6 }); } }
   update(dt: number) {
-    if (!this.list.length) return; const yaw = this.g.camera.yaw;
-    this.list = this.list.filter((h) => { h.t += dt; const k = Math.max(0, h.t / h.d); if (k >= 1) { this.g.bank.release(h.m); return false; } h.m.position.set(h.x + Math.sin(h.w + h.t * 2.4) * 0.07, h.y + k * 0.75, h.z + Math.cos(h.w + h.t * 2) * 0.05); h.m.rotation.y = yaw + Math.sin(h.w + h.t * 2) * 0.3; h.m.scaling.setAll(h.s * Math.max(0.001, Math.min(1, k * 7, (1 - k) * 3))); return true; });
+    if (!this.list.length) return; const e = this.g.camera.eye;
+    this.list = this.list.filter((h) => { h.t += dt; const k = Math.max(0, h.t / h.d); if (k >= 1) { this.g.bank.release(h.m); return false; } h.m.position.set(h.x + Math.sin(h.w + h.t * 2.4) * 0.07, h.y + k * 0.75, h.z + Math.cos(h.w + h.t * 2) * 0.05); h.m.rotation.y = Math.atan2(h.x - e.x, h.z - e.z) + Math.sin(h.w + h.t * 2) * 0.3; h.m.scaling.setAll(h.s * Math.max(0.001, Math.min(1, k * 7, (1 - k) * 3))); return true; });
   }
 }

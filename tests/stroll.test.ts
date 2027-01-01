@@ -1,0 +1,10 @@
+import { describe, expect, it } from 'vitest';
+import { sideOf, stride } from '../src/game/stroll';
+import { DATES, DATE_IDS, PARTNERS, RING, WORDS, feeling, freshHeart, propose, repairHeart } from '../src/game/romanceRules';
+import { LIGHTS, ACTS, heads } from '../src/game/dateset';
+describe('walking and being together', () => {
+  it('keeps somebody at your side without rushing', () => { for (const a of [0, 1, 2.5, -2]) { const s = sideOf(3, 4, a); expect(Math.hypot(s.x - 3, s.z - 4)).toBeCloseTo(0.6); expect((s.x - 3) * Math.sin(a) + (s.z - 4) * Math.cos(a)).toBeCloseTo(0); } expect(stride(0, 3)).toBe(0); expect(stride(0.1, 3)).toBeLessThan(3.5); expect(stride(20, 3)).toBe(8.5); let gap = 4; for (let i = 0; i < 300; i++) gap = Math.max(0, gap + (3.4 - stride(gap, 3.4)) / 60); expect(gap).toBeLessThan(0.3); });
+  it('has something to say on every date, at a sensible hour', () => { for (const d of DATE_IDS) { expect(WORDS[d].length).toBeGreaterThan(1); expect(DATES[d].hour[1]).toBeGreaterThan(DATES[d].hour[0]); } });
+  it('a proposal needs love and time, and friends stay friends', () => { const p = PARTNERS.find((q) => !q.taken)!, h = { ...freshHeart(), fond: 100, dates: RING.dates }; expect(propose(p, h)).toBeNull(); expect(propose(p, { ...h, dates: 1 })).toBeTruthy(); expect(propose(p, { ...h, fond: 70 })).toBeTruthy(); expect(propose(p, { ...h, friends: true })).toMatch(/friend/); expect(propose(PARTNERS.find((q) => q.taken)!, h)).toMatch(/friend/); expect(feeling({ ...h, ring: true })).toBe('Engaged'); expect(repairHeart({ ring: true, friends: true }).ring).toBe(false); expect(repairHeart({ ring: true }).ring).toBe(true); expect(repairHeart({ ring: 'yes' }).ring).toBe(false); });
+  it('lanterns keep clear of the boat, and poses are sound', () => { for (const l of LIGHTS) expect(Math.abs(l.x) > 2 || l.z < -3 || l.z > 9).toBe(true); for (const s of [ACTS.kneel(1, 1), ACTS.moved(1, 1.6), ACTS.row(0.5, 0.5), heads(3, 1, true).a]) for (const v of [...s.hips, ...s.hand.flat(), ...s.foot.flat()]) expect(Number.isFinite(v)).toBe(true); });
+});

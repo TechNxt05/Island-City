@@ -1,5 +1,5 @@
 /** Who can be met and dated, and when they say yes. No rendering here, so it can be tested without a browser. Everybody is an adult. */
-export type DateId = 'beach' | 'dinner' | 'sunset' | 'wheel' | 'dance';
+export type DateId = 'beach' | 'dinner' | 'sunset' | 'wheel' | 'dance' | 'picnic' | 'fire' | 'boat';
 export type Close = 'hands' | 'hug' | 'kiss';
 export interface Topic { ask: string; good: boolean; reply: string }
 export interface Partner { id: string; age: number; /** Where they spend the day, and from when to when. */ at: string; from: number; to: number; hello: string; topics: Topic[]; likes: DateId; /** Friendly, but not looking for anybody. That is final. */ taken?: string }
@@ -16,21 +16,33 @@ export const PARTNERS: Partner[] = [
 ];
 export const DATES: Record<DateId, { name: string; note: string; need: number; cost: number; hour: [number, number]; wear: string }> = {
   beach: { name: 'Walk along the beach', note: 'Free. The tide, the last light and nobody else.', need: 15, cost: 0, hour: [17.2, 18.1], wear: 'casual' }, dinner: { name: 'Dinner by Mirror Lake', note: '$120. A table for two under the mountain.', need: 25, cost: 120, hour: [18.3, 19.1], wear: 'gala' }, sunset: { name: 'Sunset Point', note: 'Free. Watch the sun go into the sea.', need: 30, cost: 0, hour: [17.4, 19], wear: 'layers' },
-  wheel: { name: 'Big wheel', note: '$40. One turn above the pier lights.', need: 30, cost: 40, hour: [19.4, 19.8], wear: 'casual' }, dance: { name: 'Slow dance on the Skyline roof', note: '$80. City lights and one long song.', need: 45, cost: 80, hour: [21, 21.5], wear: 'gala' },
+  wheel: { name: 'Big wheel', note: '$40. One turn above the pier lights.', need: 30, cost: 40, hour: [19.4, 19.8], wear: 'casual' }, picnic: { name: 'Picnic under the blossom', note: '$30. A blanket, strawberries and falling petals.', need: 20, cost: 30, hour: [15.6, 16.4], wear: 'casual' }, fire: { name: 'Campfire on the beach', note: '$20. A warm blanket and shooting stars.', need: 35, cost: 20, hour: [21.2, 21.8], wear: 'layers' }, boat: { name: 'Lantern boat on Mirror Lake', note: '$90. Row out among a hundred small lights.', need: 40, cost: 90, hour: [20.1, 20.5], wear: 'casual' },
+  dance: { name: 'Slow dance on the Skyline roof', note: '$80. City lights and one long song.', need: 45, cost: 80, hour: [21, 21.5], wear: 'gala' },
 };
+/** What it costs, and how sure both must be. */
+export const RING = { cost: 2500, fond: 85, dates: 4 };
+/** Their answer to the big question. Null means yes. */
+export function propose(p: Partner, h: Heart): string | null { if (p.taken || h.friends) return 'You are a dear friend. Let us keep it so.'; return h.fond >= RING.fond && h.dates >= RING.dates ? null : h.fond >= 60 ? 'Oh! I do love being with you. Give us a little more time.' : 'That is a big question for two people who have just met.'; }
+/** What is said while you are out together. The first line comes early, the last near the end. */
+export const WORDS: Record<DateId, string[]> = {
+  beach: ['Take your shoes off. It is still warm.', 'I could walk to the end of the island like this.'], dinner: ['You found the best table.', 'Tell me something nobody else knows.'], sunset: ['Shh. This is the good part.', 'Every one is different. I never get tired of it.'],
+  wheel: ['Do not rock it! ... Well. Maybe a little.', 'Look, I can see your street from here.'], dance: ['You are better at this than you said.', 'Let them play it once more.'], picnic: ['You made these yourself? I am impressed.', 'Hold still. There is a petal in your hair.'],
+  fire: ['Move closer, it is cold on this side.', 'There! Did you see it? Quick, make a wish.'], boat: ['Listen. Not a sound out here.', 'Each lantern is a wish. I made one too.'],
+};
+export const MESSAGES = ['Good morning. I thought of you on the way to work.', 'There is a song on the radio. Our song, I think.', 'I saw a dog today that walks just like you.', 'Save me a dance?', 'The sky is doing something lovely. Look up.', 'I am still smiling about last time.'];
 export const DATE_IDS = Object.keys(DATES) as DateId[];
 /** How fond they must be before they want to. */
 export const FOND: Record<Close, number> = { hands: 30, hug: 40, kiss: 65 };
-export interface Heart { /** How fond they are of you, 0 to 100. */ fond: number; /** Hours played when you last talked, gave flowers, went out and heard no. */ chat: number; gift: number; out: number; no: number; dates: number; /** You chose to stay friends. */ friends: boolean }
-export const freshHeart = (): Heart => ({ fond: 0, chat: -99, gift: -99, out: -99, no: -99, dates: 0, friends: false });
+export interface Heart { /** How fond they are of you, 0 to 100. */ fond: number; /** Hours played when you last talked, gave flowers, went out and heard no. */ chat: number; gift: number; out: number; no: number; dates: number; /** You chose to stay friends. */ friends: boolean; /** You asked, and they said yes. */ ring: boolean }
+export const freshHeart = (): Heart => ({ fond: 0, chat: -99, gift: -99, out: -99, no: -99, dates: 0, friends: false, ring: false });
 /** Keeps only known people with sensible numbers. */
 /** One record with sensible numbers. */
-export function repairHeart(d: unknown, hours = Infinity): Heart { const q = (d && typeof d === 'object' ? d : {}) as Partial<Heart>, n = (v: unknown, lo: number, hi: number, z: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : z); return { fond: n(q.fond, 0, 100, 0), chat: n(q.chat, -99, hours, -99), gift: n(q.gift, -99, hours, -99), out: n(q.out, -99, hours, -99), no: n(q.no, -99, hours, -99), dates: Math.floor(n(q.dates, 0, 1e6, 0)), friends: q.friends === true }; }
+export function repairHeart(d: unknown, hours = Infinity): Heart { const q = (d && typeof d === 'object' ? d : {}) as Partial<Heart>, n = (v: unknown, lo: number, hi: number, z: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : z); return { fond: n(q.fond, 0, 100, 0), chat: n(q.chat, -99, hours, -99), gift: n(q.gift, -99, hours, -99), out: n(q.out, -99, hours, -99), no: n(q.no, -99, hours, -99), dates: Math.floor(n(q.dates, 0, 1e6, 0)), friends: q.friends === true, ring: q.ring === true && q.friends !== true }; }
 export function repairHearts(d: unknown, hours = Infinity): Record<string, Heart> {
   const out: Record<string, Heart> = {}; if (!d || typeof d !== 'object' || Array.isArray(d)) return out;
   for (const p of PARTNERS) { const h = (d as Record<string, unknown>)[p.id]; if (!h || typeof h !== 'object') continue; out[p.id] = repairHeart(h, hours); } return out;
 }
-export const feeling = (h: Heart) => (h.friends ? 'Good friends' : h.fond >= 80 ? 'In love' : h.fond >= 60 ? 'Very close' : h.fond >= 35 ? 'Something is there' : h.fond >= 12 ? 'Getting on well' : 'You have just met');
+export const feeling = (h: Heart) => (h.friends ? 'Good friends' : h.ring ? 'Engaged' : h.fond >= 80 ? 'In love' : h.fond >= 60 ? 'Very close' : h.fond >= 35 ? 'Something is there' : h.fond >= 12 ? 'Getting on well' : 'You have just met');
 export const isAround = (p: Partner, hour: number) => hour >= p.from && hour < p.to;
 const warm = (h: Heart, n: number) => { h.fond = Math.max(0, Math.min(100, h.fond + n)); };
 /** Talking helps once in a while; more talk on the same afternoon changes nothing. */

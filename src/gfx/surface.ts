@@ -394,7 +394,7 @@ if(eRoom.z>0.){ vec2 rel=vPositionW.xz-eRoom.xy,d=max(eRoom.zw-abs(rel),0.),c=(f
 #ifdef K_PERSON
 { float nv=max(dot(normalW,V),0.),rm=pow(1.-nv,3.); vec3 lit=eSunC.rgb*sunV*(1.-eSun.w*.6);
  if(eRoom.z>0.){ color.rgb*=.78+.40*(normalW.y*.5+.5); lit=eMood.rgb*.55; }
- if(eKey.w>0.){ float kd=max(dot(normalW,eKey.xyz)*.82+.18,0.); vec3 bk=normalize(vec3(-eKey.x,.35,-eKey.z)); color.rgb=color.rgb*.50+baseColor.rgb*(vec3(1.02,.99,.95)*kd*.56+vec3(.93,.97,1.)*(.10+.16*nv)+vec3(.55,.70,1.)*rm*max(dot(normalW,bk)+.35,0.)*.9)*eKey.w; vec3 hk=normalize(V+eKey.xyz); color.rgb+=pTint*pow(max(dot(normalW,hk),0.),mix(120.,8.,rough))*(1.-rough)*gloss*.55*eKey.w; lit=vec3(1.); }
+ if(eKey.w>0.){ /* over two: the light of a fire */ bool fl=eKey.w>1.5; float kw=fl?eKey.w-2.:eKey.w; float kd=max(dot(normalW,eKey.xyz)*.82+.18,0.); vec3 bk=normalize(vec3(-eKey.x,.35,-eKey.z)); color.rgb=color.rgb*.50+baseColor.rgb*((fl?vec3(1.75,.86,.34):vec3(1.02,.99,.95))*kd*.56+vec3(.93,.97,1.)*(.10+.16*nv)+vec3(.55,.70,1.)*rm*max(dot(normalW,bk)+.35,0.)*.9)*kw; vec3 hk=normalize(V+eKey.xyz); color.rgb+=pTint*pow(max(dot(normalW,hk),0.),mix(120.,8.,rough))*(1.-rough)*gloss*.55*kw; lit=vec3(1.); }
  else { color.rgb+=baseColor.rgb*eHor.rgb*rm*.28;
 #ifdef K_PICS
 if(pic==2.||pic==7.) color.rgb+=(baseColor.rgb*.7+.05)*(eHor.rgb*.35+lit*.30)*pow(1.-nv,2.2)*(1.-smoothstep(6.,20.,eyeD));

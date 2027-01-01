@@ -1,0 +1,9 @@
+import type { Game } from '../game/game';
+import type { InstancedMesh } from '../gfx/babylon';
+import type { V3 } from '../core/math';
+import type { RGB } from '../gfx/geo';
+import { GLOW } from './kit';
+/** Bursts of light high over a place, one after another while it is on. */
+export class Fireworks { private m: { b: InstancedMesh; t: number; x: number; y: number; z: number }[] = []; private wait = 1; constructor(private g: Game, public at: V3) {}
+  update(dt: number, on: boolean) { const g = this.g; if (on && !this.m.length) { const C: RGB[] = [[255, 190, 80], [120, 220, 255], [255, 110, 150], [150, 255, 170], [255, 240, 200]]; for (let i = 0; i < 10; i++) { const c = C[i % 5]; const b = g.bank.instance('burst' + (i % 5), (q) => { for (let j = 0; j < 90; j++) { const y = 1 - (j / 89) * 2, r = Math.sqrt(1 - y * y), a = j * 2.39996, x = Math.cos(a) * r, z = Math.sin(a) * r; for (const [e, s] of [[1, 0.04], [0.84, 0.028], [0.7, 0.018]]) q.ball(x * e, y * e, z * e, s, s, s, j % 4 ? c : [255, 250, 230], { flag: GLOW, seg: 4 }); } }); b.setEnabled(false); this.m.push({ b, t: 9, x: 0, y: 0, z: 0 }); } }
+    this.wait -= dt; if (on && this.wait <= 0) { this.wait = 0.35 + Math.random() * 0.9; const q = this.m.find((e) => e.t > 2.4); if (q) { q.t = 0; q.x = this.at.x + (Math.random() - 0.5) * 130; q.y = this.at.y + Math.random() * 42; q.z = this.at.z + (Math.random() - 0.5) * 60; g.audio.thud({ x: q.x, z: q.z }, 5); } } for (const q of this.m) { q.t += dt; const vis = q.t < 2.2; if (q.b.isEnabled() !== vis) q.b.setEnabled(vis); if (!vis) continue; const s = 17 * (1 - Math.exp(-q.t * 3)) * (q.t > 1.5 ? 1 : 1), f = q.t > 1.3 ? Math.max(0.01, 1 - (q.t - 1.3) / 0.9) : 1; q.b.position.set(q.x, q.y - q.t * q.t * 1.6, q.z); q.b.rotationQuaternion = null; q.b.rotation.y = q.x; q.b.scaling.set(s, s * (0.4 + f * 0.6), s); } } }
