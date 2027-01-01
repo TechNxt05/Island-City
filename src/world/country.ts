@@ -1,6 +1,6 @@
 import { noise, rng, smooth } from '../core/math';
 import { onBridge } from './bridge';
-import { ALBA, AMBIENT, ISLET, JUMPS, LAKE, PADS, PEAK, PLACES, RUNWAY, TREASURE, VIEWS, brookAt, onDrive } from './layout';
+import { ALBA, ALBA_SIDE, AMBIENT, ISLET, JUMPS, LAKE, PADS, PEAK, PLACES, RUNWAY, TREASURE, VIEWS, brookAt, onDrive } from './layout';
 import { onParade, roads } from './roads';
 import { heightAt } from './terrain';
 
@@ -29,7 +29,7 @@ function open(x: number, z: number, m: number) {
   if (Math.sqrt(Math.sqrt(x ** 4 + z ** 4)) > 850 || onParade(x, z, m) || onBridge(x, z, m + 9) || onDrive(x, z, m + 5)) return false;
   for (const p of PADS) if (Math.abs(x - p.x) < p.hx + 10 + m && Math.abs(z - p.z) < p.hz + 10 + m) return false;
   if (x < -480 && x > RUNWAY.x - 70 && z > -340 && z < 650) return false; // flight path
-  if (Math.hypot(x - PEAK.x, z - PEAK.z) < PEAK.r * 1.12 || Math.hypot(x - ALBA.x, z - ALBA.z) < ALBA.r * 1.35 || Math.hypot(x - LAKE.x, z - LAKE.z) < 110 || Math.hypot(x - ISLET.x, z - ISLET.z) < 150) return false;
+  if (Math.hypot(x - PEAK.x, z - PEAK.z) < PEAK.r * 1.12 || Math.hypot(x - ALBA.x, z - ALBA.z) < ALBA.r * 1.35 || ALBA_SIDE.some((p) => Math.hypot(x - p.x, z - p.z) < p.r * 1.2) || Math.hypot(x - LAKE.x, z - LAKE.z) < 110 || Math.hypot(x - ISLET.x, z - ISLET.z) < 150) return false;
   if ((brookAt(x, z)?.d ?? 99) < 14 + m || smooth(-300, -430, x) * smooth(-150, -300, z) > 0.4) return false;
   const h = heightAt(x, z); return h > 5.4 && h < 40;
 }

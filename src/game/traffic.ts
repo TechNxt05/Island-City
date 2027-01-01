@@ -44,7 +44,7 @@ export class Traffic {
       this.think(c, dt);
     }
     // Left behind wrecks and stolen cars fade once far away.
-    for (const v of [...g.fleet.list]) if (v.driver === 'none' && !v.owned && !this.parked.includes(v) && dist2(v.pos.x, v.pos.z, f.x, f.z) > (v.dead ? 160 : 260) && !g.reserved.has(v)) g.fleet.remove(v);
+    this.hold(dt); for (const v of [...g.fleet.list]) if (v.driver === 'none' && !v.owned && !this.parked.includes(v) && dist2(v.pos.x, v.pos.z, f.x, f.z) > (v.dead ? 160 : 260) && !g.reserved.has(v)) g.fleet.remove(v);
   }
   private think(c: Car, dt: number) {
     const g = this.g, v = c.v, p = v.pos, city = c.link.road.kind === 'street'; if (c.path.i >= c.path.pts.length - 3) { const n = c.next ?? this.choose(c.link); const nn = this.choose(n); c.link = n; c.next = nn; c.path.set(this.lay(n, nn)); }
@@ -65,6 +65,8 @@ export class Traffic {
   }
   /** Whether something stands right behind a car. */
   private behind(v: Vehicle, f: V2) { const p = v.pos; return this.g.fleet.list.some((o) => { if (o === v) return false; const x = o.pos.x - p.x, z = o.pos.z - p.z, a = -(x * f.x + z * f.z) - v.length / 2 - o.length / 2; return a > -2 && a < 3.5 && Math.abs(x * f.z - z * f.x) < 1.9; }); }
+  /** Stands still for whoever is at the door. */
+  private hold(dt: number) { for (const c of this.cars) if (c.v.held > 0) { c.v.held -= dt; Object.assign(c.v.phys.controls, { throttle: 0, brake: 1, handbrake: false }); } }
   /** Frightened drivers speed away. */
   scare(x: number, z: number, r: number) { for (const c of this.cars) if (dist2(c.v.pos.x, c.v.pos.z, x, z) < r) c.angry = 9; }
   clear() { for (const c of this.cars) this.g.fleet.remove(c.v); for (const v of this.parked) this.g.fleet.remove(v); this.cars = []; this.parked = []; this.usedSpots.clear(); }

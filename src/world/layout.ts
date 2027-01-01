@@ -33,6 +33,8 @@ export const TOWER = { ...padAt('tower'), z: 30 }, TOWER_FLOORS = [24, 50, 107];
 export const CLUB = { ...padAt('beachclub'), hx: 7, hz: 4, top: padAt('beachclub').y + 1.76 };
 /** Mount Alba, the sharp snowy peak, and the lake at its foot. */
 export const ALBA = { x: 520, z: -776, r: 225, h: 262 };
+/** Lower summits that stand beside it. */
+export const ALBA_SIDE = [{ x: 652, z: -716, r: 132, h: 158 }, { x: 424, z: -846, r: 104, h: 128 }];
 export const LAKE = { x: 314, z: -690, rx: 48, rz: 32, y: 8.62 };
 /** The brook that runs from Mirror Lake down its valley to the northern shore: x, z and the height of the water. */
 export const BROOK: [number, number, number][] = [[268, -704, 8.6], [252, -709, 8.5], [236, -713, 7.7], [220, -719, 6.4], [205, -729, 5.2], [194, -742, 4.4], [186, -760, 4.0], [179, -782, 3.8], [173, -806, 3.6], [175, -832, 3.3], [181, -858, 2.7], [185, -882, 1.5], [188, -906, 0.5], [190, -930, 0.1]];
@@ -162,7 +164,7 @@ export const PLACES: Place[] = [
   { id: 'office', name: 'Meridian Tower', x: -49, z: 100, yaw: HP, icon: 'key' }, { id: 'mall', name: 'Palmview Galleria', x: 191, z: 100, yaw: HP, icon: 'clothes' },
   { id: 'gym', name: 'Ironside Gym', x: -71, z: 340, yaw: -HP, icon: 'gym' }, { id: 'estate', name: 'Island Estates', x: 49, z: -20, yaw: -HP, icon: 'key' }, { id: 'chop', name: 'Chop shop', x: 629, z: 400, yaw: -HP, icon: 'wrench' },
   { id: 'skyline', name: 'Skyline rooftop pool', x: 0, z: 291, yaw: Math.PI, icon: 'glass' }, { id: 'rail1', name: 'Foundry Street station', x: 565, z: 190.2, yaw: Math.PI, icon: 'train' }, { id: 'rail2', name: 'Harbour Road station', x: 715, z: 469.8, yaw: 0, icon: 'train' },
-  { id: 'skydive', name: 'Skydive Island City', x: -545, z: 105, yaw: 0, icon: 'chute' }, { id: 'paraglide', name: 'Ember Paragliding', x: -165, z: -722, yaw: 0, icon: 'chute' }, { id: 'surfshack', name: 'Surf Shack', x: -20, z: 838, yaw: 0, icon: 'wave' }, { id: 'divecentre', name: 'Dive Centre', x: -160, z: 838, yaw: 0, icon: 'fish' }, { id: 'jetski', name: 'Jet Ski Hire', x: 262, z: 838, yaw: 0, icon: 'wave' },
+  { id: 'skydive', name: 'Skydive Island City', x: -545, z: 105, yaw: 0, icon: 'chute' }, { id: 'paraglide', name: 'Ember Paragliding', x: -165, z: -722, yaw: 0, icon: 'chute' }, { id: 'surfshack', name: 'Surf Shack', x: -20, z: 838, yaw: 0, icon: 'wave' }, { id: 'divecentre', name: 'Dive Centre', x: -160, z: 838, yaw: 0, icon: 'fish' }, { id: 'snowhut', name: 'Alba Snow Sports', x: 362, z: -650, yaw: 0, icon: 'flag' }, { id: 'jetski', name: 'Jet Ski Hire', x: 262, z: 838, yaw: 0, icon: 'wave' },
   ...HOMES.map((h) => ({ id: h.id, name: h.name, x: h.x, z: h.z + (h.id === 'palace' ? 6.6 : 1.8), yaw: 0, icon: 'home' })),
   ...NESTS.map((n) => ({ id: n.id, name: n.name, x: n.x, z: n.z, yaw: n.yaw, icon: 'home' })),
   { id: 'cricket', name: 'Island Cricket Ground', x: -198, z: 588, yaw: Math.PI, icon: 'ball' }, { id: 'football', name: 'Harbour Football Park', x: 231, z: 512, yaw: HP, icon: 'ball' }, { id: 'tennis', name: 'Centre Court', x: 398, z: 135, yaw: Math.PI, icon: 'ball' }, { id: 'tower', name: 'Aurora Tower', x: TOWER.x, z: TOWER.z + 9, yaw: Math.PI, icon: 'tower' },
@@ -206,7 +208,8 @@ export const PARTY = { x: 60, z: 752 };
 /** Rooftop pool above the Skyline tower. Pool, dance floor and lift are measured from the middle of the roof. */
 export const ROOF = { x: 0, z: 340, y: 48.6, half: 19, pool: { x: -5, z: 7.4, hx: 8.6, hz: 4.6 }, dance: { x: -5, z: -7.6 }, lift: { x: 11, z: -14.4 } };
 /** Water level of a pool above the ground, or null. */
-export const poolAt = (x: number, y: number, z: number) => /* dry under the glass of the palace */ inHal(x, z) && inNacre(x, y, z) ? -99 : inVey(x, z) ? (y > TARN.y - 6 && y < TARN.y + 4 ? tarnAt(x - VEY.x, z - VEY.z) : null) : landAt(x, z) ? landPool(x, y, z) : (Math.abs(x - ROOF.x - ROOF.pool.x) < ROOF.pool.hx && Math.abs(z - ROOF.z - ROOF.pool.z) < ROOF.pool.hz && y > ROOF.y - 3 && y < ROOF.y + 3 ? ROOF.y - 0.18 : Math.hypot((x - LAKE.x) / LAKE.rx, (z - LAKE.z) / LAKE.rz) < 1.12 && y > LAKE.y - 5 && y < LAKE.y + 4 ? LAKE.y : homeWater(x, y, z));
+/** Mirror Lake bears people while this is on. */ export const ICE = { on: false };
+export const poolAt = (x: number, y: number, z: number) => /* dry under the glass of the palace */ inHal(x, z) && inNacre(x, y, z) ? -99 : inVey(x, z) ? (y > TARN.y - 6 && y < TARN.y + 4 ? tarnAt(x - VEY.x, z - VEY.z) : null) : landAt(x, z) ? landPool(x, y, z) : (Math.abs(x - ROOF.x - ROOF.pool.x) < ROOF.pool.hx && Math.abs(z - ROOF.z - ROOF.pool.z) < ROOF.pool.hz && y > ROOF.y - 3 && y < ROOF.y + 3 ? ROOF.y - 0.18 : !ICE.on && Math.hypot((x - LAKE.x) / LAKE.rx, (z - LAKE.z) / LAKE.rz) < 1.12 && y > LAKE.y - 5 && y < LAKE.y + 4 ? LAKE.y : homeWater(x, y, z));
 const POOLS = [...HOMES.map((h) => ({ ...homePool(h), y: h.y })), CLUB, ...HAL_POOLS.map((p) => ({ ...hal(p.x, p.z), hx: p.hx, hz: p.hz, y: p.floor, top: p.top + 0.18 })), { ...aboard(SHIP_POOL.u, SHIP_POOL.v), hx: SHIP_POOL.hu, hz: SHIP_POOL.hv, y: SHIP.top, top: SHIP_POOL.top }];
 const homeWater = (x: number, y: number, z: number) => { for (const p of POOLS) { if (Math.abs(x - p.x) < p.hx && Math.abs(z - p.z) < p.hz && y > p.y - 1 && y < p.top + 3) return p.top - 0.18 + (inHal(x, z) ? lifted(x - HAL.x, z - HAL.z) : 0); } return null; };
 

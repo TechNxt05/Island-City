@@ -1,6 +1,7 @@
 import { clamp, eroded, fbm, lerp, noise, smooth } from '../core/math';
-import { brookAt, ALBA, CELL, CIRCUIT_WIDTH, COAST, GRID, HALF, ISLET, LAKE, NODES, PADS, PEAK } from './layout';
+import { brookAt, ALBA, ALBA_SIDE, CABLE, CELL, CIRCUIT_WIDTH, COAST, GRID, HALF, ISLET, LAKE, NODES, PADS, PEAK } from './layout';
 import { circuitLine, roads } from './roads';
+import { PISTE, PISTE_HALF } from './winter';
 
 const superR = (x: number, z: number) => Math.sqrt(Math.sqrt(x ** 4 + z ** 4));
 
@@ -23,9 +24,11 @@ export function baseHeight(x: number, z: number): number {
     }
     const ad = Math.hypot(x - ALBA.x, z - ALBA.z), an = Math.atan2(z - ALBA.z, x - ALBA.x), am = (ad / ALBA.r) * (1 - 0.15 * Math.cos(an * 3 + 0.5) * smooth(0.08, 0.5, ad / ALBA.r));
     if (am < 1.2) h += ALBA.h * Math.pow(Math.max(0, 1 - am / 1.15), 2.05) * (0.62 + 1.05 * eroded(x / 66 + 2, z / 66 + 8)) * lerp(1, 1.1, 1 - am);
+    /* lesser summits on both sides, and sharp rock ribs that run up to every top */ let side = 9; for (const p of ALBA_SIDE) { const d = Math.hypot(x - p.x, z - p.z) / p.r; side = Math.min(side, d); if (d < 1.15) h = Math.max(h, 7 + p.h * Math.pow(1 - d / 1.15, 1.7) * (0.6 + 1.05 * eroded(x / 52 + 11, z / 52 + 3))); }
+    if (Math.min(am, side) < 1.1 && h > 96) { const rib = 1 - Math.abs(fbm(x / 62 + 21, z / 62 + 7, 4) * 2 - 1), cut = 1 - Math.abs(noise(x / 23 + 5, z / 23 + 31) * 2 - 1); h += ((rib - 0.72) * 62 + (cut - 0.5) * 11) * smooth(104, 150, h) * smooth(222, 190, h); }
     const f = smooth(-250, -480, z) * smooth(-330, -520, x);
     h += f * 16 * fbm(x / 120 + 9, z / 120, 3);
-    h = Math.min(h, 0.2 + coast * (lerp(0.11, 0.052, smooth(420, 600, z)) + 1.1 * (1 - smooth(0.75, 1.25, md)) + 2.6 * (1 - smooth(0.6, 1.2, am))));
+    h = Math.min(h, 0.2 + coast * (lerp(0.11, 0.052, smooth(420, 600, z)) + 1.1 * (1 - smooth(0.75, 1.25, md)) + 2.6 * (1 - smooth(0.6, 1.2, Math.min(am, side)))));
   } else h = Math.max(-46, coast * 0.17) - smooth(0, -200, coast) * 6 * noise(x / 60, z / 60);
   const id = Math.hypot(x - ISLET.x, z - ISLET.z);
   if (id < ISLET.r * 2.2) h = Math.max(h, lerp(13, -46, smooth(0, ISLET.r * 2.2, id)) + 2 * noise(x / 18, z / 18));
@@ -71,12 +74,20 @@ export function buildTerrain() {
     }
   }
   for (let k = 0; k < heights.length; k++) if (den[k]) heights[k] = lerp(heights[k], num[k] / den[k], top[k]);
+  piste();
   for (const p of circuitLine) {
     p.y = 8;
     const R = CIRCUIT_WIDTH / 2 + 2;
     for (let j = Math.floor((p.z - R + HALF) / CELL); j <= (p.z + R + HALF) / CELL; j++) for (let i = Math.floor((p.x - R + HALF) / CELL); i <= (p.x + R + HALF) / CELL; i++)
       if (Math.hypot(i * CELL - HALF - p.x, j * CELL - HALF - p.z) < R) surface[j * GRID + i] = 3;
   }
+}
+
+/** Levels the ski run into the mountainside, with soft banks. */
+function piste() {
+  const R = PISTE_HALF + 11, best = new Map<number, [number, number]>(); for (const p of PISTE) for (let j = Math.floor((p.z - R + HALF) / CELL); j <= (p.z + R + HALF) / CELL; j++) for (let i = Math.floor((p.x - R + HALF) / CELL); i <= (p.x + R + HALF) / CELL; i++) { const d = Math.hypot(i * CELL - HALF - p.x, j * CELL - HALF - p.z), k = j * GRID + i, b = best.get(k); if (d < R && (!b || d < b[0])) best.set(k, [d, p.y]); }
+  /* the banks never rise into the path of the cable car */ const { base: a, top: b } = CABLE, dx = b.x - a.x, dz = b.z - a.z, L2 = dx * dx + dz * dz;
+  for (const [k, [d, y]] of best) { const x = (k % GRID) * CELL - HALF, z = Math.floor(k / GRID) * CELL - HALF, u = ((x - a.x) * dx + (z - a.z) * dz) / L2, off = Math.hypot(x - a.x - dx * u, z - a.z - dz * u), h = lerp(y, heights[k], smooth(PISTE_HALF, R, d)); heights[k] = u > 0 && u < 0.97 && off < 6 ? Math.min(h, heights[k]) : h; }
 }
 
 /** A square patch of land with its own height grid. */

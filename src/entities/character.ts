@@ -101,7 +101,13 @@ export class Character extends Animated {
   constructor(...a: ConstructorParameters<typeof Animated>) { super(...a); Character.all.add(this); }
   override dispose() { Character.all.delete(this); super.dispose(); }
   /** On their feet or in a seat of their own, where somebody could bump into them. */ get stands() { return !this.busy && this.root.isEnabled() && !this.root.parent && !/^(die|fall|knock|down|sleep|swim|tread)/.test(this.current); }
-  override update(dt: number) { const cam = this.mesh.getScene().activeCamera; if (cam && this.root.isEnabled()) { const p = cam.globalPosition, q = this.root.parent ? this.root.absolutePosition : this.root.position, d = Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) * (cam.fov / 0.9); this.detail(d < (this.close ? 9.5 : 8.5)); this.close = d < 9.5; if (this.close && this.face) this.live(dt); if (d < 45) { this.layer ??= (q) => this.bearing(q); this.carry(dt); } else this.layer = null; } super.update(dt); }
+  /** Somebody else has hold of this person for now. Whoever normally moves them keeps telling where they would be. */ taken: { x: number; y: number; z: number; yaw: number } | null = null; private my = false;
+  /** Acts for the one who has taken hold. */ mine<T>(f: () => T): T { const was = this.my; this.my = true; try { return f(); } finally { this.my = was; } }
+  override place(x: number, y: number, z: number, yaw: number) { if (this.taken && !this.my) { Object.assign(this.taken, { x, y, z, yaw }); return; } super.place(x, y, z, yaw); }
+  override play(name: string, speed = 1, loop = true, fade = 0.16) { if (!this.taken || this.my) super.play(name, speed, loop, fade); }
+  override act(name: string, speed = 1.3) { if (!this.taken || this.my) super.act(name, speed); }
+  override upper(name: string, speed = 1, loop = true) { if (!this.taken || this.my) super.upper(name, speed, loop); }
+  override update(dt: number) { if (this.taken && !this.my) return; const cam = this.mesh.getScene().activeCamera; if (cam && this.root.isEnabled()) { const p = cam.globalPosition, q = this.root.parent ? this.root.absolutePosition : this.root.position, d = Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) * (cam.fov / 0.9); this.detail(d < (this.close ? 9.5 : 8.5)); this.close = d < 9.5; if (this.close && this.face) this.live(dt); if (d < 45) { this.layer ??= (q) => this.bearing(q); this.carry(dt); } else this.layer = null; } super.update(dt); }
   private specs: InstancedMesh | null = null; private brow: TransformNode | null = null; private there = false; /** Which sunglasses these are. */ shaded = '';
   /** Puts sunglasses on, or takes them off. */
   shade(id: string, pair: InstancedMesh | null) { this.specs?.dispose(); this.specs = pair; this.shaded = pair ? id : ''; if (!pair) return; pair.parent = this.brow ??= this.grip('Head'); this.sit(); }

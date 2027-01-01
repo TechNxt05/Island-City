@@ -33,6 +33,7 @@ const rnd = Math.random;
 export class Life {
   gangs: Gangs; timing: Timing | null = null; private timed: ((ok: boolean) => void) | null = null; hold: { kind: LootKind; key: string; got: number; t: number; at: Spot; loud: boolean } | null = null; job: Job | null = null; event: Happening | null = null; place = ''; unlocked = false; dancing = false; drinks = 0;
   /** Everybody dancing here, without the DJ. */ get dancers() { return [...this.people.filter((p, i) => p.clip === 'dance' && p.hp > 0 && !p.r.busy && !(i === 0 && this.room === 'club')).map((p) => p.c), ...this.guests.filter((p, i) => i && p.clip === 'dance').map((p) => p.c)]; }
+  /** Those in this room who already know how to take a blow. */ get struckable() { return this.home ? [] : this.people.map((p) => p.c); }
   /** Whoever is in this room. */ get folk() { return this.people; }
   private people: Staff[] = []; private room = ''; private eventT = 60; private blockT = 8; private blocks: Vehicle[] = []; private guests: Person[] = []; private crate: InstancedMesh | null = null; private floor: InstancedMesh[] = []; private wasHit = false;
   constructor(private g: Game) { this.gangs = new Gangs(g); g.combat.sources.push(() => this.staff()); g.bus.on('crime', ({ type }) => { if (type === 'shots' && this.people.length && !this.home) { this.cower(); this.hot(2); } }); }

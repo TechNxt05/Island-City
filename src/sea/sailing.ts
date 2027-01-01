@@ -7,7 +7,7 @@ import { ISLES, isleById, roomy, seaWay, type IsleId } from '../world/trip';
 import { SHIP, aboard } from '../resort/plan';
 import { clamp, damp, lerp, rotate, wrapAngle, type V3 } from '../core/math';
 import { Frame, type Pose } from './frame';
-import { Course, Flight, round, sail } from './course';
+import { Course, Flight, sail, tourOf } from './course';
 import type { Seat } from './ferry';
 
 
@@ -16,9 +16,9 @@ export type Craft = 'ferry' | 'plane' | 'ship';
 export const QUAY = { x: SHIP.x, y: 0, z: SHIP.z, yaw: -Math.PI / 2 };
 export interface Cruise { id: string; name: string; note: string; past: IsleId[] }
 export const CRUISES: Cruise[] = [
-  { id: 'near', name: 'Halcyon and Veyra', note: 'Four parks, a white castle and a snowy mountain from the sea.', past: ['hal', 'vey'] },
-  { id: 'far', name: 'Lanterns and wonders', note: 'The canal city, then the floating castle of Mirabilia.', past: ['lan', 'mir'] },
-  { id: 'wild', name: 'Forest and dinosaurs', note: 'The great trees of Sylvara and the wild coast of Dino Island.', past: ['syl', 'dino'] },
+  { id: 'near', name: 'Halcyon and Veyra', note: 'Past four parks and a white castle. You land on Veyra, under its snowy mountain.', past: ['hal', 'vey'] },
+  { id: 'far', name: 'Lanterns and wonders', note: 'Past the canal city. You land on Mirabilia, the isle of wonders.', past: ['lan', 'mir'] },
+  { id: 'wild', name: 'Forest and dinosaurs', note: 'Past the great trees of Sylvara. You land on Dino Island.', past: ['syl', 'dino'] },
 ];
 interface Vessel { craft: Craft; frame: Frame; seen: Frame; root: TransformNode; meshes: { m: Mesh; frozen: boolean }[]; folk: Crowd | null; seats: Seat[]; stern: number; half: number; long: number; high: number }
 interface Trip { /** The round trip to go back to after a turn at the wheel. */ tour: Course | null; v: Vessel; to: IsleId | null; title: string; course: Course; s: number; speed: number; top: number; pose: Pose; was: Pose; t: number; steer: boolean; out: boolean; ending: boolean; foot: Game['camera']['foot'] }
@@ -54,14 +54,14 @@ export class Sailing {
     const c = craft === 'ferry' ? sail(from, to) : Flight.between(from, to), q = isleById(to); return this.leave(craft, to, `${craft === 'ferry' ? 'Ferry' : 'Seaplane'} to ${q.name}`, c, craft === 'ferry' ? clamp(c.length / 70, 6.5, 36) : clamp(c.length / 62, 32, 58));
   }
   /** Takes the cruise ship out with everyone on board. */
-  async cruise(c: Cruise | IsleId) { const g = this.g; if (g.police.wanted.stars) return g.toast('Lose the police first', 'bad'); if (g.story.run) return g.toast('Finish your mission first', 'bad'); if (this.away) { const o = this.on!; if (typeof c === 'string') this.steerFor(c); else { o.tour = round(c.past); o.course = this.join(o.tour); o.s = 0; o.to = null; o.title = c.name; o.steer = false; } return; } g.audio.shipHorn(); if (typeof c === 'string') { const w = sail('main', c, true); await this.leave('ship', c, `${SHIP.name} to ${isleById(c).name}`, w, clamp(w.length / 80, 4, 22)); } else await this.leave('ship', null, c.name, round(c.past), 15); }
+  async cruise(c: Cruise | IsleId) { const g = this.g; if (g.police.wanted.stars) return g.toast('Lose the police first', 'bad'); if (g.story.run) return g.toast('Finish your mission first', 'bad'); if (this.away) { const o = this.on!; if (typeof c === 'string') this.steerFor(c); else { o.tour = tourOf(c.past); o.course = this.join(o.tour); o.s = 0; o.to = c.past[c.past.length - 1]; o.title = c.name; o.steer = false; } return; } g.audio.shipHorn(); if (typeof c === 'string') { const w = sail('main', c, true); await this.leave('ship', c, `${SHIP.name} to ${isleById(c).name}`, w, clamp(w.length / 80, 4, 22)); } else await this.leave('ship', c.past[c.past.length - 1], c.name, tourOf(c.past), 15, true); }
   private path(to: IsleId) { const p = this.on!.pose; return seaWay(p, isleById(to).pier, true).slice(0, -1); }
   /** From where the ship is now to the nearest part of a round trip, and on along it. */
   private join(t: Course) { const p = this.on!.pose, P = t.pts; let k = 0, d = 1e9; for (let i = 0; i < P.length; i++) { const r = Math.hypot(P[i].x - p.x, P[i].z - p.z); if (r < d) { d = r; k = i; } } k = Math.min(P.length - 1, k + 8); return new Course([...seaWay(p, P[k], true).slice(0, -1), ...P.slice(k)], 7); }
   /** Turns the ship towards another island. */
   private steerFor(to: IsleId) { const o = this.on!; o.course = new Course(this.path(to), 7); o.s = 0; o.to = to; o.tour = null; o.steer = false; o.top = 20; o.title = `${SHIP.name} to ${isleById(to).name}`; this.g.toast(`New course: ${isleById(to).name}`, 'good'); }
 
-  private async leave(craft: Craft, to: IsleId | null, title: string, course: Course, top: number): Promise<boolean> {
+  private async leave(craft: Craft, to: IsleId | null, title: string, course: Course, top: number, tour = false): Promise<boolean> {
     if (this.busy || this.on) return true; this.busy = true; const g = this.g;
     try {
       const v = await this.ready(craft); if (!v) return false; const words = craft === 'plane' ? 'Fasten your seat belt' : 'Casting off';
@@ -70,14 +70,16 @@ export class Sailing {
         const pl = g.player; if (pl.vehicle) g.toggleVehicle(); g.combat.holster(); const h = v.frame.home, p = course.at(0), pose: Pose = { x: p.x, y: 0, z: p.z, yaw: course.yaw(0), pitch: 0, roll: 0 }; v.frame.set(pose); v.seen.set(pose);
         /* people already on the ship stay where they stand */ const here = pl.pos, there = craft === 'ship' ? { ...aboard(66, 0), y: SHIP.deck + 0.06 } : craft === 'ferry' ? { x: h.x, y: 2.16, z: h.z + 10.6 } : { x: h.x, y: 1.02, z: h.z + 0.9 }, still = craft === 'ship' && g.resort.voyage.aboard, at = still ? { ...here } : there;
         pl.teleport(v.frame.out(at), pose.yaw); pl.deck = v.frame; pl.lying = v.seen; pl.home = { ...at }; pl.settle();
-        this.on = { tour: to ? null : course, v, to, title, course, s: 0, speed: 0, top, pose, was: { ...pose }, t: 0, steer: false, out: false, ending: false, foot: g.camera.foot }; this.free(v, true); if (craft === 'ship') g.resort.crew.frame = v.seen; g.resort.crew.clear();
+        this.on = { tour: tour ? course : null, v, to, title, course, s: 0, speed: 0, top, pose, was: { ...pose }, t: 0, steer: false, out: false, ending: false, foot: g.camera.foot }; this.free(v, true); if (craft === 'ship') g.resort.crew.frame = v.seen; g.resort.crew.clear();
         if (craft === 'plane') { this.sit(v.seats[v.seats.length - 3]); g.camera.foot = 'eyes'; this.face = 1.35; } g.camera.deck = v.seen; this.look = { yaw: 2.4, pitch: 0.25 }; g.camera.pitch = 0.12; g.camera.cut(); this.show(v);
       }, 700);
-      g.toast(craft === 'plane' ? 'Look around, or stand up and walk down the aisle' : craft === 'ferry' ? 'Walk around, take a window seat, or climb to the sun deck' : 'The whole ship is yours. Take the wheel on the bridge if you like', 'info'); return true;
+      g.toast(craft === 'plane' ? 'Look around, or stand up and walk down the aisle' : craft === 'ferry' ? 'Walk around, take a window seat, or climb to the sun deck' : 'The whole ship is yours. Walk anywhere, or press T for the deck guide', 'info'); return true;
     } finally { this.busy = false; }
   }
   /** Ends the journey at once, wherever it is, and steps off at the end of it. */
-  skip() { const o = this.on; if (!o || o.ending) return; this.finish(o.to ?? 'main'); }
+  skip() { const o = this.on; if (!o || o.ending) return; this.finish(o.steer ? this.closest() : o.to ?? this.closest()); }
+  /** The island nearest to the vessel, for somebody who has been steering. */
+  private closest(): IsleId { const p = this.on!.pose; return ISLES.map((q) => ({ id: q.id, d: Math.hypot(p.x - q.pier.x, p.z - q.pier.z) })).sort((a, b) => a.d - b.d)[0].id; }
   private finish(id: IsleId) { const o = this.on!, g = this.g, q = isleById(id); if (o.ending) return; o.ending = true; o.steer = false; void (async () => { const ok = await g.travel.ready(id); if (this.on !== o) return; const at = ok ? id : 'main'; await g.hud.fade('', isleById(at).name, q.about, () => { if (this.on === o) this.reset(); g.travel.land(at); }, 800); })(); }
   /** Forgets the journey, for example when the player is suddenly somewhere else. */
   reset() { const o = this.on, g = this.g; if (!o) return; this.on = null; const v = o.v, pl = g.player; this.free(v, false); v.frame.set({ ...v.frame.home, pitch: 0, roll: 0 }); v.seen.set(v.frame.at); v.folk?.clear(); g.resort.crew.clear(); g.resort.crew.frame = null; if (pl.deck) { pl.deck = null; pl.perch = null; } g.camera.deck = null; g.camera.shot = null; g.camera.scope = 1; if (v.craft === 'plane') g.camera.foot = o.foot; g.camera.cut(); }
@@ -111,7 +113,7 @@ export class Sailing {
     if (o.out) { const i = g.input, K = this.look; K.yaw = wrapAngle(K.yaw - i.lookX); K.pitch = clamp(K.pitch + i.lookY, 0.03, 1.1); const w = p.yaw + K.yaw, d = v.long * (v.craft === 'ship' ? 1.55 : 2) + 8, c = Math.cos(K.pitch); g.camera.shot = { eye: { x: p.x - Math.sin(w) * c * d, y: p.y + v.high + Math.sin(K.pitch) * d, z: p.z - Math.cos(w) * c * d }, at: { x: p.x, y: p.y + v.high * 0.8, z: p.z }, fov: 0.85 }; } else if (g.camera.shot) { g.camera.shot = null; g.camera.cut(); }
   }
   /** Keys that work on every journey. */
-  keys() { const o = this.on, i = this.g.input; if (!o || o.ending || this.g.busy) return; if (i.hit('flip')) return this.skip(); if (i.hit('shoulder')) o.out = !o.out; const h = this.g.player.home; if (h.y < 0.6 && !this.g.player.perch) { const pl = this.g.player; pl.home = o.v.craft === 'ship' ? { ...aboard(0, 9.9), y: SHIP.deck + 0.1 } : { x: o.v.frame.home.x, y: o.v.craft === 'plane' ? 1.02 : 2.2, z: o.v.frame.home.z + (o.v.craft === 'plane' ? 0.9 : -14) }; pl.settle(); this.g.toast('The crew pulls you back on board', 'info'); } if (this.g.player.perch && !o.steer && Math.hypot(i.axes.x, i.axes.y) > 0.6) this.stand(); }
+  keys() { const o = this.on, i = this.g.input; if (!o || o.ending || this.g.busy) return; if (i.hit('flip')) return this.skip(); if (i.hit('shoulder')) o.out = !o.out; if (i.hit('phone') && o.v.craft === 'ship') return this.guide(); const h = this.g.player.home; if (h.y < 0.6 && !this.g.player.perch) { const pl = this.g.player; pl.home = o.v.craft === 'ship' ? { ...aboard(0, 9.9), y: SHIP.deck + 0.1 } : { x: o.v.frame.home.x, y: o.v.craft === 'plane' ? 1.02 : 2.2, z: o.v.frame.home.z + (o.v.craft === 'plane' ? 0.9 : -14) }; pl.settle(); this.g.toast('The crew pulls you back on board', 'info'); } if (this.g.player.perch && !o.steer && Math.hypot(i.axes.x, i.axes.y) > 0.6) this.stand(); }
   private taken(v: Vessel, s: Seat) { const h = v.frame.home; return !!v.folk?.list.some((e) => Math.abs(e.x - h.x - s.a) < 0.3 && Math.abs(e.z - h.z - s.e) < 0.4 && Math.abs(e.y - s.y) < 0.5); }
   private sit(s: Seat) { const o = this.g.player, h = this.on!.v.frame.home; o.perch = { at: { x: h.x + s.a + Math.sin(s.yaw) * 0.08, y: s.y + 0.02, z: h.z + s.e + (s.yaw ? 0 : 0.2) }, yaw: s.yaw, clip: 'sit' }; }
   stand() { const pl = this.g.player, p = pl.perch; if (!p) return; pl.perch = null; const o = this.on; if (o && o.v.craft !== 'ship') { const h = o.v.frame.home; pl.home = { x: h.x + (Math.abs(p.yaw) > 1 ? (p.at.x - h.x) * 0.72 : o.v.craft === 'plane' ? 0 : Math.sign(p.at.x - h.x) * 1), y: p.at.y + 0.05, z: p.at.z + (Math.abs(p.yaw) > 1 ? 0 : 0.32) }; if (!o.v.seats.some((s) => Math.hypot(s.a + h.x - p.at.x, s.e + h.z - p.at.z) < 0.3 && s.text === 'Sit at the bow')) { /* into the aisle */ } else pl.home = { x: p.at.x, y: p.at.y + 0.05, z: p.at.z + 0.8 }; } else if (p.off) pl.home = { ...p.off }; pl.settle(); }
@@ -129,7 +131,9 @@ export class Sailing {
   /** The card at the edge of the screen. */
   card(): string | null {
     const o = this.on, g = this.g; if (!o || o.ending) return null; const pad = g.input.gamepad, left = Math.max(0, (o.course.length - o.s) / Math.max(o.top * 0.93, 2)), when = o.steer ? `You are steering, ${Math.round(o.speed * 1.94)} knots` : `${left > 90 ? `About ${Math.round(left / 60)} minutes` : `${Math.max(5, Math.ceil(left / 5) * 5)} seconds`} to go`, b = (act: string, key: string, text: string) => `<button data-act="${act}"><kbd>${key}</kbd>${text}</button>`;
-    return `<b>${o.title}</b><small>${when}</small><div>${b('skip', pad ? 'D-pad down' : 'R', o.to ? 'Skip the ride' : 'End the cruise')}${b('out', 'G', o.out ? 'Back on board' : 'See it from outside')}</div>`;
+    return `<b>${o.title}</b><small>${when}</small><div>${b('skip', pad ? 'D-pad down' : 'R', `Skip to ${isleById(o.steer ? this.closest() : o.to ?? this.closest()).name}`)}${o.v.craft === 'ship' && !o.steer ? b('deck', 'T', 'Deck guide') : ''}${b('out', 'G', o.out ? 'Back on board' : 'See it from outside')}</div>`;
   }
-  press(act: string) { const o = this.on; if (!o || o.ending) return; if (act === 'skip') this.skip(); else o.out = !o.out; }
+  press(act: string) { const o = this.on; if (!o || o.ending) return; if (act === 'skip') this.skip(); else if (act === 'deck') this.guide(); else o.out = !o.out; }
+  /** Straight to any part of the ship, for those who do not want to look for the stairs. */
+  guide() { const g = this.g, go = (name: string, note: string, u: number, v: number, y: number) => ({ name, note, run: () => { const o = this.on, pl = g.player; if (!o || o.v.craft !== 'ship') return; if (o.steer) this.wheel(); pl.perch = null; pl.home = { ...aboard(u, v), y: y + 0.06 }; pl.settle(); g.camera.cut(); } }); g.menus.choose('Where on the ship?', [go('Pool deck', 'Pool, hot tub, mini golf and sun loungers. Top deck.', -4, 5.5, SHIP.top), go('Bridge', 'The captain, the charts and the wheel. Top deck.', 36.5, 0, SHIP.top), go('Grill and tennis court', 'Food and a game behind the funnels. Top deck.', -28, 4.5, SHIP.top), go('Lobby', 'Reception, and stairs up to the pool. Main deck.', 2, 0, SHIP.deck), go('Lounge', 'Dance floor, stage, piano and bar. Main deck.', 21, 0, SHIP.deck), go('Cabins', 'Twelve cabins along the corridor. Main deck.', -14, 0, SHIP.deck), go('Casino and stern', 'Tables under the canopy, and the wake behind. Main deck.', -65.5, 3, SHIP.deck), go('Bow', 'The best view ahead. Main deck.', 66, 0, SHIP.deck)]); }
 }

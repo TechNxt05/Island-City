@@ -22,6 +22,9 @@ export function sail(from: IsleId, to: IsleId, wide = false) { const w = seaWay(
 /** Round trip past several islands, starting and ending off the marina. */
 export function round(ids: IsleId[]) { const w: V2[] = []; let a: IsleId = 'main'; for (const b of [...ids, 'main' as IsleId]) { w.push(...seaWay(isleById(a).pier, isleById(b).pier, true).slice(w.length ? 2 : 1, -1)); a = b; } return new Course(w, 7); }
 
+/** Past several islands, ending at the last of them. */
+export function tourOf(ids: IsleId[]) { const w: V2[] = []; let a: IsleId = 'main'; for (const b of ids) { w.push(...seaWay(isleById(a).pier, isleById(b).pier, true).slice(w.length ? 2 : 1, -1)); a = b; } return new Course(w, 7); }
+
 const CLEAR = 45, HIGH = 130, CLIMB = 620;
 /** A flight between two piers: off the water, in a wide curve over the sights, and down onto the water again. */
 export class Flight extends Course {

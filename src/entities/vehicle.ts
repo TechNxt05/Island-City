@@ -18,7 +18,7 @@ const SHIRTS: RGB[] = [[60, 84, 130], [190, 190, 186], [120, 44, 44], [52, 54, 6
 export class Vehicle {
   id = nextId++; def: VehicleDef; phys: Drivable; root: TransformNode; health: number; driver: Driver = 'none';
   /** Set once the vehicle has been taken by the player or belongs to a mission, so it is not cleaned up. */
-  keep = false; owned = false; dead = false; siren = false; horn = 0; burning = 0; lastHit = 0;
+  /** Seconds for which its driver stands still, because somebody is at the door. */ held = 0; keep = false; owned = false; dead = false; siren = false; horn = 0; burning = 0; lastHit = 0;
   /** Upgrade levels bought at the garage. */
   mods = { engine: 0, armour: 0, grip: 0 };
   /** Called with the speed change in m/s. */

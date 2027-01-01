@@ -3,7 +3,7 @@ import { SURF } from '../gfx/surface';
 import type { V3 } from '../core/math';
 
 /** One flat side of the space a panel is cut from: a point is inside while n·p > d. */
-type Side = [number, number, number, number];
+export type Side = [number, number, number, number];
 export interface Hood {
   /** Half of the panel's outline from above, as [across, along], from the hinge end or from the front. The other half mirrors it. */ edge: [number, number][];
   /** Only the top skin lifts, this thick. Without it everything above `low` goes, as with a lorry's cab. */ skin?: number; low?: number;
@@ -51,8 +51,15 @@ export function skinOf(p: Part, h: Hood): (x: number, z: number) => number {
 }
 /** Cuts a model in two along the outline of its bonnet. */
 export function split(p: Part, h: Hood, top: (x: number, z: number) => number): { lid: Part; rest: Part } {
-  const S = sides(h), lid = new Build(p), rest = new Build(p), dist = (q: ArrayLike<number>, i: number, s: Side) => q[i] * s[0] + q[i + 1] * s[1] + q[i + 2] * s[2] - s[3];
+  const S = sides(h), lid = new Build(p), rest = new Build(p);
   /* the skin lifts; whatever is hidden under it makes way for the engine bay */ const layer = (q: number[][], i: number): Build | null => { if (!h.skin) return lid; const dark = p.col[i * 4 + 3] === 255 - SURF.rubber && p.col[i * 4] < 14; /* the shut line itself */ if (dark) return null; const coated = p.col[i * 4 + 3] === 255 - SURF.paint && p.nor[i * 3 + 1] > 40; const x = q.reduce((a, w) => a + w[0], 0) / q.length, y = q.reduce((a, w) => a + w[1], 0) / q.length, z = q.reduce((a, w) => a + w[2], 0) / q.length; if (p.col[i * 4 + 3] !== 255 - SURF.paint && S.some((s) => x * s[0] + z * s[2] - s[3] < 0.05)) return null; /* lamp housings reach under the edge */ const T = top(x, z); return (y > T - h.skin && q.every((w) => w[1] > top(w[0], w[2]) - h.skin! * 1.6)) || (coated && y > T - h.skin * 2) ? lid : y > h.floor - 0.03 ? null : rest; };
+  carve(p, S, rest, layer); return { lid: lid.done(), rest: rest.done() };
+}
+/** Cuts a model in two: what lies inside every side, and is wanted by `take`, and the rest. */
+export function cut(p: Part, S: Side[], take: (x: number, y: number, z: number, i: number) => boolean): { lid: Part; rest: Part } { const lid = new Build(p), rest = new Build(p); carve(p, S, rest, (q, i) => (take(q.reduce((a, w) => a + w[0], 0) / q.length, q.reduce((a, w) => a + w[1], 0) / q.length, q.reduce((a, w) => a + w[2], 0) / q.length, i) ? lid : rest)); return { lid: lid.done(), rest: rest.done() }; }
+/** Sorts every triangle; those across a side are split there. */
+function carve(p: Part, S: Side[], rest: Build, layer: (q: number[][], i: number) => Build | null) {
+  const dist = (q: ArrayLike<number>, i: number, s: Side) => q[i] * s[0] + q[i + 1] * s[1] + q[i + 2] * s[2] - s[3];
   for (let k = 0; k < p.idx.length; k += 3) {
     const t = [p.idx[k], p.idx[k + 1], p.idx[k + 2]]; let out = false, crossed = false; for (const s of S) { let n = 0; for (const i of t) if (dist(p.pos, i * 3, s) > 0) n++; if (!n) { out = true; break; } if (n < 3) crossed = true; }
     if (out || !crossed) { const b = out ? rest : layer(t.map((i) => [0, 1, 2].map((a) => p.pos[i * 3 + a])), t[0]); if (b) for (const i of t) b.idx.push(b.old(i)); continue; }
@@ -61,7 +68,6 @@ export function split(p: Part, h: Hood, top: (x: number, z: number) => number): 
     for (const s of S) { const inside: C[] = [], away: C[] = []; for (let i = 0; i < poly.length; i++) { const a = poly[i], b = poly[(i + 1) % poly.length], da = dist(a.p, 0, s), db = dist(b.p, 0, s); (da > 0 ? inside : away).push(a); if (da > 0 !== db > 0) { const f = da / (da - db), m = (u: number[], w: number[]) => u.map((e, j) => e + (w[j] - e) * f), q = { p: m(a.p, b.p), n: m(a.n, b.n), c: [...m(a.c, b.c).slice(0, 3), a.c[3]] }; inside.push(q); away.push(q); } } put(rest, away); poly = inside; if (poly.length < 3) break; }
     if (poly.length > 2) { const b = layer(poly.map((w) => w.p), t[0]); if (b) put(b, poly); }
   }
-  return { lid: lid.done(), rest: rest.done() };
 }
 const LINING: RGB = [30, 31, 34];
 /** The panel with an inner side, so it does not vanish when seen from below. */

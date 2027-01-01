@@ -26,6 +26,7 @@ export class Interact {
     const trip = g.travel.board(p.id); if (trip) return ok(trip);
     const door = (id: string, text: string) => (isOpen(id, g.sky.hour) ? text : `${p.name} is closed. Wait until ${opens(id).slice(-5)}`);
     const sport = { skydive: 'sky', paraglide: 'para', surfshack: 'surf', divecentre: 'dive', jetski: 'ski' }[p.id] as SportId | undefined; if (sport) return v ? null : ok({ text: p.name, run: () => g.sports.menu(sport) });
+    if (p.id === 'snowhut') return v ? null : ok({ text: p.name, run: () => g.sports.snow.menu() });
     if (p.id === 'cricket' || p.id === 'football' || p.id === 'tennis') { const id = p.id; return v ? null : ok({ text: p.name, run: () => g.sports.match.menu(id) }); } if (p.id === 'tower') return v ? null : ok({ text: 'Take the tower lift', run: () => g.scenic.tower(0) });
     const look = g.scenic.view(p.id); if (look) return v ? null : ok({ text: look.name, run: () => g.scenic.menu(look) }); if (p.id === 'cable') return v ? null : ok({ text: 'Ride the cable car', run: () => g.scenic.board(0) });
     const nest = nestById(p.id); if (nest) return v ? null : ok({ text: nest.name, run: () => g.nests.menu(nest) });
@@ -72,15 +73,14 @@ export class Interact {
   }
   /** The available action, if any. */
   find(): Option | null {
-    const g = this.g, f = g.focus, v = g.player.vehicle; if (!g.player.dead) { const d = g.partners.option(); if (d) return d; } if (g.player.deck) return g.player.dead ? null : g.sea.option(); if (g.player.dead || g.races.active || (v && Math.abs(v.speed) > 3)) return null; if (g.inside) return this.room() ?? g.manners.option(); const t = g.sports.option() ?? g.trainOption() ?? (v ? null : g.manners.first()) ?? this.roof() ?? this.knock() ?? g.homes.option() ?? g.scenic.option() ?? g.resort.option() ?? g.romance.option(); if (t) return t;
+    const g = this.g, f = g.focus, v = g.player.vehicle; if (!g.player.dead) { const d = g.partners.option(); if (d) return d; } if (g.player.deck) return g.player.dead ? null : g.sea.option(); if (g.player.dead || g.races.active || (v && Math.abs(v.speed) > 3)) return null; if (g.inside) return this.room() ?? g.manners.option(); const beside = v ? null : g.manners.first() ?? g.entry.option(true); if (beside) return beside; const t = g.sports.option() ?? g.trainOption() ?? (v ? null : g.manners.first()) ?? this.roof() ?? this.knock() ?? g.homes.option() ?? g.scenic.option() ?? g.resort.option() ?? g.romance.option(); if (t) return t;
     if (v) { const d = g.drops.near(v.radius + 3.5); if (d) return { text: `Pick up the ${WEAPONS[d.id].name.toLowerCase()}`, run: () => g.drops.take(d) }; }
     const r = v ? 7 : 3; if (!g.story.run && !g.police.wanted.stars) for (const m of g.story.open) { const p = g.story.marker(m); if (dist2(p.x, p.z, f.x, f.z) < r) return { text: `Start mission: ${m.name}`, run: () => g.story.begin(m.id) }; }
-    for (const p of ALL_PLACES) if (dist2(p.x, p.z, f.x, f.z) < r) { const o = this.place(p); if (o) return o; } return (g.isle.here ? g.isle.park.option() : g.life.street()) ?? (v ? null : g.bonnet.option() ?? g.manners.option());
+    for (const p of ALL_PLACES) if (dist2(p.x, p.z, f.x, f.z) < r) { const o = this.place(p); if (o) return o; } return (g.isle.here ? g.isle.park.option() : g.life.street()) ?? (v ? null : g.bonnet.option() ?? g.manners.option() ?? g.entry.option(false) ?? g.sports.snow.option(true));
   }
   update() {
     const g = this.g; if (g.life.timing) { g.hud.prompt = { key: 'E', text: 'Stop the marker inside the zone' }; if (g.input.hit('interact')) g.life.press(); return; }
     const o = this.find(), v = g.player.vehicle; if (o) { g.hud.prompt = { key: 'E', text: o.text }; if (g.input.hit('interact')) o.run(); return; }
-    if (!v && !g.inside && !g.player.dead) { const n = g.nearVehicle(); if (n) { g.hud.prompt = { key: 'F', text: `${n.driver === 'traffic' ? 'Take' : 'Enter'} ${n.def.name}` }; return; } }
     g.hud.prompt = !g.input.locked && !g.input.gamepad && !g.input.touching && g.time - g.startedAt < 12 && !v ? { key: 'Click', text: 'Look around with the mouse' } : null;
   }
 }

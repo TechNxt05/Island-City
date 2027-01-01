@@ -11,6 +11,7 @@ import type { SubMesh } from '@babylonjs/core/Meshes/subMesh';
 import type { AbstractEngine } from '@babylonjs/core/Engines/abstractEngine';
 import { RawTexture, Texture, type Scene, type StandardMaterial } from './babylon';
 import { ENV_GLSL, env } from './env';
+import { SNOW_GLSL } from '../world/winter';
 import { FACADE_GLSL, signTexture } from './facade';
 
 /** What a vertex is made of. Stored in the second texture coordinate by Geo. */
@@ -117,7 +118,8 @@ vec3 farThing(vec3 al,vec3 N,float kd){ float w=eView.w,ng=w==6.?1.:eSun.w,t=eMi
  float fg=1.-exp(-D*(w==5.?.027:w==4.?.0075:w==3.?.007:.0045)); return mix(c,w==5.?farView(normalize(vec3(d.x,d.y*.4,d.z))):mix(mix(eHor.rgb,eView.rgb*mix(1.,.10,ng),.7),eView.rgb,step(5.5,w)),fg); }
 #endif
 float foldAt(vec3 c){ vec2 q=vec2(abs(c.x)*1.1+c.z*.9,c.y*2.1+abs(c.x)*.9); return vnoise(q*1.25)+.5*vnoise(q*2.7+5.); }
-float vnoise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hash2(i),hash2(i+vec2(1,0)),f.x),mix(hash2(i+vec2(0,1)),hash2(i+vec2(1,1)),f.x),f.y); }
+float iced_=0.;
+${SNOW_GLSL}float vnoise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(hash2(i),hash2(i+vec2(1,0)),f.x),mix(hash2(i+vec2(0,1)),hash2(i+vec2(1,1)),f.x),f.y); }
 #ifdef K_SCALY
 /* Rounded scales: x is the height of the skin, y a number per scale. */
 vec2 scales(vec2 p){ vec2 i=floor(p),f=fract(p); float a=9.,b=9.,id=0.; for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 o=vec2(x,y),h=vec2(hash2(i+o),hash2(i+o+17.3)); vec2 r=o+.5+(h-.5)*.62-f; float d=dot(r,r); if(d<a){ b=a; a=d; id=h.x; } else if(d<b) b=d; } return vec2(smoothstep(.0,.42,sqrt(b)-sqrt(a)),id); }
@@ -322,30 +324,41 @@ if((i1==3||i2==3)&&an.y<max(an.x,an.z)*1.6){ vec2 qr; vec3 Tr=vec3(1,0,0); if(an
 #ifdef K_FACADE
 if(facG>0.){ gloss=max(gloss,facG*1.3); f0=.12; rough=.2; }
 #endif
-float fresh=0.;
+float fresh=0.,damp_=eRoom.z>0.?0.:max(eSunC.w,soaked()*.8);
 #ifdef K_GROUND
-fresh=max(eSunC.w*smoothstep(44.,62.,vPositionW.y+vnoise(vPositionW.xz*.09)*9.),smoothstep(0.,.55,eSnow.x*1.35-vnoise(vPositionW.xz*.11)*.35-vnoise(vPositionW.xz*.9)*.2)*step(.4,vPositionW.y))*smoothstep(.50,.80,normalize(vNormalW).y); if(fresh>.01){ baseColor.rgb=mix(baseColor.rgb,vec3(.93,.95,.99)*(.92+.1*vnoise(vPositionW.xz*1.7)),fresh*.9); normalW=normalize(mix(normalW,vNormalW,fresh*.7)); }
+/* the grass follows the year: fresh in spring, a little dry in high summer, ochre in autumn, dull in winter */ { float gr=smoothstep(.02,.10,baseColor.g-baseColor.r)*step(1.,vPositionW.y); if(gr>0.){ vec4 sw=max(vec4(0.),1.-abs(mod(eSnow.z-vec4(0.,1.,2.,3.)+2.,4.)-2.)); float pa=vnoise(vPositionW.xz*.035),lu=dot(baseColor.rgb,vec3(.3,.59,.11)); baseColor.rgb=mix(baseColor.rgb,lu*vec3(1.22,1.08,.52),gr*(sw.y*.34*smoothstep(.35,.75,pa)+sw.z*(.30+.35*pa)+sw.w*(.42+.25*pa))); } }
+/* crags: dark rock ribs with pale bands, which hold snow only where it can lie */ float crag=0.,hold=smoothstep(.50,.80,normalize(vNormalW).y); { vec3 P=vPositionW,N0=normalize(vNormalW); float mt=max(alpineAt(P.xz),step(56.,P.y)*.0)*smoothstep(24.,52.,P.y); if(mt>.01){ vec2 q=vec2(P.x*.052+P.z*.023,P.z*.052-P.x*.019+P.y*.034); q+=(vec2(vnoise(q*.7+4.),vnoise(q*.7+21.))-.5)*1.1; float r0=0.,rx=0.,rz=0.,a=.5; vec2 k=q; for(int i=0;i<4;i++){ r0+=a*(1.-abs(vnoise(k)*2.-1.)); rx+=a*(1.-abs(vnoise(k+vec2(.10,0.))*2.-1.)); rz+=a*(1.-abs(vnoise(k+vec2(0.,.10))*2.-1.)); a*=.5; k=mat2(1.6,1.2,-1.2,1.6)*k+7.3; } float st=1.-N0.y; float far_=smoothstep(60.,420.,eyeD); crag=mt*smoothstep(.20,.42,st+(r0-.5)*.22); /* snow lies along the ledges of the beds */ float u_=(P.x*.7+P.z*.7)+(P.x-P.z)*.31,shelf=smoothstep(.50,.72,vnoise(vec2(u_*.05,P.y*.30+vnoise(P.xz*.07)*2.))*.62+vnoise(vec2(u_*.16+7.,P.y*.85))*.38)*(1.-smoothstep(.72,.95,st)); float band=.5+.5*sin(P.y*.55+vnoise(P.xz*.03)*9.+r0*3.); baseColor.rgb=mix(baseColor.rgb,mix(vec3(.30,.295,.31),vec3(.56,.53,.50),r0*.8+band*.2)*(.72+.56*vnoise(P.xz*1.3+P.y*1.1)),crag*.92); normalW=normalize(normalW-vec3(rx-r0,0.,rz-r0)*(1.3+3.4*st)*mt*(1.-.55*far_)); hold=mix(hold,smoothstep(.47,.70,N0.y+(r0-.5)*.46),mt); hold=max(hold,shelf*mt*.9); } }
+fresh=max(highSnow(vPositionW)*step(.4,vPositionW.y),max(eSunC.w*smoothstep(44.,62.,vPositionW.y+vnoise(vPositionW.xz*.09)*9.),smoothstep(0.,.55,eSnow.x*1.35-vnoise(vPositionW.xz*.11)*.35-vnoise(vPositionW.xz*.9)*.2-(1.-eSnow.x)*.35*dot(normalize(vNormalW).xz,vec2(0.,1.)))*step(.4,vPositionW.y)))*hold; if(fresh>.01){ float drift=vnoise(vPositionW.xz*vec2(.9,.35))*.5+vnoise(vPositionW.xz*vec2(2.6,1.1)+5.)*.3+vnoise(vPositionW.xz*9.)*.2*(1.-smoothstep(20.,70.,eyeD)); baseColor.rgb=mix(baseColor.rgb,vec3(.93,.955,1.)*(.90+.12*drift),fresh*.95); rough=mix(rough,.55,fresh); normalW=normalize(mix(normalW,vNormalW,fresh*.7)); }
 #endif
 #if !defined(K_GROUND) && !defined(K_SKIN) && !defined(K_DECOR) && !defined(CLEAR)
-if(eSnow.x>.01&&eRoom.z<=0.&&vPositionW.y>.4){ float up=normalize(vNormalW).y;
+float hi_=eRoom.z<=0.&&vPositionW.y>.4?highSnow(vPositionW)*alpineAt(vPositionW.xz):0.,cov_=max(eSnow.x,hi_); if(cov_>.01&&eRoom.z<=0.&&vPositionW.y>.4){ float up=normalize(vNormalW).y;
+#ifdef K_LEAF
+{ float c0=floor(vLf.x*4.)+floor(vLf.y*8.)*4.; if(cov_>.3+.4*vnoise(vPositionW.xz*.9)&&((c0>3.5&&c0<9.5)||c0==12.||c0==13.||c0==18.||c0==19.||c0==26.||c0==28.)) discard; /* flowers and low plants are buried */ }
+#endif
+#ifdef K_GRASS
+if(cov_>.35+.5*vnoise(vPositionW.xz*1.1)) discard; /* blades disappear under it */
+#endif
 #ifdef K_LEAF
 up=.35+.65*vnoise(vPositionW.xz*1.3+vPositionW.y);
 #endif
- float lay=smoothstep(0.,.6,eSnow.x*1.3-vnoise(vPositionW.xz*.7)*.4)*smoothstep(.45,.85,up);
+ float lay=smoothstep(0.,.6,cov_*1.3-vnoise(vPositionW.xz*.7)*.4)*smoothstep(.45,.85,up);
 #ifdef K_ROAD
 lay*=.25+.6*vnoise(vPositionW.xz*vec2(.5,.5));
 #endif
 #ifdef TONED
 lay*=.35;
 #endif
+#ifdef K_WORLD
+ if(surf==29&&alpineAt(vPositionW.xz)>.3){ /* the lake freezes: blue-white ice, cracks, and snow blown across it */ float ic=smoothstep(-6.5,-9.5,eSnow.w-72.); vec2 q=vPositionW.xz; float cr=1.-smoothstep(.0,.045,abs(vnoise(q*.22+vnoise(q*.6)*.9)-.5)),c2=1.-smoothstep(.0,.03,abs(vnoise(q*.8+9.+vnoise(q*1.7))-.5)),sn=smoothstep(.52,.78,vnoise(q*vec2(.10,.17)+3.)+vnoise(q*.9)*.2); baseColor.rgb=mix(baseColor.rgb,mix(vec3(.50,.68,.78)*(.86+.2*vnoise(q*.4))+vec3(.22)*cr+vec3(.10)*c2*(1.-smoothstep(10.,45.,eyeD)),vec3(.90,.94,.99),sn*.8),ic); normalW=normalize(mix(normalW,vec3(0.,1.,0.),ic*.9)); gloss=mix(gloss,.55*(1.-sn),ic); rough=mix(rough,.22+.4*sn,ic); iced_=ic; }
+#endif
  if(surf==29||surf==28||surf==1) lay*=0.; fresh=lay; baseColor.rgb=mix(baseColor.rgb,vec3(.92,.94,.98),lay*.88); rough=mix(rough,.7,lay); gloss*=1.-lay*.8; }
 #endif
 #if defined(K_ROAD) || defined(K_GROUND) || defined(K_WORLD)
-if(fresh<.5&&eSunC.w>.02&&normalW.y>.6&&surf!=5){ float lush=smoothstep(.02,.07,baseColor.g-baseColor.r),pud=smoothstep(.5,.72,vnoise(vPositionW.xz*.17)+vnoise(vPositionW.xz*.61)*.25)*(1.-lush);
+if(fresh<.5&&damp_>.02&&normalW.y>.6&&surf!=5){ float lush=smoothstep(.02,.07,baseColor.g-baseColor.r),pud=smoothstep(.5,.72,vnoise(vPositionW.xz*.17)+vnoise(vPositionW.xz*.61)*.25)*(1.-lush);
  #ifdef K_GROUND
  pud*=.25;
  #endif
- wet=eSunC.w; baseColor.rgb*=1.-wet*.32; gloss=max(gloss,wet*mix(.35,.95,pud)*(1.-lush*.88)); rough=mix(rough,mix(.45,.08,pud),wet); normalW=normalize(mix(normalW,vec3(0,1,0),pud*wet)); if(eyeD<24.&&surf<21){ /* rings where drops land */ vec2 q=vPositionW.xz*2.6,id=floor(q); float h=hash2(id),tm=fract(eMisc.x*1.25+h); vec2 o=fract(q)-.5-(vec2(hash2(id+3.),hash2(id+9.))-.5)*.4; float l=length(o); normalW=normalize(normalW+vec3(o.x,0.,o.y)/(l+.001)*smoothstep(.07,0.,abs(l-tm*.32))*(1.-tm)*.5*wet*(.10+.90*pud)*(1.-smoothstep(12.,24.,eyeD))); } f0=max(f0,.05); }
+ /* after the rain the high spots dry first and the hollows last */ wet=max(eSunC.w,clamp(damp_*1.7-(1.-pud)*.55,0.,1.)*step(.02,damp_)); baseColor.rgb*=1.-wet*.32; gloss=max(gloss,wet*mix(.35,.95,pud)*(1.-lush*.88)); rough=mix(rough,mix(.45,.08,pud),wet); normalW=normalize(mix(normalW,vec3(0,1,0),pud*wet)); if(eyeD<24.&&surf<21){ /* rings where drops land */ vec2 q=vPositionW.xz*2.6,id=floor(q); float h=hash2(id),tm=fract(eMisc.x*1.25+h); vec2 o=fract(q)-.5-(vec2(hash2(id+3.),hash2(id+9.))-.5)*.4; float l=length(o); normalW=normalize(normalW+vec3(o.x,0.,o.y)/(l+.001)*smoothstep(.07,0.,abs(l-tm*.32))*(1.-tm)*.5*eSunC.w*(.10+.90*pud)*(1.-smoothstep(12.,24.,eyeD))); } f0=max(f0,.05); }
 #endif`,
       CUSTOM_FRAGMENT_BEFORE_FOG: `
 /* The engine cuts light off at 1. Give back what it cut, and expose for the sun as a camera would, so shade is truly darker than sunshine. */

@@ -14,6 +14,7 @@ import { CHUTE, GLIDER, board, buoy, fin, helmet, mask, pack, ramp, seat, tank, 
 import { GATES, LAND, MEDALS, PARA, PARA_START, RAMPS, SKY_START, THERMALS, skyRings, PRICE, PRIZE, WAVE, WINGS, bullseye, faceAt, crest, broken, fall, flight, grade, landing, liftAt, surf, surfer, wing, type Flight, type Ring, type SportId, type Surfer } from './sportRules';
 import { clock } from './races';
 import { Matches } from './matches';
+import { SnowPlay } from './snowplay';
 import type { Game } from './game';
 
 type Phase = 'fall' | 'wing' | 'wait' | 'surf' | 'dive';
@@ -33,10 +34,11 @@ export class Sports {
   active: SportId | 'free' | null = null; phase: Phase | null = null; text = ''; panel: [string, string][] = []; /** What Jump does now, for the touch button. */ label = '';
   private f: Flight = flight(0); private pose: Strike = POSE.belly; private t = 0; private score = 0; private rings: Ring[] = []; private next = 0; private opened = 0; private clear = 99; private lookT = 0; private wings = {} as Record<'chute' | 'glider', InstancedMesh>; private gear: { node: TransformNode; kind: string }[] = []; private owner: Character | null = null; private seatM: InstancedMesh | null = null; private bull: InstancedMesh | null = null; private plane: Vehicle | null = null;
   private q: Surfer = surfer(0); private wave: Breaker | null = null; private waveOn = false; private waveT = 0; private boardM: InstancedMesh | null = null; private won = 0; private top = 0; private after = 0; private boat: Vehicle | null = null; private pitch = 0; private kick = 0; private bubT = 0; private low = false; private ski: Vehicle | null = null; private buoys: AbstractMesh[] = []; private gate = 0; private skiT = 0; private airT = 0; private flew = 0; private hot = false;
-  constructor(private g: Game) { this.match = new Matches(g); }
+  constructor(private g: Game) { this.match = new Matches(g); this.snow = new SnowPlay(g); }
+  /** Skis, skates, snowmen and snowballs. */ readonly snow: SnowPlay;
   /** The player is flying, surfing or diving, so walking, shooting and doors are off. */
   /** Stadium games share the same screens and buttons. */ readonly match: Matches;
-  get busy() { return !!this.phase || !!this.match.id; }
+  get busy() { return !!this.phase || !!this.match.id || !!this.snow.mode; }
   get diving() { return this.phase === 'dive'; }
   /** The next thing to aim for, shown on the map. */
   get goal(): V3 | null { if (this.phase === 'fall' || this.phase === 'wing') { if (this.active === 'free') return null; const r = this.rings[this.next]; return r ?? { ...LAND[this.active as 'sky' | 'para'], y: 0 }; } if (this.active === 'ski' && !this.phase) { const q = GATES[this.gate % GATES.length]; return { x: q[0], y: 0, z: q[1] }; } return null; }
@@ -49,7 +51,7 @@ export class Sports {
     m.choose(title, [{ name: `${name}, $${PRICE[id]}`, note: `${note} ${best(id)}`, run: () => this.start(id) }]);
   }
   /** The list in the phone. */
-  app() { const g = this.g, L: [string, string][] = [['skydive', 'Skydiving'], ['paraglide', 'Paragliding'], ['surfshack', 'Surfing'], ['divecentre', 'Scuba diving'], ['jetski', 'Jet ski course']]; g.menus.choose('Adventure sports', L.map(([id, name]) => { const p = placeById(id); return { name, note: `${p.name}. A free shuttle takes you there.`, run: () => this.shuttle(id) }; })); }
+  app() { const g = this.g, L: [string, string][] = [['skydive', 'Skydiving'], ['paraglide', 'Paragliding'], ['surfshack', 'Surfing'], ['divecentre', 'Scuba diving'], ['jetski', 'Jet ski course'], ['snowhut', 'Skiing, sledging and skating']]; g.menus.choose('Adventure sports', L.map(([id, name]) => { const p = placeById(id); return { name, note: `${p.name}. A free shuttle takes you there.`, run: () => this.shuttle(id) }; })); }
   private shuttle(id: string) { const g = this.g; if (g.life.busy || g.story.run || g.isle.here || g.player.vehicle || this.busy) return g.toast(g.player.vehicle ? 'Get out of your vehicle first' : g.isle.here ? 'The shuttle only runs on the main island' : 'Finish what you are doing first', 'bad'); const p = placeById(id); void g.hud.fade('', p.name, '', () => { g.player.teleport({ x: p.x, y: g.groundAt(p.x, p.z) + 0.1, z: p.z }, p.yaw); g.camera.cut(); }, 400); }
   start(id: SportId, option = 0) {
     const g = this.g, pl = g.player; if (g.police.wanted.stars) return g.toast('Lose the police first', 'bad'); if (g.story.run || g.life.busy || g.jobs.kind || g.races.active) return g.toast('Finish what you are doing first', 'bad'); if (pl.vehicle) return g.toast('Get out of your vehicle first', 'bad'); if (!g.state.spend(PRICE[id])) return g.toast('Not enough money', 'bad');
@@ -155,7 +157,7 @@ export class Sports {
   }
   private unhook() { const g = this.g, pl = g.player; pl.mover = pl.stage = null; pl.ghost = false; pl.char.posing = null; pl.swimming = false; g.camera.chase = null; this.phase = null; this.panel = []; this.text = this.label = ''; for (const w of Object.values(this.wings)) w.setEnabled(false); this.seatM?.setEnabled(false); this.boardM?.setEnabled(false); this.wear([]); g.audio.wind(0); }
   /** Ends whatever is going on, wherever the player is. */
-  stop() { this.match.stop(); if (this.phase) this.unhook(); this.panel = []; this.text = this.label = ''; this.active = null; this.after = 0; if (this.waveOn) { this.waveOn = false; this.wave?.hide(); this.g.water.mesh.alphaIndex = Number.MAX_VALUE; } this.boardM?.setEnabled(false); this.bull?.setEnabled(false); if (this.plane) { this.g.fleet.remove(this.plane); this.plane = null; } this.rings = []; }
+  stop() { this.match.stop(); this.snow.stop(); if (this.phase) this.unhook(); this.panel = []; this.text = this.label = ''; this.active = null; this.after = 0; if (this.waveOn) { this.waveOn = false; this.wave?.hide(); this.g.water.mesh.alphaIndex = Number.MAX_VALUE; } this.boardM?.setEnabled(false); this.bull?.setEnabled(false); if (this.plane) { this.g.fleet.remove(this.plane); this.plane = null; } this.rings = []; }
   /** Puts gear on the player's body, and takes off what is not listed. */
   private wear(want: string[]) {
     const g = this.g, c = g.player.char; if (this.owner !== c) { this.gear = []; this.owner = c; } const M: Record<string, [string, (q: Geo) => void]> = { pack: ['Chest', pack], helmet: ['Head', (q) => helmet(q, hex('#f4f1e8'))], tank: ['Chest', tank], mask: ['Head', mask], finL: ['Foot.L', fin], finR: ['Foot.R', fin] };
@@ -180,16 +182,17 @@ export class Sports {
   }
   /** Beams and rings in the world. */
   marks(m: Markers) {
+    this.snow.marks(m);
     const g = this.g; if ((this.phase === 'fall' || this.phase === 'wing') && this.active !== 'free') { const eye = g.camera.eye; this.rings.slice(this.next, this.next + 3).forEach((r, i) => m.ring(r, r.r, i ? '#ffd9a0' : '#ff7a45', eye)); const q = LAND[this.active as 'sky' | 'para']; m.beam({ x: q.x, y: g.groundAt(q.x, q.z), z: q.z }, 2.4, '#ff7a45', 90); if (this.active === 'para') for (const t of THERMALS) if (dist2(t.x, t.z, eye.x, eye.z) < 700) m.beam({ x: t.x, y: heightAt(t.x, t.z), z: t.z }, t.r * 0.55, '#8fd4ff', 150); }
     if (this.active === 'ski' && !this.phase) for (const i of [0, 1]) { const [x, z] = GATES[(this.gate + i) % GATES.length]; m.beam({ x, y: 0, z }, i ? 1 : 2.2, i ? '#ffd9a0' : '#ff7a45', i ? 6 : 14); }
   }
   /** Once per frame while playing. Returns true when it has taken over the controls. */
   update(dt: number) {
-    if (this.match.id) { this.match.update(dt); return true; }
+    if (this.match.id) { this.match.update(dt); return true; } const sn = this.snow; sn.tick(dt); if (sn.mode) { sn.update(dt); this.panel = sn.panel; this.text = sn.text; this.label = sn.label; return !!sn.mode; } if (!this.active) { sn.foot(dt); this.text = sn.text; this.panel = []; }
     const g = this.g, pl = g.player; this.t += dt; if (this.waveOn && this.wave) { if (!this.phase) this.waveT += dt; g.water.mesh.alphaIndex = 1; this.wave.update(this.crestZ(), this.curl(), this.size(), g.time, g.water.glow, g.camera.eye, { x: pl.pos.x, y: pl.pos.y + 0.9, z: pl.pos.z }); if (!this.phase && this.size() < 0.03) { this.waveOn = false; this.wave.hide(); g.water.mesh.alphaIndex = Number.MAX_VALUE; } }
     if (pl.dead) { if (this.active) this.stop(); return false; } if (!this.phase) { if (this.active === 'ski') this.slalom(dt); if (this.after > 0) { this.after -= dt; if (this.after <= 0) this.stop(); } this.notice(); return !!this.phase; }
     if (this.phase === 'fall' || this.phase === 'wing') { g.hud.prompt = null; this.fly(dt); } else if (this.phase === 'dive') this.swim(dt); else { g.hud.prompt = null; this.ride(dt); } return !!this.phase;
   }
   /** Offered after a wave: go again or not. */
-  option() { return this.active === 'surf' && !this.phase && this.after > 0 ? { text: 'Catch another wave', run: () => { const g = this.g; void g.hud.fade('', 'Paddling out', '', () => { this.paddle(); g.camera.cut(); }, 300); } } : null; }
+  option() { const sn = this.snow.option(); if (sn) return sn; return this.active === 'surf' && !this.phase && this.after > 0 ? { text: 'Catch another wave', run: () => { const g = this.g; void g.hud.fade('', 'Paddling out', '', () => { this.paddle(); g.camera.cut(); }, 300); } } : null; }
 }

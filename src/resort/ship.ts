@@ -18,7 +18,7 @@ export function* buildShip(s: Statics): Generator<null> {
     if (i % 2 === 0 && um < 62) for (const q of [-1, 1]) k.box(q * (beam(um) * 0.992 + 0.02), 3.75, um, 0.05, 0.32, 0.55, [40, 62, 84], { flag: GLASS });
   } k.quad([[-beam(-L), -5, -L], [-beam(-L), D, -L], [beam(-L), D, -L], [beam(-L), -5, -L]], NAVY); k.quad([[beam(-L), -5, -L], [beam(-L), D, -L], [-beam(-L), D, -L], [-beam(-L), -5, -L]], NAVY); yield null;
   // Gangway from the pier.
-  k.steps([P(18.4), 1.62, 0], [P(12.7), D, 0], 1.3, TEAK, { surf: SURF.planks, rail: STEEL }); for (const e of [-1.6, 1.6]) k.box(P(12.6), D + 1.2, e, 0.1, 1.2, 0.1, GOLD); k.box(P(12.6), D + 2.45, 0, 0.12, 0.12, 1.7, NAVY);
+  k.steps([P(18.4), 1.62, 0], [P(12.7), D, 0], 1.3, TEAK, { surf: SURF.planks, rail: STEEL }); /* sides, so nobody steps off into the sea */ for (const e of [-1.38, 1.38]) for (let i = 0; i < 6; i++) { const f = (i + 0.5) / 6; k.block(P(18.4 - 5.7 * f), 1.62 + (D - 1.62) * f + 0.6, e, 0.5, 0.75, 0.06); } for (const e of [-1.6, 1.6]) k.box(P(12.6), D + 1.2, e, 0.1, 1.2, 0.1, GOLD); k.box(P(12.6), D + 2.45, 0, 0.12, 0.12, 1.7, NAVY);
   { const p = k.at(P(13.12), 4.55, 52); void p; for (const q of [-1, 1]) { const x = k.at(q * 9.16, D + 2.95, 26); s.board(x.x, x.y, x.z, q > 0 ? 0 : Math.PI, 11, 1, BOARD.ship); } }
 
   // ---- Main deck: outer walls with open windows, and the walls between rooms ----
@@ -30,7 +30,7 @@ export function* buildShip(s: Statics): Generator<null> {
   };
   const win = (u: number, w = 1.1): [number, number, number, number] => [u, w, 0.95, 2.6];
   for (const q of [-1, 1]) run(q * WD, c0, m1, D, H, [...CABINS.filter((c) => P(c.side) === q).flatMap((c) => [win(c.u - 1.7, 0.95), win(c.u + 1.7, 0.95)]), win(-6.6), [0, 1.5, 0, 2.7], win(6.6), ...[14, 18.5, 23, 32, 36.5, 41].map((u) => win(u, 1.7)), [27.5, 1.3, 0, 2.7]], W);
-  run(m1, -WD, WD, D, H, [win(-5.4, 2.2), win(0, 2.2), win(5.4, 2.2)], W, 0.12, true); run(c0, -WD, WD, D, H, [[0, 1, 0, 2.6]], W, 0.12, true);
+  run(m1, -WD, WD, D, H, [win(-5.4, 2.2), [0, 1.3, 0, 2.7], win(5.4, 2.2)], W, 0.12, true); run(c0, -WD, WD, D, H, [[0, 1, 0, 2.6]], W, 0.12, true);
   for (const e of [-1, 1]) run(e * 1.2, c0, l0, D, H, CABINS.filter((c) => P(c.side) === e).map((c): [number, number, number, number] => [c.u - 2.6, 0.55, 0, 2.3]), CREAM, 0.07, false, true, SURF.smooth);
   run(l0, -WD, WD, D, H, [[0, 1.05, 0, 2.6]], CREAM, 0.08, true, true, SURF.smooth); run(l1, -WD, WD, D, H, [[0, 2.6, 0, 2.9]], CREAM, 0.08, true, true, SURF.smooth); yield null;
   // Floors and lamps inside.

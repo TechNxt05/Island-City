@@ -2,9 +2,9 @@ import type { Game } from '../game/game';
 import type { InstancedMesh } from '../gfx/babylon';
 import { GLOW, type Geo, type RGB } from '../gfx/geo';
 import { SURF } from '../gfx/surface';
-import { dist2, wrapAngle, type V3 } from '../core/math';
+import { clamp, dist2, smooth, wrapAngle, type V3 } from '../core/math';
 import { beam, drawBeam, hull, tube } from './parts';
-import { beside, foot, pose, wait, whereIs, type Line, type Stop } from './lines';
+import { DWELL, beside, foot, pose, wait, whereIs, type Line, type Stop } from './lines';
 import { lamps } from './city';
 import type { Statics } from './statics';
 import { Passengers } from './passengers';
@@ -68,16 +68,21 @@ function carriage(g: Geo, mono: boolean, end: number) {
   else for (const z of [-3.4, 3.4]) { g.box(0, -0.42, z, 1, 0.24, 1.15, DARK); for (const a of [-0.75, 0.75]) for (const k of [-0.74, 0.74]) g.cyl(k - 0.06, -0.68, z + a, 0.38, 0.38, 0.12, [84, 84, 88], { seg: 12, q: { x: 0, y: 0, z: -0.7071, w: 0.7071 } }); }
 }
 
+/** How far the doors stand open, from the seconds since the train stopped and those left. */
+export const ajar = (left: number) => clamp(Math.min((DWELL - left - 0.25) / 0.9, (left - 0.35) / 0.9), 0, 1);
+/** One sliding half of both doors on one side. `k` is the side, `e` the way it slides. */
+function slider(g: Geo, mono: boolean, k: number, e: number) { const W = (mono ? 1.25 : 1.4) * k + 0.015 * k, body: RGB = mono ? [238, 240, 236] : [178, 184, 188], band: RGB = mono ? [52, 128, 84] : [206, 92, 44]; for (const z of [-2.5, 2.5]) { const c = z + e * 0.35; g.surf = SURF.smooth; g.box(W, 0.42, c, 0.03, 0.42, 0.35, body); g.box(W, 0.62, c, 0.034, 0.1, 0.35, band); for (const q of [-1, 1]) g.box(W, 1.55, c + q * 0.31, 0.03, 0.72, 0.04, body); g.box(W, 2.22, c, 0.03, 0.05, 0.35, body); g.surf = SURF.chrome; g.box(W + 0.03 * k, 1, c - e * 0.24, 0.02, 0.22, 0.015, [206, 210, 216]); g.surf = 0; } }
 /** Trains that run to a timetable, and riding on them. */
 export class Rail {
+  /** Sliding doors of each carriage: both halves on the left, then on the right. */ private doors: InstancedMesh[][][] = [];
   private cars: InstancedMesh[][] = []; riding: { train: number; seat: number } | null = null; private hint = 0; private people: Passengers;
-  constructor(private g: Game, public line: Line) { for (let t = 0; t < line.trains; t++) this.cars.push(Array.from({ length: line.cars }, (_, c) => { const end = c === 0 ? 1 : c === line.cars - 1 ? -1 : 0, m = g.bank.instance(`${line.id}${end}`, (q) => carriage(q, line.mono, end)); m.setEnabled(false); return m; })); this.people = new Passengers(g, line); }
+  constructor(private g: Game, public line: Line) { for (let t = 0; t < line.trains; t++) this.cars.push(Array.from({ length: line.cars }, (_, c) => { const end = c === 0 ? 1 : c === line.cars - 1 ? -1 : 0, m = g.bank.instance(`${line.id}${end}`, (q) => carriage(q, line.mono, end)); m.setEnabled(false); return m; })); this.doors = this.cars.map((t) => t.map((car) => [1, -1].flatMap((k) => [1, -1].map((e) => { const m = g.bank.instance(`${line.id}door${k}${e}`, (q) => slider(q, line.mono, k, e)); m.parent = car; return m; })))); this.people = new Passengers(g, line); }
   where(t: number) { return whereIs(this.line, t, this.g.time); }
   /** Places the trains, carries the passenger and pushes people off the track. */
   update(view: number, dt: number) {
     const l = this.line, g = this.g, e = g.camera.eye, pl = g.player; if (this.riding && (pl.vehicle || pl.dead || !pl.carried)) this.riding = null;
     for (let t = 0; t < l.trains; t++) { const w = this.where(t); for (let c = 0; c < l.cars; c++) {
-      const s = w.s - (c - (l.cars - 1) / 2) * l.gap, p = pose(l, s), m = this.cars[t][c], on = dist2(p.x, p.z, e.x, e.z) < view; if (m.isEnabled() !== on) m.setEnabled(on); if (on) { m.position.set(p.x, p.y + l.floor, p.z); m.rotationQuaternion = null; m.rotation.set(p.pitch, p.yaw, 0); }
+      const s = w.s - (c - (l.cars - 1) / 2) * l.gap, p = pose(l, s), m = this.cars[t][c], on = dist2(p.x, p.z, e.x, e.z) < view; if (m.isEnabled() !== on) m.setEnabled(on); if (on) { m.position.set(p.x, p.y + l.floor, p.z); m.rotationQuaternion = null; m.rotation.set(p.pitch, p.yaw, 0); const o = w.at >= 0 ? smooth(0, 1, ajar(w.left)) * 0.64 : 0, side = w.at >= 0 ? l.stops[w.at].side : 0; this.doors[t][c].forEach((q, i) => { q.position.z = (i % 2 ? -1 : 1) * ((i < 2 ? 1 : -1) === side ? o : 0); }); }
       if (this.riding?.train === t && this.riding.seat === c) { const q = beside(p, 1, 0.4, 0.55); pl.ride({ x: q.x, y: p.y + l.floor + 0.02, z: q.z }, p.yaw); g.camera.trail = p.yaw; }
       else if (w.at < 0 && !pl.vehicle && !pl.dead && Math.abs(pl.pos.y - p.y) < 2.4) { const dx = pl.pos.x - p.x, dz = pl.pos.z - p.z, a = dx * p.dx + dz * p.dz, o = dx * p.dz - dz * p.dx; if (Math.abs(a) < 5.6 && Math.abs(o) < 1.55) { pl.shove(p.dx * 7 + p.dz * Math.sign(o || 1) * 6, 4, p.dz * 7 - p.dx * Math.sign(o || 1) * 6, 1); g.hurt(25); } }
     } }
@@ -95,10 +100,10 @@ export class Rail {
   /** What E does at a stop or on board. */
   option(): { text: string; run: () => void } | null {
     const l = this.line, g = this.g, f = g.player.pos; if (g.player.vehicle) return null;
-    if (this.riding) { const w = this.where(this.riding.train); if (w.at < 0) return { text: `Next stop: ${l.stops[w.next].name}`, run: () => g.toast(`${l.stops[w.next].name} in ${Math.ceil(w.left)} seconds`, 'info') }; return { text: `Get off at ${l.stops[w.at].name}`, run: () => { const q = l.stops[w.at], p = pose(l, q.s), to = this.platform(w.at, (1 - this.riding!.seat) * l.gap, 2.9); this.riding = null; g.camera.trail = null; g.player.teleport(to, p.yaw); g.camera.cut(); } }; }
+    if (this.riding) { const w = this.where(this.riding.train); if (w.at < 0) return { text: `Next stop: ${l.stops[w.next].name}`, run: () => g.toast(`${l.stops[w.next].name} in ${Math.ceil(w.left)} seconds`, 'info') }; return { text: `Get off at ${l.stops[w.at].name}`, run: () => { const q = l.stops[w.at], p = pose(l, q.s), a = ((l.cars - 1) / 2 - this.riding!.seat) * l.gap + 2.5; if (w.left < 1.6 || ajar(w.left) < 0.5) return g.toast(w.left < 1.6 ? 'The doors are closing' : 'One moment, the doors are opening', 'info'); const at = { ...g.player.pos }; this.riding = null; g.camera.trail = null; g.player.teleport(at, p.yaw); g.entry.walk([{ at: beside(p, q.side, a, 0.3, l.floor + 0.05), pace: 2.4 }, { at: this.platform(w.at, a, 2.9), pace: 2.4 }], () => {}); } }; }
     for (let i = 0; i < l.stops.length; i++) { const q = l.stops[i], p = pose(l, q.s), dx = f.x - p.x, dz = f.z - p.z, a = dx * p.dx + dz * p.dz, o = (dx * p.dz - dz * p.dx) * q.side; if (Math.abs(a) > 15 || o < 1 || o > l.stairs + 0.5 || Math.abs(f.y - p.y - l.floor) > 1.2) continue;
       const t = this.cars.findIndex((_, k) => this.where(k).at === i); if (t < 0) { const n = Math.ceil(wait(l, i, g.time)); return { text: `Next train in ${n} s`, run: () => g.toast(`The next train arrives in ${n} seconds`, 'info') }; }
-      return { text: 'Board the train', run: () => { const seat = Math.max(0, Math.min(l.cars - 1, Math.round((l.cars - 1) / 2 - a / l.gap))); g.combat.holster(); this.riding = { train: t, seat }; g.player.carried = true; g.camera.yaw += wrapAngle(p.yaw + 0.5 - g.camera.yaw); if (this.hint++ === 0) g.toast('Press E at any stop to get off', 'info'); } };
+      return { text: 'Board the train', run: () => { const seat = Math.max(0, Math.min(l.cars - 1, Math.round((l.cars - 1) / 2 - a / l.gap))); const w = this.where(t); if (w.left < 2.6) return g.toast('The doors are closing. Wait for the next train', 'info'); g.combat.holster(); const off = ((l.cars - 1) / 2 - seat) * l.gap, door = off + (a - off > 0 ? 2.5 : -2.5); g.entry.walk([{ at: this.platform(i, door, 2.5), pace: 3.6 }, { at: this.platform(i, door, 0.9), pace: 2.6 }, { at: this.platform(i, off + 0.4, 0.55 * q.side), pace: 2.6 }], () => { const now = this.where(t); if (now.at !== i) { g.player.teleport(this.platform(i, door, 2.9), p.yaw); return g.toast('The train has left without you', 'bad'); } this.riding = { train: t, seat }; g.player.carried = true; g.camera.yaw += wrapAngle(p.yaw + 0.5 - g.camera.yaw); if (this.hint++ === 0) g.toast('Press E at any stop to get off', 'info'); }); } };
     } return null;
   }
   /** Straight up the stairs, for those in a hurry. */

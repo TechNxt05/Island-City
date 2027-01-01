@@ -84,8 +84,12 @@ export class Fx {
     this.paws ??= new Stamps(this.scene, 'paw', 40, (c) => { c.fillStyle = 'rgba(24,16,8,.55)'; c.filter = 'blur(1.500px)'; c.beginPath(); c.ellipse(32, 42, 10, 11, 0, 0, 7); c.fill(); for (const [x, y, a] of [[32, 20, 0], [18, 25, -0.55], [46, 25, 0.55]]) { c.beginPath(); c.ellipse(x, y, 5, 13, a, 0, 7); c.fill(); } });
     this.paws.put(p, n, r, yaw);
   }
-  /** A shoe print in sand. */
-  shoe(p: V3, n: V3, yaw: number) {
+  private snowy: Stamps | null = null; private chilled = false;
+  /** Tracks in snow are blue with shade; in earth they are brown. */
+  chill(on: boolean) { if (on === this.chilled) return; this.chilled = on; const m = this.ruts.material as StandardMaterial; m.diffuseColor = on ? new Color3(0.22, 0.3, 0.45) : new Color3(0.2, 0.15, 0.1); m.alpha = on ? 0.3 : 0.36; }
+  /** A shoe print in sand, or in snow. */
+  shoe(p: V3, n: V3, yaw: number, snow = false) {
+    if (snow) { this.snowy ??= new Stamps(this.scene, 'snowshoe', 90, (c) => { c.fillStyle = 'rgba(112,142,190,.75)'; c.filter = 'blur(1.500px)'; c.beginPath(); c.ellipse(32, 20, 11, 16, 0, 0, 7); c.fill(); c.beginPath(); c.ellipse(32, 48, 9, 10, 0, 0, 7); c.fill(); }); this.snowy.put(p, n, 0.19, yaw); return; }
     this.shoes ??= new Stamps(this.scene, 'shoe', 60, (c) => { c.fillStyle = 'rgba(60,40,18,.5)'; c.filter = 'blur(1px)'; c.beginPath(); c.ellipse(32, 20, 9, 14, 0, 0, 7); c.fill(); c.beginPath(); c.ellipse(32, 48, 7, 8, 0, 0, 7); c.fill(); });
     this.shoes.put(p, n, 0.16, yaw);
   }
