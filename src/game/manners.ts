@@ -34,8 +34,11 @@ const BYE: Record<string, string> = { diner: 'Bye! Come back hungry.', store: 'B
 for (const c of COTS) BYE[c.id] = c.bye;
 const HI = ['Hi!', 'Hello!', 'Hey there.', 'Nice day, isn’t it?', 'How are you?'], WET = ['Hi! Awful rain.', 'Hello. Stay dry!'], ANSWER = ['Hello! Nice to meet you.', 'Hi! Good, thank you.', 'Hey! Having a good day?', 'Oh, hello!'], SHAKEN = ['A pleasure.', 'Nice to meet you.', 'Good to know you.'], PART = ['Bye! Take care.', 'See you!', 'Goodbye!', 'Have a good one.'];
 const WELL = ['Very well, thanks. And you?', 'Can’t complain. The sea helps.', 'A bit tired. Good tired.', 'Better now somebody asked!'], WELL_WET = ['Wet! But well.', 'I should have brought an umbrella.'], TIP = ['You have to see this:', 'My favourite?', 'If you have an afternoon:'], KIND = ['Oh! That made my day.', 'How nice of you. Thank you!', 'Ha, thank you. You too!'];
-/** How many people ever speak first, outdoors and indoors. Everybody answers. */
-export const FIRST_OUT = 0.07, FIRST_IN = 0.1;
+/** One in seven people comes up to talk, and another one in seven asks you out, if they could like you. Everybody answers. */
+export const FIRST_OUT = 1 / 7, FIRST_IN = 1 / 7, SWEET = 1 / 7;
+/** Whether somebody is one of those who ask for a date. Nobody is both. */
+export const sweet = (n: number) => !friendly(n, FIRST_IN) && friendly(n + 4111, SWEET / (1 - FIRST_IN));
+const OPEN = ['Hi! Are you new around here?', 'Hello! You look like good company.', 'Hey! Have you seen the view from the hill?', 'Excuse me, lovely day, isn’t it?', 'Hi there! I like your style.'], FLIRT = ['Excuse me... I had to come and say hello. Would you go out with me?', 'Hi. I hope this is not too bold. Can I take you on a date?', 'I saw you from over there. Would you like to do something together tonight?', 'You have a lovely smile. Are you free this evening?'];
 const MEET: [string, string][] = [['Hey! Long time.', 'Too long! How are you?'], ['Good to see you!', 'You too!'], ['There you are!', 'Sorry, I am late.'], ['Hi! How is the family?', 'All well, thanks.']];
 const one = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
 
@@ -71,9 +74,29 @@ export class Manners {
   // ---- In the street ----------------------------------------------------
   /** A passer-by with time for a word. True once they have said it. */
   passing(p: Ped, away: number, dt: number) {
-    const g = this.g, pl = g.player; if (!p.warm || p.meet || (p.hail ?? 0) > 0 || this.streetT > 0 || away > 3.6 || pl.speed > 4.6 || !this.calm || this.shake) return; const to = Math.abs(wrapAngle(Math.atan2(pl.pos.x - p.x, pl.pos.z - p.z) - p.yaw)); if (to > 1.35) return; void dt;
-    p.hail = 80; this.streetT = 7; this.talks.set(p, { stage: 1, t: 14 }); this.act(p.c, Math.random() < 0.55 ? 'wave' : 'nod'); this.say(p.c, Math.random() < 0.45 ? `${hail(g.sky.hour)}.` : one(g.sky.wet > 0.4 ? WET : HI));
+    const g = this.g, pl = g.player; void dt; if ((!p.warm && !p.sweet) || p.come || p.meet || p.fare || p.car || (p.hail ?? 0) > 0 || this.streetT > 0 || away > 13 || pl.speed > 4.6 || !this.calm || this.shake || Math.abs(p.y - pl.pos.y) > 0.8 || (p.sweet && !this.fancies(p.c))) return;
+    if (g.phys.ray({ x: p.x, y: p.y + 1, z: p.z }, { x: pl.pos.x - p.x, y: 0, z: pl.pos.z - p.z }, 0.95) != null) return; p.come = 11; p.mode = 'walk'; this.streetT = 9;
   }
+  /** Still on the way to somebody? They turn back if it is no good time. */
+  coming(p: Ped) { return this.calm && !this.shake && this.g.player.speed < 5.2; }
+  /** They have come up to you, and say what they came for. */
+  arrive(p: Ped) { p.come = 0; p.mode = 'idle'; p.t = 15; p.hail = 240; this.streetT = 12; this.opens(p.c, p, !!p.sweet); }
+  /** Could this one ask you out? Not while you play as somebody who really lives, or have company. */
+  private fancies(c: Character) { const r = this.g.romance; return !r.shy && !r.company && !r.promised && !c.busy && c.who.her !== r.her; }
+  /** Somebody waiting for an answer. */
+  private asker: { c: Character; t: number } | null = null;
+  private opens(c: Character, key: object, love: boolean) { const g = this.g; this.talks.set(key, { stage: 1, t: 16 }); this.act(c, love || Math.random() < 0.6 ? 'wave' : 'nod'); if (love) { this.asker = { c, t: 16 }; this.say(c, one(FLIRT)); } else this.say(c, Math.random() < 0.25 ? `${hail(g.sky.hour)}!` : g.sky.wet > 0.4 ? one(WET) : one(OPEN)); }
+  /** What you can answer. All of it is fine with them. */
+  private reply(n: Near) {
+    const g = this.g, w = g.partners.who(n.c), c = n.c, hear = (t: string, k: Gesture = 'nod') => { if (n.ped) n.ped.t = 4; this.act(c, k); this.say(c, t); }; this.asker = null; this.named.add(c); const o = c.root.position; if (!g.player.deck) g.player.yaw = Math.atan2(o.x - g.player.pos.x, o.z - g.player.pos.z);
+    g.menus.choose(`${w.name} asks you out`, [{ name: 'Yes, with pleasure', note: 'Choose where to go together.', run: () => g.romance.accept(w) }, { name: 'Dance with me first', note: 'Right here.', run: () => { w.h.fond = Math.max(w.h.fond, 14); this.rest(c); g.partners.invite(c); } }, { name: 'Another day. Let us swap numbers', note: `${w.name} will be under People on your phone.`, run: () => { g.romance.number(w); hear('Then I will call you!', 'bow'); } }, { name: 'As friends, gladly', note: '', run: () => { w.h.friends = true; w.h.fond = Math.max(w.h.fond, 15); g.romance.number(w); hear('I would like that too.'); } }, { name: 'No, thank you', note: 'Kindly said.', run: () => hear('That is all right. Have a lovely day!') }]);
+  }
+  /** People of a place, and guests in a room, who speak first when you come near. */
+  private callers(dt: number) {
+    const g = this.g, f = g.player.here; if (this.asker && (this.asker.t -= dt) <= 0) this.asker = null; if (this.streetT > 0 || !this.calm || this.shake || g.player.speed > 4.6) return;
+    for (const w of Crowd.all) for (const q of w.live) { const d = Math.hypot(q.x - f.x, q.z - f.z); if (d > 7 || q.c.busy || this.spoke.has(q.e) || Math.abs(q.e.y - f.y) > 0.8) continue; const n = Math.round(q.e.x * 3 + q.e.z * 7), love = sweet(n) && this.fancies(q.c); if (!love && !friendly(n, FIRST_OUT)) continue; const free = !q.e.way && (!q.e.clip || q.e.clip === 'idle'); if (d > 2.4 && free && !q.goal) { q.goal = { x: f.x + ((q.x - f.x) / d) * 1.5, z: f.z + ((q.z - f.z) / d) * 1.5, home: false }; continue; } if (d < 2.6) { this.spoke.add(q.e); this.streetT = 10; return this.opens(q.c, q, love); } }
+  }
+  private spoke = new WeakSet<object>();
   /** Now and then two people who know each other stop, shake hands, talk and go their ways. */
   private meet(dt: number) {
     const g = this.g, m = this.meeting; if (!m) {
@@ -112,7 +135,7 @@ export class Manners {
     if (host) { const d = dist2(host.x, host.z, f.x, f.z), see = d < 15; host.c.regard = see ? { x: f.x, y: f.y + 1.6, z: f.z } : null; const inn = FRONT.find((q) => q.id === r.id);
       if (!this.hi && this.inT > 0.9 && d < (up ? 5 : 16)) { this.hi = true; this.act(host.c, d < 5 ? 'bow' : 'wave'); this.say(host.c, up ? `${hail(g.sky.hour)}.` : inn ? `Welcome to the ${inn.name.replace(' Hotel', '')}!` : HELLO[r.id] ?? `${hail(g.sky.hour)}, welcome.`); }
       const out = dist2(r.exit.x, r.exit.z, f.x, f.z); if (out > Math.min(5.5, (r.hz ?? 9) * 0.85)) this.far = true; if (!up && this.hi && this.far && !this.bye && out < 2.9) { this.bye = true; this.act(host.c, 'wave'); this.say(host.c, inn ? 'Goodbye! We hope to see you again.' : BYE[r.id] ?? 'Goodbye! Come back soon.'); } }
-    for (const p of warm) { const d = dist2(p.x, p.z, f.x, f.z); p.c.regard = d < 5 ? { x: f.x, y: f.y + 1.6, z: f.z } : null; if (d < 2.6 && !this.said.has(p) && this.streetT <= 0) { this.said.add(p); this.streetT = 4; this.talks.set(p, { stage: 1, t: 14 }); this.act(p.c, p.clip === 'idle' && Math.random() < 0.5 ? 'wave' : 'nod'); this.say(p.c, one(HI)); } }
+    for (const p of warm) { const d = dist2(p.x, p.z, f.x, f.z); p.c.regard = d < 5 ? { x: f.x, y: f.y + 1.6, z: f.z } : null; if (d < 2.6 && !this.said.has(p) && this.streetT <= 0) { this.said.add(p); this.streetT = 6; this.opens(p.c, p, false); } } this.folk().all.forEach((p, i) => { if (dist2(p.x, p.z, f.x, f.z) < 2.6 && !this.said.has(p) && this.streetT <= 0 && sweet(i + this.room.length * 7 + g.level * 13) && this.fancies(p.c)) { this.said.add(p); this.streetT = 10; this.opens(p.c, p, true); } });
   }
 
   // ---- What the player can do --------------------------------------------
@@ -128,7 +151,7 @@ export class Manners {
   local(q: Live) { this.crowder(q, (o, key, turn, free, more) => { this.near = { ...o, key, turn, free, ...more }; }); this.lookT = 0.5; if (this.near) this.talk(this.near); }
   /** Offered when there is nothing else to do: a word with whoever is near. */
   option(): { text: string; run: () => void } | null {
-    const n = this.near; if (this.shake) return { text: 'Shaking hands', run: () => {} }; if (!n || n.c.mesh.isDisposed() || !this.calm || (this.talks.get(n.key)?.stage ?? 0) > 2) return null; return { text: n.local ? `Talk to ${/^(Ranger|Captain)/.test(n.local.name) ? n.local.name : 'the ' + n.local.name.toLowerCase()}` : this.named.has(n.c) ? `Talk to ${this.g.partners.who(n.c).name}` : 'Talk', run: () => this.talk(n) };
+    const n = this.near; if (this.shake) return { text: 'Shaking hands', run: () => {} }; if (!n || n.c.mesh.isDisposed() || !this.calm || (this.talks.get(n.key)?.stage ?? 0) > 2) return null; if (this.asker?.c === n.c) return { text: `Answer ${this.g.partners.who(n.c).name}`, run: () => this.reply(n) }; return { text: n.local ? `Talk to ${/^(Ranger|Captain)/.test(n.local.name) ? n.local.name : 'the ' + n.local.name.toLowerCase()}` : this.named.has(n.c) ? `Talk to ${this.g.partners.who(n.c).name}` : 'Talk', run: () => this.talk(n) };
   }
   /** Whose name you have asked, and what you have talked about. */
   private named = new WeakSet<Character>(); private told = new WeakMap<Character, Set<Topic>>();
@@ -158,9 +181,9 @@ export class Manners {
   }
 
   /** On board a ship, where nobody stands at doors. */
-  aboard(dt: number) { this.lookT -= dt; if (this.lookT <= 0) { this.lookT = 0.15; this.near = this.calm ? this.find() : null; } this.play(dt); }
+  aboard(dt: number) { this.lookT -= dt; if (this.lookT <= 0) { this.lookT = 0.15; this.near = this.calm ? this.find() : null; } this.streetT -= dt; this.callers(dt); this.play(dt); }
   update(dt: number) {
-    this.streetT -= dt; this.lookT -= dt; const T = this.near && this.talks.get(this.near.key); if (T && !this.shake && (T.t -= dt) <= 0) this.talks.delete(this.near!.key); this.doors(dt); if (this.g.inside) { this.indoors(dt); if (this.meeting) this.part(this.meeting, 20); } else { this.room = ''; this.meet(dt); }
+    this.streetT -= dt; this.lookT -= dt; const T = this.near && this.talks.get(this.near.key); if (T && !this.shake && (T.t -= dt) <= 0) this.talks.delete(this.near!.key); this.doors(dt); this.callers(dt); if (this.g.inside) { this.indoors(dt); if (this.meeting) this.part(this.meeting, 20); } else { this.room = ''; this.meet(dt); }
     if (this.lookT <= 0) { this.lookT = 0.12; this.near = this.calm ? this.find() : null; } this.shaking(dt); this.play(dt);
   }
 }

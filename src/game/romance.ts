@@ -7,6 +7,7 @@ import { env } from '../gfx/env';
 import { PEOPLE, readLook } from './looks';
 import { DATES, DATE_IDS, MESSAGES, PARTNERS, RING, WORDS, propose, answer, chat, closer, feeling, freshHeart, gift, isAround, shared, went, type Close, type DateId, type Heart, type Partner } from './romanceRules';
 import { asPartner, keep, type Met } from './met';
+import type { Who } from './partners';
 import { couple, DANCES, DANCE_IDS, type DanceId } from './couple';
 import { REAL, readRecipe } from './recipe';
 import { Stroll } from './stroll';
@@ -106,6 +107,16 @@ export class Romance {
   }
   /** Asking out somebody you have only just met. */
   askOut(m: Met) { const g = this.g, p = asPartner(m), l = g.state.d.life; if (p.taken) return this.say(p, p.taken, undefined, m.name); if (m.heart.fond < 9) return this.say(p, 'I hardly know you! Talk to me a little, or ask me to dance first.', undefined, m.name); if (!l.met.some((q) => q.id === m.id)) { l.met = keep(l.met, m); g.toast(`${m.name} is now under People on your phone`, 'good'); } this.invite(p); }
+  /** Somebody walks beside you now. */ get company() { return !!this.stroll.who; }
+  /** You are engaged to somebody. */ get promised() { const l = this.g.state.d.life; return Object.values(l.love).some((h) => h.ring && !h.friends) || l.met.some((m) => m.heart.ring && !m.heart.friends); }
+  /** Whether the player's own character is a woman. */ get her() { const s = this.g.player.skin, r = readRecipe(s); return (r ? r.sex : readLook(s)?.who.sex) === 'women'; }
+  /** Puts somebody among the people on the phone. */
+  number(w: Who) { const l = this.g.state.d.life; if (w.met && !l.met.some((q) => q.id === w.met!.id)) { l.met = keep(l.met, w.met); this.g.toast(`${w.name} is now under People on your phone`, 'good'); } }
+  /** You said yes to somebody who asked you out. They would go anywhere with you. */
+  accept(w: Who) {
+    const g = this.g; if (w.met) w.met.wish = 'love'; w.h.friends = false; w.h.fond = Math.max(w.h.fond, 30); this.number(w); const p = w.met ? asPartner(w.met) : w.p; if (g.story.run || g.life.busy) return this.say(p, 'You look busy. Call me when you are free!', undefined, w.name);
+    g.menus.choose(`Where would you like to go with ${w.name}?`, DATE_IDS.filter((id) => !this.unfit(id) && DATES[id].need <= 45).map((id) => ({ name: DATES[id].name, note: p.likes === id ? `${DATES[id].note} Their favourite.` : DATES[id].note, run: () => { if (!g.state.spend(DATES[id].cost)) return g.toast('Not enough money', 'bad'); this.say(p, 'You have made my day. Let us go!', () => this.start(p, id), w.name); } })).concat([{ name: 'Just walk with me', note: 'No plan. Side by side.', run: () => this.say(p, 'Lead the way.', () => this.along(p), w.name) }]));
+  }
   /** Asking out one of the people from the picker. */ askKnown(p: Partner) { this.invite(p); }
   private invite(p: Partner) {
     const g = this.g; if (g.story.run || g.life.busy) return g.toast('Finish what you are doing first', 'bad'); g.menus.choose(`Where would you take ${this.name(p)}?`, DATE_IDS.map((id) => ({ name: DATES[id].name, note: DATES[id].note, run: () => { const h = this.heart(p.id); { const no = this.unfit(id); if (no) return g.toast(no, 'info'); } if (g.state.money < DATES[id].cost) return g.toast('Not enough money', 'bad'); const no = answer(p, h, id, this.now); if (no) return this.say(p, no); this.say(p, p.likes === id ? 'That is my favourite place. Yes!' : 'I would like that.', () => { if (g.state.spend(DATES[id].cost)) this.start(p, id); }); } })));

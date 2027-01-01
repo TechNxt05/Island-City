@@ -17,5 +17,5 @@ describe('people met by chance', () => {
   it('do not fall for somebody in a single long night', () => { const h = freshHeart(); for (let i = 1; i < 30; i++) danced(h, true, i); expect(h.fond).toBeLessThan(65); });
   it('fit in the phone, and the closest ones stay', () => { let l: Met[] = []; const r = dice(3); for (let i = 0; i < 20; i++) { const m = meet(r, 'men/Suit', 0, i % 2 === 0, l.map((q) => q.name)); m.heart.fond = i === 0 ? 99 : i; l = keep(l, m); } expect(l.length).toBe(MOST); expect(Math.max(...l.map((q) => q.heart.fond))).toBe(99); expect(new Set(l.map((q) => q.id)).size).toBe(MOST); });
   it('survive a save, and damaged ones', () => { const l = some(4).filter((m, i, a) => a.findIndex((q) => q.id === m.id) === i); expect(repairMet(JSON.parse(JSON.stringify(l)))).toEqual(l); for (const bad of [null, 4, 'x', {}, [null, 3, { name: 'Nobody', skin: 'x' }, { name: 'Mira', skin: '<b>' }]]) expect(repairMet(bad)).toEqual([]); expect(repairLife({}).met).toEqual([]); });
-  it('rarely speak first', () => { expect(FIRST_OUT).toBeLessThan(0.1); expect(FIRST_IN).toBeLessThan(0.15); });
+  it('speak first one time in seven', () => { expect(FIRST_OUT).toBeLessThan(0.2); expect(FIRST_IN).toBeLessThan(0.15); });
 });
