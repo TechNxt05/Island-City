@@ -20,6 +20,9 @@ export class Stroll {
     const g = this.g, s = besideSeat(v); if (!s || v.dead) { if (this.car) this.alight(c); if (!s && this.told !== v) { this.told = v; g.toast('There is only one seat. They wait for you', 'info'); } return false; } if (this.car !== v) { if (Math.abs(v.speed) > 2.5) return false; this.car = v; this.told = null; c.root.parent = v.anchor; c.setVisible(true); c.upper(''); c.clasp = null; c.regard = null; c.ground = null; }
     if (c.root.parent !== v.anchor) c.root.parent = v.anchor; this.t += dt; c.riding = s.riding ?? null; c.posing = s.posing ? lap(v.eyes, Math.sin(this.t * 0.35) > 0.55 ? 0.7 : Math.sin(this.t * 0.23) * 0.15) : null; c.play(s.clip); c.place(s.x, s.y, s.z, 0); c.lazy = 1; c.update(dt); return true;
   }
+  /** Held where a scene wants them, such as in the basket of a balloon. */
+  carry(at: V3, yaw: number, dt: number) { const c = this.c; if (!c || this.car) return; this.held = 0.3; this.free(); c.setVisible(true); this.off = true; c.regard = null; c.ground = null; this.x = at.x; this.y = at.y; this.z = at.z; this.yaw = yaw; c.place(at.x, at.y, at.z, yaw); c.play('idle'); c.update(dt); }
+  private held = 0;
   private alight(c: Character) { this.car = null; c.riding = null; c.posing = null; if (!c.root.isDisposed()) c.root.parent = null; c.setVisible(!this.off); }
   /** Hands the figure over to a scene; it comes back with `take`. */
   give(): Character | null { const c = this.c; if (c && this.car) this.alight(c); this.free(); this.c = null; this.who = null; c?.setVisible(true); return c; }
@@ -29,7 +32,7 @@ export class Stroll {
   /** Once per frame. False when they have had enough: police on your heels, or you are down. */
   update(dt: number): boolean {
     const g = this.g, pl = g.player, c = this.c, p = pl.pos; if (!c) return true; if (c.mesh.isDisposed()) { this.car = null; return false; } if (pl.dead || g.police.wanted.stars > (this.loyal ? 3 : 1)) return false; if (pl.vehicle && this.ride(pl.vehicle, c, dt)) { this.off = true; this.free(); return true; } if (this.car) { this.alight(c); this.off = true; } this.t += dt;
-    const off = !!pl.vehicle || !!pl.deck || pl.chute || !!pl.carried || !!pl.mover || pl.swimming || !!pl.stage; if (off !== this.off) { this.off = off; c.setVisible(!off); if (!off) this.place(); } if (off) { this.free(); return true; }
+    if (this.held > 0) { this.held -= dt; return true; } const off = !!pl.vehicle || !!pl.deck || pl.chute || !!pl.carried || !!pl.mover || pl.swimming || !!pl.stage; if (off !== this.off) { this.off = off; c.setVisible(!off); if (!off) this.place(); } if (off) { this.free(); return true; }
     const gone = Math.hypot(this.x - p.x, this.z - p.z); if (gone > (g.inside ? 12 : 30) || Math.abs(this.y - p.y) > 4) this.place(); let s = sideOf(p.x, p.z, pl.yaw); { /* no room at your side: fall in behind */ const d = Math.hypot(s.x - p.x, s.z - p.z), r = g.phys.ray({ x: p.x, y: p.y + 0.9, z: p.z }, { x: (s.x - p.x) / d, y: 0, z: (s.z - p.z) / d }, d + 0.25, GROUPS.hitSolid); if (r != null) s = { x: p.x - Math.sin(pl.yaw) * 0.9, z: p.z - Math.cos(pl.yaw) * 0.9 }; }
     const dx = s.x - this.x, dz = s.z - this.z, gap = Math.hypot(dx, dz), still = pl.speed < 0.3, go = gap > (still ? 0.35 : 0.04), v = go ? stride(gap, pl.speed) : 0, m = Math.min(gap, v * dt); if (gap > 1e-4 && go) { this.x += (dx / gap) * m; this.z += (dz / gap) * m; } this.v += ((dt > 0 ? m / dt : 0) - this.v) * damp(9, dt); this.y += (g.groundY({ x: this.x, y: Math.max(this.y, p.y), z: this.z }) - this.y) * damp(14, dt);
     const to = gap > 0.7 && go ? Math.atan2(dx, dz) : still && !this.linked ? Math.atan2(p.x - this.x, p.z - this.z) : pl.yaw; this.yaw += Math.atan2(Math.sin(to - this.yaw), Math.cos(to - this.yaw)) * damp(7, dt);

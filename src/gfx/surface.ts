@@ -192,10 +192,14 @@ ${FACADE_GLSL}
 #if SCALES>=50
  /* short fur: fine strokes that run along the body */ { vec3 f=vRest*float(SCALES); vec2 u=an.x>max(an.y,an.z)?vec2(f.z*.16,f.y*.9):an.y>an.z?vec2(f.z*.16,f.x*.9):vec2(f.y*.16,f.x*.9); float w=1.-smoothstep(.25,1.1,length(fwidth(u))); float h=vnoise(u)*.6+vnoise(u*2.3+7.)*.4,g2=vnoise(u*.11+3.); baseColor.rgb*=mix(1.,.72+.56*h,w)*(.9+.2*g2); normalW=normalize(normalW+(h-.5)*.35*w*vec3(.4,.6,.3)); gloss=.12; rough=.78; }
 #else
+#if SCALES==26
+ /* the hide of elephants and rhinos: a net of fine wrinkles that run round the limbs and the trunk, dry and dusty */ { gloss=.1; rough=.85; vec3 f=vRest; vec2 u=an.x>max(an.y,an.z)?f.zy:an.y>an.z?f.xz:f.xy; u+=(vec2(vnoise(u*5.),vnoise(u*5.+9.))-.5)*.05; vec2 k=an.y>max(an.x,an.z)?vec2(30.,26.):vec2(15.,46.); float w=length(fwidth(u))*46.,near=1.-smoothstep(.3,1.3,w),mid=1.-smoothstep(1.,7.,w); float a=1.-abs(vnoise(u*k)*2.-1.),b=1.-abs(vnoise(u*k.yx*.8+7.)*2.-1.),c=1.-abs(vnoise(u*k*.3+3.)*2.-1.); float h=pow(a,7.)*.6+pow(b,9.)*.35; baseColor.rgb*=(1.-.26*h*near)*(1.-.2*pow(c,8.)*mid)*(.88+.24*vnoise(u*2.3)); normalW=normalize(normalW+(vec3(a,b,c)-.5)*.16*near*vec3(.5,.9,.5)); }
+#else
  gloss=.22; rough=.62; vec2 q=an.x>max(an.y,an.z)?vRest.zy:an.y>an.z?vRest.xz:vRest.xy; q*=float(SCALES); q+=(vec2(vnoise(q*.3),vnoise(q*.3+9.))-.5)*1.5; float w=length(fwidth(q)),near=1.-smoothstep(.16,.6,w),mid=1.-smoothstep(.9,2.6,w*.3);
  float big=vnoise(q*.13)*.6+vnoise(q*.41)*.4; baseColor.rgb*=mix(1.,.8+.4*big,mid);
  if(near>.0){ vec2 c=scales(q); float h=c.x; baseColor.rgb*=mix(1.,(.80+.22*h)*(.9+.2*c.y),near); vec3 dx=dFdx(vPositionW),dy=dFdy(vPositionW),r1=cross(dy,normalW),r2=cross(normalW,dx); float det=dot(dx,r1); vec3 g=sign(det)*(dFdx(h)*r1+dFdy(h)*r2); normalW=normalize(abs(det)*normalW-g*near*.13/float(SCALES)); }
  /* folds of loose hide, large enough to read from a distance */ { vec2 u=q*vec2(.055,.022); float fo=1.-abs(vnoise(u+vnoise(u*2.3)*.9)*2.-1.); fo*=fo*fo; baseColor.rgb*=1.-.24*fo*mid; gloss*=1.-.4*fo; }
+#endif
 #endif
 } }
 #endif

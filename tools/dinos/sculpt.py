@@ -11,7 +11,8 @@ def nrm(me): a = np.empty(len(me.vertices) * 3); me.vertices.foreach_get('normal
 def weights(o, nb):
     W = np.zeros((len(o.data.vertices), nb))
     for v in o.data.vertices:
-        for g in v.groups: W[v.index, g.group] = g.weight
+        for g in v.groups:
+            if g.group < nb: W[v.index, g.group] = g.weight
     return W / np.maximum(W.sum(1, keepdims=True), 1e-9)
 def build(v, W, F, cls):
     """v: welded points, W: weight per bone, F: triangles, cls: material class per triangle."""

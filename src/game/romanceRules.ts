@@ -1,5 +1,5 @@
 /** Who can be met and dated, and when they say yes. No rendering here, so it can be tested without a browser. Everybody is an adult. */
-export type DateId = 'beach' | 'dinner' | 'sunset' | 'wheel' | 'dance' | 'picnic' | 'fire' | 'boat';
+export type DateId = 'beach' | 'dinner' | 'sunset' | 'wheel' | 'dance' | 'picnic' | 'fire' | 'boat' | 'balloon';
 export type Close = 'hands' | 'hug' | 'kiss';
 export interface Topic { ask: string; good: boolean; reply: string }
 export interface Partner { id: string; age: number; /** Where they spend the day, and from when to when. */ at: string; from: number; to: number; hello: string; topics: Topic[]; likes: DateId; /** Friendly, but not looking for anybody. That is final. */ taken?: string }
@@ -16,7 +16,7 @@ export const PARTNERS: Partner[] = [
 ];
 export const DATES: Record<DateId, { name: string; note: string; need: number; cost: number; hour: [number, number]; wear: string }> = {
   beach: { name: 'Walk along the beach', note: 'Free. The tide, the last light and nobody else.', need: 15, cost: 0, hour: [17.2, 18.1], wear: 'casual' }, dinner: { name: 'Dinner by Mirror Lake', note: '$120. A table for two under the mountain.', need: 25, cost: 120, hour: [18.3, 19.1], wear: 'gala' }, sunset: { name: 'Sunset Point', note: 'Free. Watch the sun go into the sea.', need: 30, cost: 0, hour: [17.4, 19], wear: 'layers' },
-  wheel: { name: 'Big wheel', note: '$40. One turn above the pier lights.', need: 30, cost: 40, hour: [19.4, 19.8], wear: 'casual' }, picnic: { name: 'Picnic under the blossom', note: '$30. A blanket, strawberries and falling petals.', need: 20, cost: 30, hour: [15.6, 16.4], wear: 'casual' }, fire: { name: 'Campfire on the beach', note: '$20. A warm blanket and shooting stars.', need: 35, cost: 20, hour: [21.2, 21.8], wear: 'layers' }, boat: { name: 'Lantern boat on Mirror Lake', note: '$90. Row out among a hundred small lights.', need: 40, cost: 90, hour: [20.1, 20.5], wear: 'casual' },
+  wheel: { name: 'Big wheel', note: '$40. One turn above the pier lights.', need: 30, cost: 40, hour: [19.4, 19.8], wear: 'casual' }, picnic: { name: 'Picnic under the blossom', note: '$30. A blanket, strawberries and falling petals.', need: 20, cost: 30, hour: [15.6, 16.4], wear: 'casual' }, fire: { name: 'Campfire on the beach', note: '$20. A warm blanket and shooting stars.', need: 35, cost: 20, hour: [21.2, 21.8], wear: 'layers' }, boat: { name: 'Lantern boat on Mirror Lake', note: '$90. Row out among a hundred small lights.', need: 40, cost: 90, hour: [20.1, 20.5], wear: 'casual' }, balloon: { name: 'Balloon at first light', note: '$150. Just the two of you, high above the hills.', need: 40, cost: 150, hour: [6.1, 6.9], wear: 'layers' },
   dance: { name: 'Slow dance on the Skyline roof', note: '$80. City lights and one long song.', need: 45, cost: 80, hour: [21, 21.5], wear: 'gala' },
 };
 /** What it costs, and how sure both must be. */
@@ -27,7 +27,7 @@ export function propose(p: Partner, h: Heart): string | null { if (p.taken || h.
 export const WORDS: Record<DateId, string[]> = {
   beach: ['Take your shoes off. It is still warm.', 'I could walk to the end of the island like this.'], dinner: ['You found the best table.', 'Tell me something nobody else knows.'], sunset: ['Shh. This is the good part.', 'Every one is different. I never get tired of it.'],
   wheel: ['Do not rock it! ... Well. Maybe a little.', 'Look, I can see your street from here.'], dance: ['You are better at this than you said.', 'Let them play it once more.'], picnic: ['You made these yourself? I am impressed.', 'Hold still. There is a petal in your hair.'],
-  fire: ['Move closer, it is cold on this side.', 'There! Did you see it? Quick, make a wish.'], boat: ['Listen. Not a sound out here.', 'Each lantern is a wish. I made one too.'],
+  fire: ['Move closer, it is cold on this side.', 'There! Did you see it? Quick, make a wish.'], boat: ['Listen. Not a sound out here.', 'Each lantern is a wish. I made one too.'], balloon: ['We are really off the ground. Hold on to me?', 'Everything looks so gentle from up here.'],
 };
 export const MESSAGES = ['Good morning. I thought of you on the way to work.', 'There is a song on the radio. Our song, I think.', 'I saw a dog today that walks just like you.', 'Save me a dance?', 'The sky is doing something lovely. Look up.', 'I am still smiling about last time.'];
 export const DATE_IDS = Object.keys(DATES) as DateId[];
