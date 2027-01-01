@@ -6,11 +6,12 @@ import { wrapAngle } from '../core/math';
 
 /** Somebody who stays around one place. `way` makes them walk between points. */
 export interface Extra { x: number; y: number; z: number; yaw: number; skin: string; v?: number; clip?: string; talk?: boolean; way?: [number, number][]; /** Something said when greeted. */ line?: string; name?: string; /** Things worn on a bone. */ wear?: [string, string, (g: Geo) => void][] }
-interface Live { e: Extra; c: ReturnType<Game["cast"]["make"]>; x: number; z: number; yaw: number; i: number; wait: number; t: number; worn: InstancedMesh[]; goal?: { x: number; z: number; home: boolean } | null; face?: number }
+export interface Live { e: Extra; c: ReturnType<Game["cast"]["make"]>; x: number; z: number; yaw: number; i: number; wait: number; t: number; worn: InstancedMesh[]; goal?: { x: number; z: number; home: boolean } | null; face?: number }
 /** People at fixed places. Only the nearest few exist at any moment, and one is made at a time. */
 export class Crowd {
   /** The moving deck they stand on, if it is moving. */ frame: Frame | null = null; live: Live[] = []; private wait = 0; list: Extra[] = [];
-  constructor(private g: Game, private reach = 46) {}
+  /** Every crowd there is. */ static all: Crowd[] = [];
+  constructor(private g: Game, private reach = 46) { Crowd.all.push(this); }
   private get most() { return this.g.preset.peds < 10 ? 7 : 14; }
   private far(e: { x: number; y: number; z: number }) { const f = this.g.player.deck ? this.g.player.home : this.g.focus, dy = Math.abs(e.y - f.y); return Math.hypot(e.x - f.x, e.z - f.z) + (dy > 2.6 ? 14 + dy : 0); }
   nearest(r: number) { let best: Live | null = null, d = r; for (const q of this.live) { const f = this.g.player.here, k = Math.hypot(q.x - f.x, q.z - f.z); if (k < d && Math.abs(q.e.y - f.y) < 1.5) { d = k; best = q; } } return best; }
@@ -21,7 +22,7 @@ export class Crowd {
     }
     for (const q of this.live) {
       if (q.c.busy) continue;
-      const near = Math.hypot(f.x - q.x, f.z - q.z) < 1.6 && Math.abs(f.y - q.e.y) < 1.5; if (q.e.way) { const [x, z] = q.e.way[q.i % q.e.way.length], dx = x - q.x, dz = z - q.z, d = Math.hypot(dx, dz); q.wait -= dt; let go = 0; if (near || q.wait > 0) { if (near) q.yaw += Math.max(-4 * dt, Math.min(4 * dt, wrapAngle(Math.atan2(f.x - q.x, f.z - q.z) - q.yaw))); } else if (d < 0.3) { q.i++; q.wait = 0.8 + Math.random() * 3; } else { go = 1.2; q.yaw += Math.max(-5 * dt, Math.min(5 * dt, wrapAngle(Math.atan2(dx, dz) - q.yaw))); q.x += (dx / d) * go * dt; q.z += (dz / d) * go * dt; } q.c.play(go ? 'walk' : 'idle', go ? 0.85 : 1); }
+      const near = Math.hypot(f.x - q.x, f.z - q.z) < 2.3 && Math.abs(f.y - q.e.y) < 1.5; if (q.e.way) { const [x, z] = q.e.way[q.i % q.e.way.length], dx = x - q.x, dz = z - q.z, d = Math.hypot(dx, dz); q.wait -= dt; let go = 0; if (near || q.wait > 0) { if (near) q.yaw += Math.max(-4 * dt, Math.min(4 * dt, wrapAngle(Math.atan2(f.x - q.x, f.z - q.z) - q.yaw))); } else if (d < 0.3) { q.i++; q.wait = 0.8 + Math.random() * 3; } else { go = 1.2; q.yaw += Math.max(-5 * dt, Math.min(5 * dt, wrapAngle(Math.atan2(dx, dz) - q.yaw))); q.x += (dx / d) * go * dt; q.z += (dz / d) * go * dt; } q.c.play(go ? 'walk' : 'idle', go ? 0.85 : 1); }
       else { q.t -= dt; if (q.e.talk && q.t <= 0 && !q.c.acting) { q.t = 3 + Math.random() * 4; q.c.act('talk', 1); } if (!q.c.acting) { if (q.e.clip && q.e.clip !== 'idle') q.c.play(q.e.clip); else this.fidget(q, near, dt); } } this.put(q.c, q.x, q.e.y, q.z, q.yaw); q.c.update(dt);
     }
   }

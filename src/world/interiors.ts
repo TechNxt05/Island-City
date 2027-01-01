@@ -9,12 +9,13 @@ import { DAY } from './dayRooms';
 import { COTTAGES, COT_ROOMS } from './cottageRooms';
 import { solidsOf } from './decorGeo';
 import { SHOPS, SHOP_ROOMS } from './shopRooms';
+import { ISLES, ISLE_ROOMS } from './isleRooms';
 /** `people` stand at positions relative to the middle of the room. */
 export interface Extra { x: number; z: number; yaw: number; skin: string; v?: number; clip?: string; every?: string; /** Storey, in tall buildings. */ f?: number }
 export interface Room { id: string; x: number; y: number; z: number; exit: { x: number; z: number }; spots: { x: number; z: number; id: string; text: string; f?: number }[]; /** Storeys of a tall building, from the street up. */ floors?: Floor[]; hx?: number; hz?: number; h?: number; people?: Extra[]; dark?: boolean }
 const Y = 60;
 /** Rooms furnished by decor.ts, of one storey. */
-export const FURNISHED = { ...OWN, ...NIGHT, ...DAY, ...COTTAGES, ...SHOPS };
+export const FURNISHED = { ...OWN, ...NIGHT, ...DAY, ...COTTAGES, ...SHOPS, ...ISLES };
 /** Small rooms built far off the map. Doors fade the player in and out. */
 export const ROOMS: Record<string, Room> = {
   home: { id: 'home', x: 3000, y: Y, z: 0, hx: 10, hz: 8, h: 1.9, exit: { x: 3000, z: 7 }, spots: [{ x: 2995.6, z: -5.2, id: 'sleep', text: 'Sleep and save' }, { x: 2992, z: 3.2, id: 'wardrobe', text: 'Change clothes' }] },
@@ -32,11 +33,11 @@ export const ROOMS: Record<string, Room> = {
   nest: { id: 'nest', x: 3300, y: Y, z: 0, hx: 10.5, hz: 6.5, h: 1.45, exit: { x: 3300, z: 5.6 }, spots: [] },
   jail: { id: 'jail', x: 4200, y: Y, z: 0, hx: 8, hz: 6, h: 1.95, exit: { x: 4204.6, z: 5 }, spots: [{ x: 4197.4, z: 1.6, id: 'cell', text: 'Pick the cell lock' }], people: [{ x: 3.4, z: -3.4, yaw: -1.2, skin: 'men/Police' }] },
 };
-Object.assign(ROOMS, TALL, COT_ROOMS, SHOP_ROOMS);
+Object.assign(ROOMS, TALL, COT_ROOMS, SHOP_ROOMS, ISLE_ROOMS);
 /** Floor, walls and trim of the bank, seen until its furnishing has loaded. */
 const LOOK: [RGB, RGB, RGB] = [[214, 206, 190], [232, 226, 212], [120, 92, 50]];
 /** Lamp colour and brightness of each room. */
-export const MOOD: Record<string, [number, number, number, number]> = { diner: [1, 0.97, 0.92, 1.22], clothes: [1.02, 0.99, 0.97, 1.32], store: [1.02, 0.97, 0.86, 1.26], gym: [1, 0.88, 0.78, 1.4], jail: [1, 0.92, 0.84, 1.16], club: [0.62, 0.4, 1, 0.8], casino: [1, 0.9, 0.72, 1.12], bar: [1, 0.93, 0.82, 1.12], home: [1, 0.95, 0.85, 1.36], nest: [1, 0.95, 0.86, 1.3], suite: [1, 0.93, 0.88, 1.08], showroom: [1, 1, 1, 1.36], jewel: [1.02, 0.98, 1.06, 1.42], petshop: [1.03, 0.98, 0.92, 1.32], bakery: [1.04, 0.96, 0.84, 1.3], noodle: [1.04, 0.84, 0.7, 1.1], pharmacy: [0.98, 1.02, 1.02, 1.34], books: [1.03, 0.95, 0.84, 1.2], records: [1.04, 0.92, 0.9, 1.2], arcade: [0.74, 0.62, 1.1, 0.95], ...Object.fromEntries(Object.keys(COTTAGES).map((id) => [id, [1, 0.94, 0.84, 1.3] as [number, number, number, number]])) };
+export const MOOD: Record<string, [number, number, number, number]> = { diner: [1, 0.97, 0.92, 1.22], clothes: [1.02, 0.99, 0.97, 1.32], store: [1.02, 0.97, 0.86, 1.26], gym: [1, 0.88, 0.78, 1.4], jail: [1, 0.92, 0.84, 1.16], club: [0.62, 0.4, 1, 0.8], casino: [1, 0.9, 0.72, 1.12], bar: [1, 0.93, 0.82, 1.12], home: [1, 0.95, 0.85, 1.36], nest: [1, 0.95, 0.86, 1.3], suite: [1, 0.93, 0.88, 1.08], showroom: [1, 1, 1, 1.36], jewel: [1.02, 0.98, 1.06, 1.42], petshop: [1.03, 0.98, 0.92, 1.32], bakery: [1.04, 0.96, 0.84, 1.3], noodle: [1.04, 0.84, 0.7, 1.1], pharmacy: [0.98, 1.02, 1.02, 1.34], books: [1.03, 0.95, 0.84, 1.2], records: [1.04, 0.92, 0.9, 1.2], arcade: [0.74, 0.62, 1.1, 0.95], lanpalace: [1.05, 0.9, 0.78, 1.25], lanmarble: [0.96, 0.99, 1.08, 1.3], langold: [1.08, 0.9, 0.66, 1.15], ...Object.fromEntries(Object.keys(ISLES).filter((id) => !['lanpalace', 'lanmarble', 'langold'].includes(id)).map((id) => [id, [1.03, 0.95, 0.84, 1.3] as [number, number, number, number]])), ...Object.fromEntries(Object.keys(COTTAGES).map((id) => [id, [1, 0.94, 0.84, 1.3] as [number, number, number, number]])) };
 export function buildInteriors(s: Statics) {
   buildTall(s);
   for (const r of Object.values(ROOMS)) {

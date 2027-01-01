@@ -59,3 +59,13 @@ export function surprise(sex: 'men' | 'women', of: (slot: Slot) => string[], rnd
   if (sex === 'men') { r.wear.beard = maybe(0.25, 'beard'); r.paint.stubble = rnd() < 0.4 ? 0.5 : 0; } else { r.lips = rnd() < 0.7 ? 1 + Math.floor(rnd() * 8) : 0; r.paint.gloss = rnd() < 0.5 ? 0.7 : 0; r.shadow = rnd() < 0.4 ? 1 + Math.floor(rnd() * 6) : 0; r.paint.liner = rnd() < 0.5 ? 0.7 : 0; r.paint.blush = 0.3; }
   const w = r.wear; w.full = maybe(0.3, 'full'); w.top = any(of('top')); w.legs = any(of('legs')); w.jacket = maybe(0.2, 'jacket'); w.shoes = any(of('shoes')); w.hat = maybe(0.18, 'hat'); w.glasses = maybe(0.2, 'glasses'); w.jewel = maybe(0.3, 'jewel'); return dressed(r);
 }
+/** Ready characters that were made in the creator. */
+export const GUESTS: { id: string; name: string; note: string; look: string }[] = [
+  { id: 'sienna', name: 'Sienna', note: 'Blue fedora, strong arms, big smile', look: 'me/x=w,f=freya,s=0,e=6,l=4,hair=waves.1,brow=brow12,lash=lash2,top=sleeveless.8,legs=slim.9,shoes=riding,hat=fedora.12,jewel=earrings,jaw=-70,chinw=-45,cheek=-100,cheekv=-5,fat=-65,fore=25,age=-80,nosew=-20,nosel=20,upper=-35,lower=-40,mouthw=-20,smile=40,muscle=100,weight=-60,hips=10,tall=50' },
+];
+const CARD = 'Island City character';
+const tidy = (s: string) => s.replace(/[^\p{L}\p{M}\p{N} .'’-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 14).trim();
+/** A character as text that can be sent to somebody: "Island City character: Name | me/x=w,...". */
+export const writeCard = (name: string, look: string) => `${CARD}: ${tidy(name) || 'Guest'} | ${look}`;
+/** Finds the character in a message, whatever was written round it. */
+export function readCard(text: unknown): { name: string; look: string } | null { if (typeof text !== 'string' || text.length > 5000) return null; const at = text.search(/me\/x=[mw],/); if (at < 0) return null; const r = readRecipe(text.slice(at).match(/^me\/[a-z0-9=.,\-]+/)![0].replace(/[.,]+$/, '')), name = text.slice(0, at).match(/character:\s*([^|\n]{1,40})\|\s*$/i)?.[1] ?? ''; return r ? { name: tidy(name) || 'Guest', look: writeRecipe(r) } : null; }

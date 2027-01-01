@@ -5,7 +5,7 @@ import { VEY_SPOTS } from '../veyra/plan';
 import { ALL_PLACES, ROOF, type Place } from '../world/layout';
 import { FRONT } from '../world/parade';
 import { nearestDoor } from '../world/doorsteps';
-import { cotOf } from '../world/cottageRooms';
+import { homeOf } from '../world/homesteads';
 import { MEAL } from './state';
 import { isOpen, opens } from './underworld';
 import type { SportId } from './sportRules';
@@ -62,7 +62,7 @@ export class Interact {
     return null;
   }
   /** The front door of a village cottage. */
-  private knock(): Option | null { const g = this.g, p = g.player.pos, q = g.player.vehicle ? null : nearestDoor(p.x, p.z, 2); if (!q || Math.abs(p.y - q.y) > 1.6) return null; return { text: `Knock at ${q.name}, home of ${cotOf(q.id)!.name}`, run: () => { if (g.police.wanted.stars > 0) return g.toast('Lose the police first', 'bad'); g.audio.knock(); g.enterRoom(q.id, undefined, q.name); } }; }
+  private knock(): Option | null { const g = this.g, p = g.player.pos, q = g.player.vehicle ? null : nearestDoor(p.x, p.z, 2); if (!q || Math.abs(p.y - q.y) > 1.6) return null; return { text: q.open ? `Enter ${q.name}` : `Knock at ${q.name}, home of ${homeOf(q.id)!.name}`, run: () => { if (g.police.wanted.stars > 0) return g.toast('Lose the police first', 'bad'); if (!q.open) g.audio.knock(); g.enterRoom(q.id, undefined, q.name); } }; }
   /** The lift back down from the rooftop pool. */
   private roof(): Option | null { const g = this.g, p = g.player.pos, h = g.player.vehicle || p.z < 600 || p.z > 700 ? null : FRONT.find((q) => dist2(p.x, p.z, q.x, q.z) < 2.4); if (h) return { text: `Enter the ${h.name}`, run: () => (g.police.wanted.stars > 0 ? g.toast('Lose the police first', 'bad') : g.enterRoom(h.id)) }; if (!g.player.vehicle && dist2(p.x, p.z, BEACH_HOTEL.hotel.x, SEA_DOOR) < 2.4) return { text: 'Go into the hotel', run: () => (g.police.wanted.stars > 0 ? g.toast('Lose the police first', 'bad') : g.enterRoom('seaside')) }; if (g.player.vehicle || Math.abs(p.y - ROOF.y) > 3 || dist2(p.x, p.z, ROOF.x + ROOF.lift.x, ROOF.z + ROOF.lift.z) > 2.4) return null; return { text: 'Take the lift down', run: () => this.lift(false) }; }
   private lift(up: boolean) { const g = this.g; g.audio.click(); void g.hud.fade('', up ? 'Skyline rooftop' : 'Street level', '', () => { if (up) g.player.teleport({ x: ROOF.x + ROOF.lift.x - 1, y: ROOF.y + 0.1, z: ROOF.z + ROOF.lift.z }, -Math.PI / 2); else g.player.teleport({ x: 0, y: g.groundAt(0, 290) + 0.1, z: 290 }, Math.PI); g.camera.cut(); }, 500); }
@@ -76,7 +76,7 @@ export class Interact {
   }
   /** The available action, if any. */
   find(): Option | null {
-    const g = this.g, f = g.focus, v = g.player.vehicle; if (!g.player.dead) { const d = g.partners.option(); if (d) return d; } if (g.player.deck) return g.player.dead ? null : g.sea.option(); if (g.player.dead || g.races.active || (v && Math.abs(v.speed) > 3)) return null; const yard = g.inside ? null : g.garage.option(); if (yard) return yard; if (g.inside) return this.room() ?? g.manners.option() ?? g.pets.option() ?? g.romance.beside(); const beside = v ? null : g.manners.first() ?? g.entry.option(true); if (beside) return beside; const t = (v ? null : g.skyport.option()) ?? g.sports.option() ?? g.trainOption() ?? (v ? null : g.manners.first()) ?? this.roof() ?? this.knock() ?? g.homes.option() ?? g.scenic.option() ?? g.resort.option() ?? g.romance.option(); if (t) return t;
+    const g = this.g, f = g.focus, v = g.player.vehicle; if (!g.player.dead) { const d = g.partners.option(); if (d) return d; } if (g.player.deck) return g.player.dead ? null : g.sea.option() ?? g.manners.option(); if (g.player.dead || g.races.active || (v && Math.abs(v.speed) > 3)) return null; const yard = g.inside ? null : g.garage.option(); if (yard) return yard; if (g.inside) return this.room() ?? g.manners.option() ?? g.pets.option() ?? g.romance.beside(); const beside = v ? null : g.manners.first() ?? g.entry.option(true); if (beside) return beside; const t = (v ? null : g.skyport.option()) ?? g.sports.option() ?? g.trainOption() ?? (v ? null : g.manners.first()) ?? this.roof() ?? this.knock() ?? g.homes.option() ?? g.scenic.option() ?? g.resort.option() ?? g.romance.option(); if (t) return t;
     if (v) { const d = g.drops.near(v.radius + 3.5); if (d) return { text: `Pick up the ${WEAPONS[d.id].name.toLowerCase()}`, run: () => g.drops.take(d) }; }
     const r = v ? 7 : 3; if (!g.story.run && !g.police.wanted.stars) for (const m of g.story.open) { const p = g.story.marker(m); if (dist2(p.x, p.z, f.x, f.z) < r) return { text: `Start mission: ${m.name}`, run: () => g.story.begin(m.id) }; }
     for (const p of ALL_PLACES) if (dist2(p.x, p.z, f.x, f.z) < r) { const o = this.place(p); if (o) return o; } return (g.isle.here ? g.isle.park.option() : g.life.street()) ?? (v ? null : g.bonnet.option() ?? g.beach.option() ?? g.manners.option() ?? g.entry.option(false) ?? g.sports.snow.option(true) ?? g.pets.option() ?? g.romance.beside());

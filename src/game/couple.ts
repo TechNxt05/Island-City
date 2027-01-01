@@ -1,0 +1,55 @@
+import { clamp, smooth } from '../core/math';
+import type { Strike } from '../entities/rig';
+
+/* Dances for two, worked out as plain numbers: where both people are, how they hold each other and where each foot stands at every beat. No rendering here. */
+export type DanceId = 'swing' | 'salsa' | 'waltz' | 'tango' | 'rumba' | 'slow';
+type V = [number, number, number];
+/** A place on the floor, seen from the middle of the pair. Yaw 0 looks along z, and left is x. */
+export interface Place { x: number; z: number; yaw: number }
+interface Hold { /** How much each hold counts. */ close: number; open: number; over: number; neck: number; dip: number }
+interface Dance {
+  name: string; note: string; /** Beats in a minute. */ bpm: number; /** Danced close, so the other has to like you first. */ near: boolean; /** Beats until it starts again. */ phrase: number; /** When each step starts and how long it takes. Feet take turns, so there is an even number. */ steps: [number, number][];
+  /** The leading one. `m` from 0 to 1 is how much room there is. */ lead: (b: number, m: number) => Place; /** Where the other one is: to the side, in front, and turned on the spot. */ other: (b: number) => { side: number; gap: number; turn: number }; hold: (b: number) => Partial<Hold>; /** Body up and down in metres. */ bob: (b: number) => number; lift: number; lean?: number; look?: (b: number) => number;
+}
+const PI = Math.PI, mod = (b: number, n: number) => ((b % n) + n) % n, ramp = (b: number, a: number, c: number) => smooth(a, c, b), hump = (b: number, a: number, c: number, e = 1) => ramp(b, a, a + e) * (1 - ramp(b, c - e, c));
+const every = (times: number, len: number, s: [number, number][]) => Array.from({ length: times }, (_, i) => s.map(([a, d]) => [a + i * len, d] as [number, number])).flat();
+/** A pair that turns as it goes: its middle moves on a small ring. */
+const ring = (b: number, r: number, round: number, spin: number, gap: number): Place => { const a = b * round, yaw = b * spin; return { x: Math.sin(a) * r - Math.sin(yaw) * gap / 2, z: (Math.cos(a) - 1) * r - Math.cos(yaw) * gap / 2, yaw }; };
+/** The tango walks a line, turns about, walks back, turns on the spot and ends in a low hold. */
+const tango = (b: number, m: number): Place => {
+  const q = mod(b, 32), n = Math.floor(b / 32), L = 0.62 * m, walk = (a: number) => [0, 1, 2, 3, 4].reduce((s, i) => s + ramp(q, a + [0, 2, 4, 5, 6][i], a + [1.4, 3.4, 5, 6, 7][i]) / 5, 0), k = q < 8 ? walk(0) : 1 - walk(8), z = -L + 2 * L * k, yaw = PI * ramp(q, 6.2, 8.2) + PI * ramp(q, 14.2, 16.2) + 2 * PI * ((ramp(q, 16.5, 23.5) + clamp((q - 16.5) / 7, 0, 1)) / 2); return { x: 0, z, yaw: yaw + n * 4 * PI };
+};
+export const DANCES: Record<DanceId, Dance> = {
+  swing: { name: 'Swing', note: 'Quick, bouncy and full of turns.', bpm: 148, near: false, phrase: 24, steps: every(4, 6, [[0, 1.4], [2, 1.4], [4, 0.9], [5, 0.9]]), lead: (b) => ring(b, 0.05, 0.12, 0.1, 0.66), other: (b) => { const q = mod(b, 24), c = mod(b, 6); return { side: 0.05 * Math.sin(b * PI / 3), gap: 0.6 + 0.17 * hump(c, 3.6, 6, 1), turn: 2 * PI * ramp(q, 12.2, 15.6) - 2 * PI * ramp(q, 18.2, 21.6) }; }, hold: (b) => { const q = mod(b, 24), o = Math.max(hump(q, 11.4, 16.4, 0.9), hump(q, 17.4, 22.4, 0.9)); return { open: 1 - o, over: o }; }, bob: (b) => -0.018 * (1 - Math.cos(b * PI * 2)), lift: 0.09 },
+  salsa: { name: 'Salsa', note: 'Forward, back and a spin. All in the hips.', bpm: 172, near: false, phrase: 32, steps: every(4, 8, [[0, 0.95], [1, 0.95], [2, 0.95], [4, 0.95], [5, 0.95], [6, 0.95]]), lead: (b) => { const r = ring(b, 0.04, 0.1, 0.05, 0.56), s = 0.13 * Math.sin(b * PI / 4), h = 0.035 * Math.sin(b * PI); return { x: r.x + Math.sin(r.yaw) * s + Math.cos(r.yaw) * h, z: r.z + Math.cos(r.yaw) * s - Math.sin(r.yaw) * h, yaw: r.yaw }; }, other: (b) => { const q = mod(b, 32); return { side: 0.05 * Math.sin(b * PI + 0.4), gap: 0.56 + 0.05 * hump(q, 15, 21), turn: 2 * PI * ramp(q, 16, 19.6) }; }, hold: (b) => { const o = hump(mod(b, 32), 14.6, 20.8, 1.2); return { open: 1 - o, over: o }; }, bob: (b) => -0.014 - 0.01 * Math.cos(b * PI * 2), lift: 0.05 },
+  waltz: { name: 'Waltz', note: 'Round and round, in three.', bpm: 100, near: false, phrase: 24, steps: every(8, 3, [[0, 0.95], [1, 0.95], [2, 0.95]]), lead: (b, m) => ring(b, 0.55 * m, 0.131, 0.349, 0.46), other: (b) => { const q = mod(b, 24), o = hump(q, 17, 23); return { side: -0.04, gap: 0.46 + 0.1 * o, turn: 2 * PI * ramp(q, 18, 22) }; }, hold: (b) => { const o = hump(mod(b, 24), 17, 23.2, 1); return { close: 1 - o, over: o }; }, bob: (b) => 0.016 - 0.03 * Math.cos((mod(b, 3) - 0.4) * 2 * PI / 3), lift: 0.05, look: () => 0.3 },
+  tango: { name: 'Tango', note: 'Long steps, sharp turns and a low finish.', bpm: 122, near: true, phrase: 32, steps: [...every(3, 8, [[0, 1.4], [2, 1.4], [4, 1], [5, 1], [6, 1.4]]), [24, 1], [25, 1], [31, 1]], lead: tango, other: (b) => ({ side: -0.05, gap: 0.4 + 0.06 * hump(mod(b, 32), 25.6, 31.2, 1.6), turn: 0 }), hold: (b) => ({ close: 1, dip: hump(mod(b, 32), 25.6, 31.2, 1.7) }), bob: () => -0.035, lift: 0.035, lean: 0.02, look: (b) => (mod(b, 8) < 4 ? 0.55 : -0.25) },
+  rumba: { name: 'Rumba', note: 'Slow hips, warm music. The dance of love.', bpm: 104, near: true, phrase: 32, steps: every(4, 8, [[0, 0.95], [1, 0.95], [2, 1.5], [4, 0.95], [5, 0.95], [6, 1.5]]), lead: (b, m) => { const r = ring(b, 0.2 * m, 0.098, 0.098, 0.44), h = 0.055 * Math.sin(b * PI / 2); return { x: r.x + Math.cos(r.yaw) * h, z: r.z - Math.sin(r.yaw) * h, yaw: r.yaw }; }, other: (b) => { const q = mod(b, 32), o = hump(q, 15, 23); return { side: 0.02 * Math.sin(b * PI / 2), gap: 0.42 + 0.16 * o, turn: 2 * PI * ramp(q, 16.5, 21.5) }; }, hold: (b) => { const q = mod(b, 32), o = hump(q, 14.8, 23.2, 1.5); return { close: 1 - o, over: o }; }, bob: (b) => -0.012 - 0.008 * Math.cos(b * PI), lift: 0.03 },
+  slow: { name: 'Slow dance', note: 'Close, and hardly moving at all.', bpm: 83, near: true, phrase: 6, steps: [[0, 1.7], [3, 1.7]], lead: (b) => { const r = ring(b, 0, 0, 0.11, 0.36), h = 0.045 * Math.sin(b * PI / 3); return { x: r.x + Math.cos(r.yaw) * h, z: r.z - Math.sin(r.yaw) * h, yaw: r.yaw }; }, other: () => ({ side: -0.02, gap: 0.36, turn: 0 }), hold: () => ({ neck: 1 }), bob: (b) => -0.006 * Math.cos(b * PI * 2 / 3), lift: 0.02, look: () => 0.42 },
+};
+export const DANCE_IDS = Object.keys(DANCES) as DanceId[];
+/** Where the other one stands. */
+export function partnerOf(d: Dance, b: number, m: number): Place { const a = d.lead(b, m), o = d.other(b), s = Math.sin(a.yaw), c = Math.cos(a.yaw); return { x: a.x + c * o.side + s * o.gap, z: a.z - s * o.side + c * o.gap, yaw: a.yaw + PI + o.turn }; }
+/** A point on the floor as seen by somebody at `p`. */
+const into = (p: Place, x: number, z: number): [number, number] => { const dx = x - p.x, dz = z - p.z, s = Math.sin(p.yaw), c = Math.cos(p.yaw); return [dx * c - dz * s, dx * s + dz * c]; };
+/** Where a foot is: it stays put on the floor until its next step. */
+export function foot(d: Dance, at: (b: number) => Place, b: number, left: boolean, first: boolean): { x: number; z: number; y: number } {
+  const N = d.steps.length, start = (k: number) => d.steps[mod(k, N)][0] + Math.floor(k / N) * d.phrase, len = (k: number) => d.steps[mod(k, N)][1], odd = left === first ? 0 : 1; let k = Math.floor(b / d.phrase) * N + N + 1; while (start(k) > b || mod(k, 2) !== odd) k--;
+  const spot = (i: number) => { const p = at((start(i) + len(i) + start(i + 2)) / 2), w = left ? 0.1 : -0.1; return { x: p.x + Math.cos(p.yaw) * w, z: p.z - Math.sin(p.yaw) * w }; }, u = clamp((b - start(k)) / len(k), 0, 1), e = smooth(0, 1, u), to = spot(k); if (u >= 1) return { ...to, y: 0 }; const from = spot(k - 2); return { x: from.x + (to.x - from.x) * e, z: from.z + (to.z - from.z) * e, y: Math.sin(PI * u) * d.lift };
+}
+/** Both people at a beat. Heights are the two pairs of eyes, in metres. */
+export function couple(id: DanceId, b: number, m: number, ha: number, hb: number): { a: Place; b: Place; sa: Strike; sb: Strike } {
+  const d = DANCES[id], A = d.lead(b, m), B = partnerOf(d, b, m), h = { close: 0, open: 0, over: 0, neck: 0, dip: 0, ...d.hold(b) }, sa = ha / 1.66, sb = hb / 1.66, low = Math.min(sa, sb), dip = h.dip, o = d.other(b), g = o.gap, s = Math.sin(A.yaw), c = Math.cos(A.yaw);
+  /** From what the first one sees to what the other sees. */ const over = (v: V): V => { const [x, z] = into(B, A.x + c * v[0] + s * v[2], A.z - s * v[0] + c * v[2]); return [x, v[1], z]; };
+  const pulse = Math.sin(b * PI) * 0.02, hold: [number, V, V, V, V][] = [
+    /* hand to hand on one side, the other on the back and the shoulder */ [h.close, [0.42, 1.24 * low - dip * 0.2, 0.2 + dip * 0.12], [-0.17 + o.side, (1.1 - dip * 0.1) * sb, g - 0.03 + dip * 0.17], over([-0.17, 1.4 * sa - dip * 0.1, 0.03 + dip * 0.06]), over([0.44, 1.24 * low - dip * 0.2, 0.23 + dip * 0.12])],
+    /* both hands, in front */ [h.open, [0.2 + pulse, 1.03 * low + pulse, g / 2 - 0.01], [-0.2 + pulse, 1.03 * low - pulse, g / 2 - 0.01], over([-0.2 + pulse, 1.03 * low - pulse, g / 2 + 0.02]), over([0.2 + pulse, 1.03 * low + pulse, g / 2 + 0.02])],
+    /* one arm up, and the other turns under it */ [h.over, [o.side + 0.05, 1.8 * sb, g - 0.13], [-0.27, 0.98 * sa, 0.12], [0.24, 1.08 * sb, 0.17], [-0.03, 1.8 * sb, 0.1]],
+    /* arms round the neck and round the waist */ [h.neck, [0.13 + o.side, 1.06 * sb, g + 0.02], [-0.13 + o.side, 1.1 * sb, g + 0.02], over([-0.11, 1.46 * sa, 0.03]), over([0.11, 1.46 * sa, 0.03])] ];
+  const sum = hold.reduce((n, q) => n + q[0], 0) || 1, mix = (i: 1 | 2 | 3 | 4): V => [0, 1, 2].map((j) => hold.reduce((n, q) => n + q[0] * q[i][j], 0) / sum) as V, bob = d.bob(b);
+  const feet = (at: (q: number) => Place, now: Place, first: boolean): [V, V] => [true, false].map((left) => { const f = foot(d, at, b, left, first), [x, z] = into(now, f.x, f.z), r = Math.hypot(x, z), k = r > 0.48 ? 0.48 / r : 1; return [x * k, 0.085 + f.y, z * k]; }) as [V, V];
+  const fa = feet((q) => d.lead(q, m), A, true), fb = feet((q) => partnerOf(d, q, m), B, false); if (dip) { /* a lunge, and one foot off the floor */ fa[0][2] += 0.2 * dip; fa[1][2] -= 0.24 * dip; fb[0][1] += 0.1 * dip; fb[0][2] += 0.3 * dip; }
+  /* joined hands stay joined, whatever the hold */ const lh = mix(1), rh = mix(4); if (!h.neck) { const j = over([lh[0] + 0.01, lh[1], lh[2] + 0.03]); rh[0] = j[0]; rh[1] = j[1]; rh[2] = j[2]; }
+  const nod = clamp(Math.atan2(ha - hb, g) * 0.5, -0.28, 0.28), side = d.look?.(b) ?? 0, calm = 1 - h.over, body = (k: number, hands: [V, V], feet: [V, V], n: number, lean: number, drop: number, back: number): Strike => ({ hips: [0.93 * k + bob - drop, back], lean, hand: hands, foot: feet, toe: 0, look: [side * calm * (1 - dip), n], roll: 0.04, elbow: [0.85, -0.5, -0.12], knee: [0.12, 0, 1] });
+  return { a: A, b: B, sa: body(sa, [lh, mix(2)], fa, nod + dip * 0.15, (d.lean ?? 0.02) + dip * 0.28, 0.13 * dip, -0.02), sb: body(sb, [mix(3), rh], fb, -nod - dip * 0.25, (d.lean ?? 0.02) - dip * 0.52, 0.1 * dip, -0.02) };
+}

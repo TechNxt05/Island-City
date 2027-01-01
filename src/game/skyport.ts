@@ -71,7 +71,7 @@ class Port {
   option(): Option | null {
     const g = this.g, p = g.player.pos;
     for (const j of this.jets) { const k = this.jets.indexOf(j), a = j.at; if (a.phase !== 'gate' || a.left < 7 || a.left > 114) continue; const d = LINER.door, foot = this.w(this.of(k, d.x + 1.35 + STEPS * RUN + 0.5, 0, d.z)), top = this.w(this.of(k, d.x + 1, 0, d.z)), to = isleById(this.bound(a)), me = this.f.id; if (dist2(foot.x, foot.z, p.x, p.z) > 3.2 && dist2(top.x, top.z, p.x, p.z) > 2) continue; const steps = [{ at: { ...foot, y: g.groundAt(foot.x, foot.z) }, pace: 3 }, { at: this.w(this.of(k, d.x + 1.1, d.y + 0.03, d.z)), pace: 2.4 }, { at: this.w(this.of(k, d.x - 0.7, d.y + 0.03, d.z)), pace: 1.8 }]; return { text: `Board ${this.number(a)} to ${to.name}, ${cash(g.travel.fare(me, to.id, 'flight'))}. Leaves in ${mmss(a.left)}`, run: () => g.travel.go(to.id, 'flight', (then) => g.entry.walk(steps, then)) }; }
-    const q = this.folk.nearest(2); return q?.e.line ? { text: `Talk to the ${q.e.name!.toLowerCase()}`, run: () => { q.c.act('talk', 1); g.toast(`${q.e.name}: ${q.e.line}`, 'info'); } } : null;
+    const q = this.folk.nearest(2); return q?.e.line ? { text: `Talk to the ${q.e.name!.toLowerCase()}`, run: () => { g.manners.local(q); } } : null;
   }
   /** What leaves next from here. */
   board(): { name: string; note: string; run: () => void }[] {
@@ -102,7 +102,7 @@ export class Skyport {
   option(): Option | null {
     const g = this.g, pl = g.player, p = pl.pos; if (pl.vehicle || pl.deck || g.story.run || g.sea.on) return null; for (const q of this.ports) { const o = q.option(); if (o) return o; }
     for (const s of this.ships) { const a = s.at, b = s.b.berth, y = this.deck(s.b), x = b.x - 2; if (a.at !== 'main' || a.left < 4 || dist2(x, b.z - 7.6, p.x, p.z) > 4 || Math.abs(p.y - y) > 1.5) continue; const to = isleById(a.to); return { text: `Board the ${s.b.name} to ${to.name}, ${cash(g.travel.fare('main', to.id, 'ferry'))}. Leaves in ${mmss(a.left)}`, run: () => g.travel.go(to.id, 'ferry', (then) => g.entry.walk([{ at: { x, y, z: b.z - 7.6 }, pace: 3 }, { at: { x, y: Math.max(y, 2.15) + 0.02, z: b.z - 3.2 }, pace: 2.2 }], then)) }; }
-    const q = this.folk.nearest(2); return q?.e.line ? { text: `Talk to the ${q.e.name!.toLowerCase()}`, run: () => { q.c.act('talk', 1); g.toast(`${q.e.name}: ${q.e.line}`, 'info'); } } : null;
+    const q = this.folk.nearest(2); return q?.e.line ? { text: `Talk to the ${q.e.name!.toLowerCase()}`, run: () => { g.manners.local(q); } } : null;
   }
   /** What leaves next, for the boards at an airport and at the marina. */
   flights(id: string) { return this.ports.find((p) => p.f.id === id)!.board(); }

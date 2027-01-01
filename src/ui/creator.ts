@@ -1,5 +1,6 @@
 import type { Game } from '../game/game';
 import { el, type Menus } from './menus';
+import { sendBox } from './cards';
 import { DYES, PEOPLE, type RGB } from '../game/looks';
 import { BEARDS, REAL_NAMES, beardOf, shave, FACE, HAIR, LIPS, SHADOWS, STARTS, dressed, fresh, partial, readRecipe, surprise, writeRecipe, type Recipe, type Slot } from '../game/recipe';
 
@@ -18,7 +19,7 @@ type Tab = 'start' | 'body' | 'face' | 'eyes' | 'lips' | 'hair' | 'clothes' | 'e
 export interface MadeUp { name: string; look: string }
 
 export async function creator(menus: Menus, g: Game, from: MadeUp | null, done: (m: MadeUp | null) => void) {
-  const cast = g.cast, pl = g.player, was = pl.skin; await cast.tailor.open(); const T = cast.tailor, of = (s: string) => T.offers(r.sex, s); let r: Recipe = (from && readRecipe(from.look)) || fresh('nadia'), name = from?.name ?? '', tab: Tab = 'start', kept = false;
+  const cast = g.cast, pl = g.player, was = pl.skin; await cast.tailor.open(); const T = cast.tailor, of = (s: string) => T.offers(r.sex, s); let r: Recipe = (from && readRecipe(from.look)) || fresh('nadia'), name = from?.name ?? '', tab: Tab = 'start', kept = false, sending = false;
   const body = el('div', '', { cls: 'make' }), tabs = el('div', '', { cls: 'tabs' }), foot = el('div', '', { cls: 'pickfoot' }); let busy = false, again = false, shown = '';
   /** Shows the latest choice. While one is being made, only the newest of the others is kept. */
   const push = async () => { if (busy) { again = true; return; } busy = true; do { again = false; const k = writeRecipe(T.settle(r)); if (k !== shown) { body.classList.add('wait'); if (await cast.want(k)) { if (!alive()) break; pl.setSkin(k); shown = k; } else if (alive()) g.toast('That piece did not load. Try again.', 'bad'); } await new Promise((f) => requestAnimationFrame(f)); } while (again); busy = false; body.classList.remove('wait'); };
@@ -42,9 +43,9 @@ export async function creator(menus: Menus, g: Game, from: MadeUp | null, done: 
     extras: () => { add('Shoes', pieces('shoes', 'Barefoot')); if (r.wear.shoes) body.append(tints('shoes')); add('Hat', pieces('hat', 'None')); if (r.wear.hat) body.append(tints('hat')); add('Glasses and sunglasses', pieces('glasses', 'None')); add('Jewellery', pieces('jewel', 'None')); },
   };
   const draw = () => {
-    const key = document.activeElement?.getAttribute('data-k'), top = body.scrollTop; body.replaceChildren(); tabs.replaceChildren(); foot.replaceChildren(); for (const [id, n] of TABS) { const b = el('button', n, { cls: 'btn' + (id === tab ? ' on' : ''), on: () => { tab = id; if (g.studio) g.studio.face = ['face', 'eyes', 'lips', 'hair'].includes(id); draw(); body.scrollTop = 0; } }); b.dataset.k = 't' + id; b.setAttribute('aria-pressed', String(id === tab)); tabs.append(b); } views[tab]();
+    const key = document.activeElement?.getAttribute('data-k'), top = body.scrollTop; body.replaceChildren(); tabs.replaceChildren(); foot.replaceChildren(); for (const [id, n] of TABS) { const b = el('button', n, { cls: 'btn' + (id === tab ? ' on' : ''), on: () => { tab = id; if (g.studio) g.studio.face = ['face', 'eyes', 'lips', 'hair'].includes(id); draw(); body.scrollTop = 0; } }); b.dataset.k = 't' + id; b.setAttribute('aria-pressed', String(id === tab)); tabs.append(b); } views[tab](); if (sending) body.prepend(sendBox(g, name.trim() || 'Guest', writeRecipe(T.settle(r))));
     const nm = document.createElement('input'); nm.className = 'who'; nm.maxLength = 14; nm.placeholder = 'Name'; nm.value = name; nm.autocomplete = 'off'; nm.setAttribute('aria-label', 'Name'); nm.enterKeyHint = 'done'; nm.dataset.k = 'name'; nm.addEventListener('input', () => (name = nm.value)); nm.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') nm.blur(); }); nm.addEventListener('keyup', (e) => e.stopPropagation());
-    foot.append(nm, el('button', 'Save', { cls: 'btn go', on: () => void save() }), el('button', g.studio?.face ? 'Whole outfit' : 'Face', { cls: 'btn', on: () => { if (g.studio) g.studio.face = !g.studio.face; draw(); } })); body.scrollTop = top; if (key) (menus.screen?.querySelector<HTMLElement>(`[data-k="${key}"]`))?.focus({ preventScroll: true });
+    foot.append(nm, el('button', 'Save', { cls: 'btn go', on: () => void save() }), el('button', 'Send', { cls: 'btn' + (sending ? ' on' : ''), on: () => { sending = !sending; draw(); body.scrollTop = 0; } }), el('button', g.studio?.face ? 'Whole outfit' : 'Face', { cls: 'btn', on: () => { if (g.studio) g.studio.face = !g.studio.face; draw(); } })); body.scrollTop = top; if (key) (menus.screen?.querySelector<HTMLElement>(`[data-k="${key}"]`))?.focus({ preventScroll: true });
   };
   const save = async () => { if (kept) return; const look = writeRecipe(T.settle(r)); if (!(await cast.want(look))) return g.toast('Not saved: some parts did not load. Try again.', 'bad'); if (kept) return; kept = true; pl.setSkin(look); done({ name: name.trim() || 'You', look }); };
   g.openStudio(); if (g.studio) g.studio.face = false; menus.studio(from ? `Change ${from.name}` : 'Create a character', body, tabs, foot, () => { if (!kept) { kept = true; pl.setSkin(was); done(null); } }); draw(); void push();

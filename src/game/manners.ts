@@ -2,10 +2,12 @@ import type { Game } from './game';
 import type { Character } from '../entities/character';
 import { damp, dist2, wrapAngle } from '../core/math';
 import { FRONT } from '../world/parade';
-import { COTS } from '../world/cottageRooms';
+import { HOMESTEADS as COTS } from '../world/homesteads';
 import { PORTERS } from '../world/station';
 import type { Ped } from './peds';
 import { GROUPS } from './goto';
+import { JOBS, JOKES, LATER, LAUGH, LOVES, WARMTH, own, type Topic } from './chatter';
+import { Crowd, type Live } from '../resort/crowd';
 
 /* How people greet: a wave, a nod, a handshake, a word. Only some people do; the rest mind their own business. */
 export type Gesture = 'wave' | 'nod' | 'bow' | 'shake' | 'thumb';
@@ -31,7 +33,7 @@ for (const c of COTS) HELLO[c.id] = c.hello;
 const BYE: Record<string, string> = { diner: 'Bye! Come back hungry.', store: 'Bye now.', bank: 'Thank you. Goodbye.', gym: 'Good work today. Bye!', bar: 'See you around.', casino: 'Goodbye, and come again.', hospital: 'Goodbye. Look after yourself.' };
 for (const c of COTS) BYE[c.id] = c.bye;
 const HI = ['Hi!', 'Hello!', 'Hey there.', 'Nice day, isn’t it?', 'How are you?'], WET = ['Hi! Awful rain.', 'Hello. Stay dry!'], ANSWER = ['Hello! Nice to meet you.', 'Hi! Good, thank you.', 'Hey! Having a good day?', 'Oh, hello!'], SHAKEN = ['A pleasure.', 'Nice to meet you.', 'Good to know you.'], PART = ['Bye! Take care.', 'See you!', 'Goodbye!', 'Have a good one.'];
-const HURRY = ['Hi! Sorry, I am late.', 'Hello. I have to run!', 'Hey. Not now, sorry.'], WELL = ['Very well, thanks. And you?', 'Can’t complain. The sea helps.', 'A bit tired. Good tired.', 'Better now somebody asked!'], WELL_WET = ['Wet! But well.', 'I should have brought an umbrella.'], TIP = ['You have to see this:', 'My favourite?', 'If you have an afternoon:'], KIND = ['Oh! That made my day.', 'How nice of you. Thank you!', 'Ha, thank you. You too!'];
+const WELL = ['Very well, thanks. And you?', 'Can’t complain. The sea helps.', 'A bit tired. Good tired.', 'Better now somebody asked!'], WELL_WET = ['Wet! But well.', 'I should have brought an umbrella.'], TIP = ['You have to see this:', 'My favourite?', 'If you have an afternoon:'], KIND = ['Oh! That made my day.', 'How nice of you. Thank you!', 'Ha, thank you. You too!'];
 /** How many people ever speak first, outdoors and indoors. Everybody answers. */
 export const FIRST_OUT = 0.07, FIRST_IN = 0.1;
 const MEET: [string, string][] = [['Hey! Long time.', 'Too long! How are you?'], ['Good to see you!', 'You too!'], ['There you are!', 'Sorry, I am late.'], ['Hi! How is the family?', 'All well, thanks.']];
@@ -43,7 +45,7 @@ interface Meeting { a: Ped; b: Ped; t: number; stage: number; line: [string, str
 /** Somebody who stands at a door. */
 interface Door { id: string; c: Character; x: number; y: number; z: number; yaw: number; name: string; hi: boolean; bye: number }
 /** Somebody the player can greet now. */
-interface Near { c: Character; x: number; y: number; z: number; key: object; ped?: Ped; free: boolean; turn: (yaw: number, dt: number) => void }
+interface Near { c: Character; x: number; y: number; z: number; key: object; ped?: Ped; /** Somebody who belongs to a place: what they are and what they know. */ local?: { name: string; line?: string }; free: boolean; turn: (yaw: number, dt: number) => void }
 interface Shake { n: Near; t: number; x: number; z: number }
 
 export class Manners {
@@ -51,7 +53,7 @@ export class Manners {
   private room = ''; private inT = 0; private hi = false; private far = false; private bye = false; private said = new Set<object>();
   constructor(private g: Game) {}
   /** Nobody is polite to somebody with a gun, or with the police after them. */
-  private get calm() { const g = this.g; return !g.police.wanted.stars && !g.player.dead && !g.player.vehicle && !g.player.swimming && g.combat.current === 'fists' && !g.combat.fighting && !g.life.timing && !g.romance.active; }
+  private get calm() { const g = this.g; return !g.police.wanted.stars && !g.player.dead && !g.player.vehicle && !g.player.swimming && g.combat.current === 'fists' && !g.combat.fighting && !g.life.timing && !g.romance.active && !g.partners.on; }
 
   // ---- Gestures and words ----------------------------------------------
   act(c: Character, kind: Gesture) { this.rest(c); this.acts.push({ c, kind, t: 0 }); }
@@ -93,10 +95,10 @@ export class Manners {
   private doors(dt: number) {
     const g = this.g, f = g.player.pos; let d = this.door; if ((this.doorT -= dt) <= 0) { this.doorT = 0.6; const all = [...FRONT.map((q) => ({ id: q.id, name: `the ${q.name.replace(' Hotel', '')}`, x: q.x + Math.cos(q.yaw) * 1.9 + Math.sin(q.yaw) * 0.5, z: q.z - Math.sin(q.yaw) * 1.9 + Math.cos(q.yaw) * 0.5, yaw: q.yaw })), ...PORTERS.map((q) => ({ id: q.name, name: `${q.name} station`, x: q.x, z: q.z, yaw: q.yaw }))].map((q) => ({ ...q, d: dist2(q.x, q.z, f.x, f.z) })).sort((a, b) => a.d - b.d)[0];
       if (d && (g.inside || all.id !== d.id || all.d > 75)) { if (!g.inside || g.inside.room.id !== d.id) { this.rest(d.c); d.c.dispose(); d = this.door = null; } } if (!d && !g.inside && all.d < 62 && g.cast.arrived) { const i = FRONT.findIndex((q) => q.id === all.id), who = i < 0 ? 'men/Waistcoat' : i % 2 ? 'men/Suit' : 'women/Suit'; /* they come out once their uniform is here */ if (!g.cast.crowd.includes(who) && g.time - g.startedAt < 45) return; const c = g.cast.make(who, false, i < 0 ? 0 : i % 4); d = this.door = { id: all.id, c, x: all.x, y: g.groundY({ x: all.x, y: g.groundAt(all.x, all.z) + 0.6, z: all.z }), z: all.z, yaw: all.yaw, name: all.name, hi: false, bye: 0 }; } }
-    if (!d) return; const e = dist2(d.x, d.z, f.x, f.z), at = Math.atan2(f.x - d.x, f.z - d.z), ahead = Math.abs(wrapAngle(at - d.yaw)) < 1.9; d.c.setVisible(!g.inside); if (g.inside) { if (g.inside.room.id === d.id) d.bye = 1; return; }
+    if (!d || d.c.busy) return; const e = dist2(d.x, d.z, f.x, f.z), at = Math.atan2(f.x - d.x, f.z - d.z), ahead = Math.abs(wrapAngle(at - d.yaw)) < 1.9; d.c.setVisible(!g.inside); if (g.inside) { if (g.inside.room.id === d.id) d.bye = 1; return; }
     if (e > 16) { d.hi = false; if (d.bye !== 1) d.bye = 0; } if (this.calm && this.shake?.n.key !== d) {
       if (d.bye === 1) { if (e < 6) { d.bye = 2; d.hi = true; this.act(d.c, 'wave'); this.say(d.c, 'Goodbye! Enjoy your day.'); } else d.bye = 0; } else if (!d.hi && e < 5.5) { d.hi = true; d.bye = 3; this.act(d.c, 'bow'); this.say(d.c, `${hail(g.sky.hour)}, and welcome to ${d.name}.`); } else if (d.bye === 3 && e > 7.5) { d.bye = 2; this.act(d.c, 'wave'); this.say(d.c, 'Goodbye!'); } }
-    const want = e < 6 && ahead ? at : d.yaw, now = this.faced.get(d) ?? d.yaw, turned = now + wrapAngle(want - now) * damp(3, dt); this.faced.set(d, turned); d.c.regard = e < 9 ? { x: f.x, y: f.y + 1.6, z: f.z } : null; d.c.play('idle'); d.c.lazy = e < 22 ? 1 : 4; d.c.update(dt); if (this.shake?.n.key !== d) d.c.place(d.x, d.y, d.z, turned);
+    const want = e < 6 && ahead ? at : d.yaw, now = this.faced.get(d) ?? d.yaw, turned = now + wrapAngle(want - now) * damp(3, dt); this.faced.set(d, turned); d.c.regard = e < 9 ? { x: f.x, y: f.y + 1.6, z: f.z } : null; d.c.play('idle'); d.c.lazy = e < 22 ? 1 : 4; d.c.update(dt); if (this.shake?.n.key !== d && !d.c.busy) d.c.place(d.x, d.y, d.z, turned);
   }
   private faced = new WeakMap<object, number>();
 
@@ -115,16 +117,34 @@ export class Manners {
 
   // ---- What the player can do --------------------------------------------
   private find(): Near | null {
-    const g = this.g, f = g.player.pos, R = 2.3; let best: Near | null = null, bd = R; const look = (o: { c: Character; x: number; y: number; z: number }, key: object, turn: Near['turn'], free: boolean, ped?: Ped) => { const d = dist2(o.x, o.z, f.x, f.z); if (d < bd && Math.abs(o.y - f.y) < 0.8 && Math.abs(wrapAngle(Math.atan2(o.x - f.x, o.z - f.z) - g.camera.yaw)) < 1) { bd = d; best = { c: o.c, x: o.x, y: o.y, z: o.z, key, ped, free, turn }; } };
-    if (g.inside) { const { host, all } = this.folk(); for (const p of host ? [host, ...all] : all) look(p, p, (y, dt) => { if (p.clip === 'idle') p.yaw += wrapAngle(y - p.yaw) * damp(6, dt); }, p.clip === 'idle'); }
-    else { const d = this.door; if (d) look(d, d, (y, dt) => { const w = this.faced.get(d) ?? d.yaw; this.faced.set(d, w + wrapAngle(y - w) * damp(6, dt)); }, true); for (const p of g.peds.list) if (!p.down && !p.meet && !p.fare && (p.mode === 'walk' || p.mode === 'idle')) look(p, p, (y, dt) => { p.yaw += wrapAngle(y - p.yaw) * damp(6, dt); }, true, p); } return best;
+    const g = this.g, f = g.player.pos, R = 2.5; let best: Near | null = null, bd = R; const look = (o: { c: Character; x: number; y: number; z: number }, key: object, turn: Near['turn'], free: boolean, more: Partial<Near> = {}) => { if (o.c.busy || o.c.mesh.isDisposed() || !o.c.root.isEnabled()) return; const d = dist2(o.x, o.z, f.x, f.z); if (d < bd && Math.abs(o.y - f.y) < 1 && Math.abs(wrapAngle(Math.atan2(o.x - f.x, o.z - f.z) - g.camera.yaw)) < 1) { bd = d; best = { c: o.c, x: o.x, y: o.y, z: o.z, key, free, turn, ...more }; } }, still = () => {}, at = (c: Character) => ({ c, x: c.root.position.x, y: c.root.position.y, z: c.root.position.z });
+    for (const w of Crowd.all) for (const q of w.live) this.crowder(q, look);
+    if (g.inside) { const { host } = this.folk(); for (const p of g.life.folk) if (p.hp > 0 && p.clip !== 'crouch') look(p, p, (y, dt) => { if (p.clip === 'idle') p.yaw += wrapAngle(y - p.yaw) * damp(6, dt); }, p.clip === 'idle' && p !== host || p === host); }
+    else if (!g.player.deck) { const d = this.door; if (d) look(d, d, (y, dt) => { const w = this.faced.get(d) ?? d.yaw; this.faced.set(d, w + wrapAngle(y - w) * damp(6, dt)); }, true); for (const p of g.peds.list) if (!p.down && !p.meet && !p.fare && (p.mode === 'walk' || p.mode === 'idle')) look(p, p, (y, dt) => { p.yaw += wrapAngle(y - p.yaw) * damp(6, dt); }, true, { ped: p }); for (const b of g.beach.list) for (const m of b.mates) look(at(m.c), m, still, false); }
+    for (const c of [...g.life.dancers, ...g.homes.dancers]) look(at(c), c, still, false); return best;
   }
-  /** Offered when there is nothing else to do: a word, then a handshake, then goodbye. */
+  private crowder(q: Live, look: (o: { c: Character; x: number; y: number; z: number }, key: object, turn: Near['turn'], free: boolean, more?: Partial<Near>) => void) { const p = q.c.root.position; look({ c: q.c, x: p.x, y: p.y, z: p.z }, q, (y, dt) => { if (!q.e.clip || q.e.clip === 'idle') q.yaw += wrapAngle(y - q.yaw) * damp(6, dt); }, !q.e.clip && !q.e.way && !this.g.player.deck, { local: q.e.name ? { name: q.e.name, line: q.e.line } : undefined }); }
+  /** Talking to somebody who belongs to a place, whichever way the player looks. */
+  local(q: Live) { this.crowder(q, (o, key, turn, free, more) => { this.near = { ...o, key, turn, free, ...more }; }); this.lookT = 0.5; if (this.near) this.talk(this.near); }
+  /** Offered when there is nothing else to do: a word with whoever is near. */
   option(): { text: string; run: () => void } | null {
-    const g = this.g, n = this.near; if (this.shake) return { text: 'Shaking hands', run: () => {} }; if (!n || !this.calm) return null; const s = this.talks.get(n.key)?.stage ?? 0, me = g.player.char, set = (stage: number) => this.talks.set(n.key, { stage, t: 16 }), wait = (t: number) => { if (n.ped) { n.ped.mode = 'idle'; n.ped.t = t; n.ped.hail = 80; } }, face = () => { g.player.yaw = Math.atan2(n.x - g.player.pos.x, n.z - g.player.pos.z); };
-    if (s === 0) return { text: 'Say hello', run: () => { set(1); wait(7); face(); this.act(me, 'wave'); this.say(me, one(HI.slice(0, 3))); setTimeout(() => { if (!n.c.mesh.isDisposed()) { this.act(n.c, 'nod'); /* some are in a hurry, and that is fine */ if (n.ped && !n.ped.warm && Math.random() < 0.22) { this.say(n.c, one(HURRY)); set(3); n.ped.t = 1.2; } else this.say(n.c, one(ANSWER)); } }, 850); } };
-    const hear = (text: string, kind: Gesture = 'nod') => { set(1); wait(9); face(); setTimeout(() => { if (!n.c.mesh.isDisposed()) { this.act(n.c, kind); if (kind === 'nod' && !n.c.acting) n.c.act('talk', 1); this.say(n.c, text); } }, 500); }, bye = () => { set(3); wait(2); face(); this.act(me, 'wave'); this.say(me, 'Bye!'); setTimeout(() => { if (!n.c.mesh.isDisposed()) { this.act(n.c, 'wave'); this.say(n.c, one(PART)); } }, 700); };
-    if (s <= 2) return { text: 'Talk', run: () => { face(); wait(9); g.menus.choose('Talk', [{ name: 'Ask how they are', note: '', run: () => hear(one(g.sky.wet > 0.4 ? WELL_WET : WELL)) }, { name: 'Ask what is worth seeing', note: 'They mark it on your map.', run: () => { const a = one(GROUPS.slice(0, 4).flatMap((q) => q.aims)); hear(`${one(TIP)} ${a.name}. ${a.note}.`, 'thumb'); g.travel.aim(a); } }, { name: 'Say something kind', note: '', run: () => hear(one(KIND), 'bow') }, ...(s === 1 && n.free && this.clear(n) ? [{ name: 'Shake hands', note: '', run: () => { set(2); wait(9); this.shake = { n, t: 0, x: n.x, z: n.z }; } }] : []), { name: 'Say goodbye', note: '', run: bye }]); } }; return null;
+    const n = this.near; if (this.shake) return { text: 'Shaking hands', run: () => {} }; if (!n || n.c.mesh.isDisposed() || !this.calm || (this.talks.get(n.key)?.stage ?? 0) > 2) return null; return { text: n.local ? `Talk to ${/^(Ranger|Captain)/.test(n.local.name) ? n.local.name : 'the ' + n.local.name.toLowerCase()}` : this.named.has(n.c) ? `Talk to ${this.g.partners.who(n.c).name}` : 'Talk', run: () => this.talk(n) };
+  }
+  /** Whose name you have asked, and what you have talked about. */
+  private named = new WeakSet<Character>(); private told = new WeakMap<Character, Set<Topic>>();
+  private talk(n: Near) {
+    const g = this.g, me = g.player.char, w = g.partners.who(n.c), { p, h } = w, id = p.id + w.name, T = this.talks.get(n.key), first = !T?.stage, set = (stage: number) => this.talks.set(n.key, { stage, t: stage > 2 ? 5 : 22 }), wait = (t: number) => { if (n.ped) { n.ped.mode = 'idle'; n.ped.t = t; n.ped.hail = 80; } }, here = () => !n.c.mesh.isDisposed(), face = () => { const o = n.c.root.position; if (!g.player.deck) g.player.yaw = Math.atan2(o.x - g.player.pos.x, o.z - g.player.pos.z); };
+    const kept = (k: Topic) => { const s = this.told.get(n.c) ?? new Set<Topic>(); this.told.set(n.c, s); if (!s.has(k)) { s.add(k); h.fond = Math.min(100, h.fond + WARMTH[k]); } }, hear = (text: string, kind: Gesture = 'nod', k?: Topic) => { set(Math.max(1, T?.stage ?? 1)); wait(12); face(); if (k) kept(k); setTimeout(() => { if (here()) { this.act(n.c, kind); if (kind === 'nod' && !n.c.acting && !n.c.posing) n.c.act('talk', 1); this.say(n.c, text); } }, 450); };
+    const back = () => this.talk(n), ask = (name: string, run: () => void) => ({ name, note: '', run }); set(Math.max(1, T?.stage ?? 1)); wait(14); face(); if (first) { this.act(me, 'wave'); this.say(me, one(HI.slice(0, 3))); setTimeout(() => { if (here()) { this.act(n.c, 'nod'); this.say(n.c, one(ANSWER)); } }, 700); }
+    const known = this.named.has(n.c) || !!g.state.d.life.met.some((m) => m.id === p.id), love = !g.romance.shy && !w.real, who = known ? w.name : n.local?.name ?? 'Somebody new';
+    g.menus.choose(who, [...(n.local?.line ? [{ name: 'Ask about this place', note: 'They know it well.', run: () => { hear(n.local!.line!); g.toast(`${n.local!.name}: ${n.local!.line}`, 'info'); } }] : []),
+      { name: 'Ask a question', note: 'Their name, their work, what they love.', run: () => g.menus.choose(who, [...(known ? [] : [ask('What is your name?', () => { this.named.add(n.c); hear(`I am ${w.name}. Nice to meet you!`, 'nod', 'name'); })]), ask('How are you today?', () => hear(one(g.sky.wet > 0.4 ? WELL_WET : WELL), 'nod', 'well')), ask('What do you do?', () => hear(own(JOBS, id), 'nod', 'job')), ask('What do you love doing?', () => hear(own(LOVES, id, 3), 'nod', 'love')), ask('Any plans for later?', () => hear(own(LATER, id, 5), 'nod', 'later')), ask('Do you know a joke?', () => hear(one(JOKES))),
+        { name: 'What should I see here?', note: 'They mark it on your map.', run: () => { const a = one(GROUPS.slice(0, 4).flatMap((q) => q.aims)); hear(`${one(TIP)} ${a.name}. ${a.note}.`, 'thumb'); g.travel.aim(a); } }, ask('Never mind', back)]) },
+      { name: 'Ask for a dance', note: 'Waltz, salsa, swing and closer ones. Right here.', run: () => { set(1); this.rest(me); this.rest(n.c); g.partners.invite(n.c); } },
+      ...(love ? [{ name: 'Ask them out', note: 'A walk, a picnic, dinner. They may say yes or no.', run: () => { set(1); wait(14); if (w.met) g.romance.askOut(w.met); else g.romance.askKnown(p); } }] : []),
+      { name: 'Say something kind', note: '', run: () => hear(one(KIND), 'bow', 'kind') }, { name: 'Tell a joke', note: '', run: () => { this.say(me, one(JOKES)); hear(one(LAUGH), 'nod', 'joke'); } },
+      ...((T?.stage ?? 1) < 2 && n.free && this.clear(n) ? [{ name: 'Shake hands', note: '', run: () => { set(2); wait(9); this.shake = { n, t: 0, x: n.x, z: n.z }; } }] : []),
+      { name: 'Say goodbye', note: '', run: () => { set(3); wait(2); face(); this.act(me, 'wave'); this.say(me, 'Bye!'); setTimeout(() => { if (here()) { this.act(n.c, 'wave'); this.say(n.c, one(PART)); } }, 700); } }]);
   }
   /** The same, but only for somebody the player looks straight at, so that a door close by does not get in the way. */
   first() { const g = this.g, n = this.near, f = g.player.pos; return this.shake || (n && Math.abs(wrapAngle(Math.atan2(n.x - f.x, n.z - f.z) - g.camera.yaw)) < 0.42) ? this.option() : null; }
@@ -137,8 +157,10 @@ export class Manners {
     if (n.ped) { n.ped.x = x; n.ped.z = z; } else n.c.place(x, n.y, z, yaw + Math.PI); if (was < 0.55 && s.t >= 0.55) { this.act(pl.char, 'shake'); this.act(n.c, 'shake'); this.say(n.c, one(SHAKEN)); } if (s.t > 0.6 + T + (n.ped ? 0 : 0.7)) back();
   }
 
+  /** On board a ship, where nobody stands at doors. */
+  aboard(dt: number) { this.lookT -= dt; if (this.lookT <= 0) { this.lookT = 0.15; this.near = this.calm ? this.find() : null; } this.play(dt); }
   update(dt: number) {
-    this.streetT -= dt; this.lookT -= dt; const T = this.near && this.talks.get(this.near.key); if (T && !this.shake && (T.t -= dt) <= 0 && T.stage < 3) this.talks.delete(this.near!.key); this.doors(dt); if (this.g.inside) { this.indoors(dt); if (this.meeting) this.part(this.meeting, 20); } else { this.room = ''; this.meet(dt); }
+    this.streetT -= dt; this.lookT -= dt; const T = this.near && this.talks.get(this.near.key); if (T && !this.shake && (T.t -= dt) <= 0) this.talks.delete(this.near!.key); this.doors(dt); if (this.g.inside) { this.indoors(dt); if (this.meeting) this.part(this.meeting, 20); } else { this.room = ''; this.meet(dt); }
     if (this.lookT <= 0) { this.lookT = 0.12; this.near = this.calm ? this.find() : null; } this.shaking(dt); this.play(dt);
   }
 }

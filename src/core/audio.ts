@@ -1,4 +1,5 @@
 import { regionAt } from '../world/layout';
+import { TUNES } from './tunes';
 import type { Vehicle } from '../entities/vehicle';
 import type { Game } from '../game/game';
 type Eng = VehicleSound; 
@@ -112,6 +113,14 @@ export class Sound {
     /* three beats of two to a bar: a broken chord below and a slow tune above, in G */ const low = [[43, 50, 59, 62, 59, 50], [40, 47, 55, 59, 55, 47], [36, 43, 52, 55, 52, 43], [38, 45, 54, 57, 54, 45]], top = [[74, _, _, _, 71, _], [79, _, _, _, 78, _], [76, _, _, _, _, _], [74, _, 72, _, 69, _], [71, _, _, _, 74, _], [76, _, _, 74, 71, _], [72, _, _, _, 76, _], [74, _, _, _, _, _], [83, _, _, _, 79, _], [78, _, _, _, 76, _], [76, _, 79, _, 76, _], [74, _, _, 72, 69, _], [71, _, 74, _, 79, _], [78, _, _, _, 71, _], [72, _, 71, _, 69, _], [67, _, _, _, _, _]];
     const key = (n: number, v: number, d: number, at: number) => { this.tone(hz(n), d, v, 'triangle', at, this.music); this.tone(hz(n + 12), d * 0.6, v * 0.25, 'sine', at, this.music); };
     while (this.serAt < c.currentTime + 0.2) { const at = this.serAt - c.currentTime, s = this.serStep++, b = Math.floor(s / 6) % 16, e = s % 6, n = top[b][e]; key(low[b % 4][e], e ? 0.05 : 0.09, 1.6, at); if (n) key(n, 0.13, 2.2, at); this.serAt += B * (b % 8 === 7 && e > 3 ? 1.15 : 1); }
+  }
+  /** The band for a dance for two. Call it every frame with the tune, or null for silence. */
+  private bandAt = 0; private bandStep = 0; private bandOf: keyof typeof TUNES | null = null;
+  band(id: keyof typeof TUNES | null) {
+    const c = this.c; if (!c) return; if (id !== this.bandOf) { this.bandOf = id; this.bandAt = 0; this.bandStep = 0; } if (!id) return; const T = TUNES[id], B = 30 / T.bpm, hz = (n: number) => 440 * 2 ** ((n - 69) / 12), soft = T.sound === 'triangle' ? 0.13 : 0.035; if (this.bandAt < c.currentTime) this.bandAt = c.currentTime + 0.06;
+    while (this.bandAt < c.currentTime + 0.2) { const s = this.bandStep++, e = s % T.bar, b = Math.floor(s / T.bar), at = this.bandAt - c.currentTime + (s % 2 ? T.late * B : 0), ch = T.chords[b % T.chords.length], n = T.top[b % T.top.length][e], k = T.bass[e], up = ch.slice(1);
+      if (k >= 0) this.tone(hz(k ? up[(k - 1) % up.length] - 24 : ch[0]), B * 1.8, 0.2, 'triangle', at, this.music); if (T.comp[e]) for (const q of up) this.tone(hz(q), B * (T.sound === 'triangle' ? 1.6 : 0.7), 0.035 * T.comp[e], 'triangle', at, this.music);
+      if (n) { this.tone(hz(n), B * T.ring, soft, T.sound, at, this.music); this.tone(hz(n), B * T.ring, 0.05, 'triangle', at, this.music); } if (T.tick[e]) this.hat(at, 0.05 * T.tick[e], 5200); if (T.drum[e]) this.tone(98, 0.1, 0.2 * T.drum[e], 'sine', at, this.music); this.bandAt += B; }
   }
   private hat(at: number, v: number, f: number) { const c = this.c!, b = c.createBufferSource(); b.buffer = this.noise; const q = c.createBiquadFilter(); q.type = 'highpass'; q.frequency.value = f; const g = c.createGain(), t = c.currentTime + at; g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.07); b.connect(q).connect(g).connect(this.music); b.start(t, Math.random()); b.stop(t + 0.08); }
   private footT = 0;

@@ -32,7 +32,7 @@ class Lantern implements Living {
     this.rides.done = () => { const l = g.state.d.fun; if (!l.includes('lan:gondola')) { l.push('lan:gondola'); g.state.earn(150); g.toast('The gondolier bows. +$150', 'good'); void g.save(); } };
   }
   option() {
-    const g = this.g, now = this.rides.now; if (now) return { text: 'Skip to the end', run: () => this.rides.leave(true) }; if (g.player.vehicle) return null; const q = this.crowd.nearest(2); if (q?.e.line) return { text: `Talk to the ${q.e.name!.toLowerCase()}`, run: () => { q.c.act('talk', 1); g.toast(`${q.e.name}: ${q.e.line}`, 'info'); } }; const r = this.rides.near(); return r ? { text: `${r.info.name} ($${r.info.price})`, run: () => this.rides.board(r) } : null;
+    const g = this.g, now = this.rides.now; if (now) return { text: 'Skip to the end', run: () => this.rides.leave(true) }; if (g.player.vehicle) return null; const q = this.crowd.nearest(2); if (q?.e.line) return { text: `Talk to the ${q.e.name!.toLowerCase()}`, run: () => { g.manners.local(q); } }; const r = this.rides.near(); return r ? { text: `${r.info.name} ($${r.info.price})`, run: () => this.rides.board(r) } : null;
   }
   update(dt: number) {
     const g = this.g, e = g.camera.eye; this.rides.update(dt); this.crowd.update(dt); this.spark -= dt; if (this.spark <= 0 && g.sky.night > 0.45 && g.sky.wet < 0.3) { this.spark = 0.25; g.fx.glows({ x: e.x, y: e.y + 2, z: e.z }, 1); }
