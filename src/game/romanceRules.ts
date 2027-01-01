@@ -33,16 +33,18 @@ export const MESSAGES = ['Good morning. I thought of you on the way to work.', '
 export const DATE_IDS = Object.keys(DATES) as DateId[];
 /** How fond they must be before they want to. */
 export const FOND: Record<Close, number> = { hands: 30, hug: 40, kiss: 65 };
-export interface Heart { /** How fond they are of you, 0 to 100. */ fond: number; /** Hours played when you last talked, gave flowers, went out and heard no. */ chat: number; gift: number; out: number; no: number; dates: number; /** You chose to stay friends. */ friends: boolean; /** You asked, and they said yes. */ ring: boolean }
-export const freshHeart = (): Heart => ({ fond: 0, chat: -99, gift: -99, out: -99, no: -99, dates: 0, friends: false, ring: false });
+export interface Heart { /** How fond they are of you, 0 to 100. */ fond: number; /** Hours played when you last talked, gave flowers, went out and heard no. */ chat: number; gift: number; out: number; no: number; dates: number; /** You chose to stay friends. */ friends: boolean; /** You asked, and they said yes. */ ring: boolean; /** You are a couple, you share a home, you are married. */ steady: boolean; lives: boolean; wed: boolean; /** Hours played when you were last together or spoke. */ seen: number }
+export const freshHeart = (): Heart => ({ fond: 0, chat: -99, gift: -99, out: -99, no: -99, dates: 0, friends: false, ring: false, steady: false, lives: false, wed: false, seen: -99 });
 /** Keeps only known people with sensible numbers. */
 /** One record with sensible numbers. */
-export function repairHeart(d: unknown, hours = Infinity): Heart { const q = (d && typeof d === 'object' ? d : {}) as Partial<Heart>, n = (v: unknown, lo: number, hi: number, z: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : z); return { fond: n(q.fond, 0, 100, 0), chat: n(q.chat, -99, hours, -99), gift: n(q.gift, -99, hours, -99), out: n(q.out, -99, hours, -99), no: n(q.no, -99, hours, -99), dates: Math.floor(n(q.dates, 0, 1e6, 0)), friends: q.friends === true, ring: q.ring === true && q.friends !== true }; }
+export function repairHeart(d: unknown, hours = Infinity): Heart { const q = (d && typeof d === 'object' ? d : {}) as Partial<Heart>, n = (v: unknown, lo: number, hi: number, z: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : z); return { fond: n(q.fond, 0, 100, 0), chat: n(q.chat, -99, hours, -99), gift: n(q.gift, -99, hours, -99), out: n(q.out, -99, hours, -99), no: n(q.no, -99, hours, -99), dates: Math.floor(n(q.dates, 0, 1e6, 0)), friends: q.friends === true, ring: q.ring === true && q.friends !== true, ...couple(q), seen: n(q.seen, -99, hours, -99) }; }
+/** People engaged in older saves are a couple too. */
+const couple = (q: Partial<Heart>) => { const steady = q.friends !== true && (q.steady === true || q.ring === true); return { steady, lives: steady && q.lives === true, wed: steady && q.ring === true && q.wed === true }; };
 export function repairHearts(d: unknown, hours = Infinity): Record<string, Heart> {
   const out: Record<string, Heart> = {}; if (!d || typeof d !== 'object' || Array.isArray(d)) return out;
   for (const p of PARTNERS) { const h = (d as Record<string, unknown>)[p.id]; if (!h || typeof h !== 'object') continue; out[p.id] = repairHeart(h, hours); } return out;
 }
-export const feeling = (h: Heart) => (h.friends ? 'Good friends' : h.ring ? 'Engaged' : h.fond >= 80 ? 'In love' : h.fond >= 60 ? 'Very close' : h.fond >= 35 ? 'Something is there' : h.fond >= 12 ? 'Getting on well' : 'You have just met');
+export const feeling = (h: Heart) => (h.friends ? 'Good friends' : h.wed ? 'Married' : h.ring ? 'Engaged' : h.steady ? 'A couple' : h.fond >= 80 ? 'In love' : h.fond >= 60 ? 'Very close' : h.fond >= 35 ? 'Something is there' : h.fond >= 12 ? 'Getting on well' : 'You have just met');
 export const isAround = (p: Partner, hour: number) => hour >= p.from && hour < p.to;
 const warm = (h: Heart, n: number) => { h.fond = Math.max(0, Math.min(100, h.fond + n)); };
 /** Talking helps once in a while; more talk on the same afternoon changes nothing. */

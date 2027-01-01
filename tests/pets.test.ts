@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { PET_DEFS, PET_IDS, ballAt, care, freeNames, gaitOf, heel, knows, level, pace, repairPets, type Pet } from '../src/game/petRules';
+import { PET_DEFS, PET_IDS, ballAt, care, freeNames, gaitOf, heel, knows, level, pace, repairPets, type Pet, PAMPER, react } from '../src/game/petRules';
 import { PENS, SHOP_ROOMS } from '../src/world/shopRooms';
 import { State } from '../src/game/state';
 const pet = (bond = 0): Pet => ({ kind: 'beagle', name: 'Scout', bond, last: {} });
 describe('pets', () => {
   it('have a body, its simple copy and every move in the file', () => { const f = JSON.parse(readFileSync('public/assets/pets.json', 'utf8')); for (const k of PET_IDS) { expect(f.outfits[k], k).toBeTruthy(); expect(f.outfits[k + '/lo'], k).toBeTruthy(); const s = f.skeletons?.[k] ?? f.rigs?.[k] ?? f[k]; if (s?.clips) for (const c of ['idle', 'walk', 'run', 'eat', 'sit', 'lie', 'bow']) expect(s.clips[c], k + ' ' + c).toBeTruthy(); } });
+  it('answer kindness in their own way', () => { const roll = (cat: boolean, c: 'belly' | 'hug' | 'brush' | 'sweet' | 'stroke', trust: number) => Array.from({ length: 200 }, (_, i) => react(cat, c, trust, i / 200)); const no = (l: string[]) => l.filter((m) => m === 'enough').length; expect(no(roll(true, 'belly', 0))).toBeGreaterThan(no(roll(true, 'belly', 3))); expect(no(roll(false, 'belly', 0))).toBe(0); for (const c of ['stroke', 'brush', 'sweet'] as const) for (const cat of [true, false]) expect(no(roll(cat, c, 0))).toBe(0); expect(new Set(roll(false, 'stroke', 0)).size).toBe(3); for (const q of PAMPER) { const p = pet(); expect(care(p, q.id, 100), q.id).toBeGreaterThan(0); expect(care(p, q.id, 101)).toBe(0); } });
   it('grow fond with care, but not with clicking', () => { const p = pet(); expect(care(p, 'stroke', 100)).toBe(3); expect(care(p, 'stroke', 101)).toBe(0); expect(care(p, 'treat', 101)).toBe(5); expect(care(p, 'stroke', 130)).toBe(3); p.bond = 99; care(p, 'play', 200); expect(p.bond).toBe(100); });
   it('learn tricks with trust', () => { expect(knows(pet(), 'sit')).toBe(true); expect(knows(pet(), 'spin')).toBe(false); expect(knows(pet(60), 'spin')).toBe(true); expect(level(pet(100))).toBe(4); });
   it('keep up with somebody running and stop when there', () => { const d = PET_DEFS.dachshund; let x = 0, me = -3; for (let i = 0; i < 600; i++) { x += 6.5 / 60; me += pace(x - me, 6.5, d.top) / 60; } expect(x - me).toBeLessThan(2); expect(pace(0.2, 0, 9)).toBe(0); expect(gaitOf(d, 0)[0]).toBe('idle'); expect(gaitOf(d, 6)[0]).toBe('run'); const h = heel(0, 0, 0); expect(h.z).toBeLessThan(0); });

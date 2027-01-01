@@ -11,9 +11,20 @@ export const PET_DEFS: Record<PetKind, PetDef> = Object.fromEntries([
 export const PET_IDS = Object.keys(PET_DEFS) as PetKind[], DOGS = PET_IDS.filter((k) => !PET_DEFS[k].cat), CATS = PET_IDS.filter((k) => PET_DEFS[k].cat);
 /** One of your own. `bond` runs from 0 to 100; `last` holds the hour of play each kind of care last counted. */
 export interface Pet { kind: PetKind; name: string; bond: number; last: Partial<Record<Care, number>> }
-export type Care = 'stroke' | 'treat' | 'play';
+export type Care = 'stroke' | 'treat' | 'play' | 'belly' | 'brush' | 'hug' | 'sweet';
+/** Ways to spoil them. */
+export const PAMPER: { id: Exclude<Care, 'treat' | 'play'>; name: string; note: string }[] = [{ id: 'stroke', name: 'Stroke', note: 'A scratch behind the ears.' }, { id: 'belly', name: 'Rub the belly', note: 'Dogs melt. Cats decide.' }, { id: 'brush', name: 'Brush the coat', note: 'Until it shines.' }, { id: 'hug', name: 'A big hug', note: 'For those who trust you.' }, { id: 'sweet', name: 'Talk sweetly', note: 'Who is the best? Yes, you are.' }];
+/** What it does next: runs a happy circle, asks for more, rubs round your legs, curls up, or has had enough. */
+export type Mood = 'spin' | 'bow' | 'rub' | 'lie' | 'enough';
+/** How an animal answers love. `trust` counts earlier kindness, `r` is a dice roll. */
+export function react(cat: boolean, c: Care, trust: number, r: number): Mood {
+  if (cat) return (c === 'belly' && r > 0.3 + trust * 0.2) || (c === 'hug' && r > 0.45 + trust * 0.2) ? 'enough' : c === 'brush' || c === 'belly' ? 'lie' : r < 0.6 ? 'rub' : 'lie';
+  return c === 'hug' && trust < 1 && r > 0.8 ? 'enough' : c === 'belly' || c === 'brush' ? (r < 0.6 ? 'lie' : 'spin') : r < 0.45 ? 'spin' : r < 0.75 ? 'bow' : 'rub';
+}
+/** What that looks like, in words. */
+export const TELLS: Record<Mood, [string, string]> = { spin: ['runs happy circles', 'chases its own tail'], bow: ['wants to play', 'wants to play'], rub: ['leans against your legs', 'purrs round your legs'], lie: ['flops down for more', 'purrs like a small engine'], enough: ['wriggles free, still wagging', 'has had enough, and tells you so'] };
 export const MOST_PETS = 6, TREATS = { price: 15, n: 5 };
-const GAIN: Record<Care, number> = { stroke: 3, treat: 5, play: 4 }, REST: Record<Care, number> = { stroke: 20, treat: 45, play: 15 };
+const GAIN: Record<Care, number> = { stroke: 3, treat: 5, play: 4, belly: 3, brush: 4, hug: 4, sweet: 2 }, REST: Record<Care, number> = { stroke: 20, treat: 45, play: 15, belly: 30, brush: 60, hug: 30, sweet: 20 };
 /** Care counts again after a little while, so love takes time and not clicks. `now` is seconds of play. Returns what was gained. */
 export function care(p: Pet, c: Care, now: number) { const l = p.last[c]; if (l != null && now >= l && now - l < REST[c]) return 0; p.last[c] = now; const was = p.bond; p.bond = Math.min(100, p.bond + GAIN[c]); return p.bond - was; }
 export const LEVELS: [number, string][] = [[0, 'Shy'], [12, 'Curious'], [30, 'Friends'], [55, 'Best friends'], [85, 'Inseparable']];
