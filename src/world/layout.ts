@@ -4,6 +4,7 @@ import { NESTS } from '../game/nestRules';
 import { HAL, HAL_PLACES, lifted, POOLS as HAL_POOLS, hal, halRegion, inHal, inNacre } from '../resort/isleplan';
 import { GANGWAY, SHIP, SHIP_POOL, aboard, onShip } from '../resort/plan';
 import { FIELD_PLACES, onField } from './airfields';
+import { CROSS_PLACES, inTube } from './crossings';
 import { CLINIC_PLACES } from './clinicPlan';
 import { LAND_PLACES, landAt, landLake, landPool } from '../lands/lands';
 import { TARN, VEY, VEY_PLACES, inVey, tarnAt, veyRegion } from '../veyra/plan';
@@ -111,6 +112,7 @@ road('track', 'ne', 'highway', [[322, -270]]); road('ne', 'pass', 'highway', [[1
 road('pass', 'forest', 'highway', [[-240, -430]]); road('forest', 'west', 'highway', [[-500, -300]]); road('west', 'air', 'highway', [[-452, 0]]);
 road('s01', 'forest', 'street', [[-360, -390]]);
 node('bridge', 660, 690); road('se', 'bridge', 'highway', [[440, 686], [555, 712]]); road('bridge', 'i22', 'highway', [[738, 632], [778, 550]]);
+/* the roads out to the crossings */ node('xwest', -806, 560); road('sw', 'xwest', 'highway', [[-430, 572], [-560, 556], [-690, 560]]); node('xeast', 872, -44); road('i20', 'xeast', 'highway', [[826, 166], [846, 100], [848, 16]]); node('xsouth', 132, 846); road('pier', 'xsouth', 'highway', [[160, 690], [144, 740], [140, 790]]);
 road('pass', 'summit', 'dirt', [[70, -570], [130, -690], [50, -810], [-100, -860], [-250, -800], [-300, -690], [-235, -595], [-120, -590], [-55, -670], [-80, -750]]);
 road('forest', 'west', 'dirt', [[-560, -520], [-700, -560], [-790, -440], [-720, -300], [-590, -260]]);
 
@@ -174,7 +176,7 @@ export const PLACES: Place[] = [
   ...VIEWS.filter((v) => v.y == null).map((v) => ({ id: v.id, name: v.name, x: v.x, z: v.z, yaw: v.yaw, icon: 'eye' })), { id: 'cable', name: 'Alba cable car', x: CABLE.stop.x, z: CABLE.stop.z, yaw: 0.4, icon: 'cable' }, { id: 'cruise', name: 'Cruise ship Aurelia', x: GANGWAY.x, z: GANGWAY.z - 2, yaw: 0, icon: 'boat' },
 ];
 /** Places on both islands. */
-export const ALL_PLACES: Place[] = [...PLACES, ...DINO_PLACES, ...HAL_PLACES, ...VEY_PLACES, ...LAND_PLACES, ...FIELD_PLACES, ...CLINIC_PLACES];
+export const ALL_PLACES: Place[] = [...PLACES, ...DINO_PLACES, ...HAL_PLACES, ...VEY_PLACES, ...LAND_PLACES, ...FIELD_PLACES, ...CLINIC_PLACES, ...CROSS_PLACES];
 export const placeById = (id: string) => ALL_PLACES.find((p) => p.id === id)!;
 
 /** What each city block holds; key is column,row. Unlisted blocks are ordinary shops and offices. */
@@ -213,7 +215,7 @@ export const PARTY = { x: 60, z: 752 };
 export const ROOF = { x: 0, z: 340, y: 48.6, half: 19, pool: { x: -5, z: 7.4, hx: 8.6, hz: 4.6 }, dance: { x: -5, z: -7.6 }, lift: { x: 11, z: -14.4 } };
 /** Water level of a pool above the ground, or null. */
 /** Mirror Lake bears people while this is on. */ export const ICE = { on: false };
-export const poolAt = (x: number, y: number, z: number) => /* dry under the glass of the palace */ inHal(x, z) && inNacre(x, y, z) ? -99 : inVey(x, z) ? (y > TARN.y - 6 && y < TARN.y + 4 ? tarnAt(x - VEY.x, z - VEY.z) : null) : landAt(x, z) ? landPool(x, y, z) : (Math.abs(x - ROOF.x - ROOF.pool.x) < ROOF.pool.hx && Math.abs(z - ROOF.z - ROOF.pool.z) < ROOF.pool.hz && y > ROOF.y - 3 && y < ROOF.y + 3 ? ROOF.y - 0.18 : !ICE.on && Math.hypot((x - LAKE.x) / LAKE.rx, (z - LAKE.z) / LAKE.rz) < 1.12 && y > LAKE.y - 5 && y < LAKE.y + 4 ? LAKE.y : homeWater(x, y, z));
+export const poolAt = (x: number, y: number, z: number) => inTube(x, y, z) ? -99 : /* dry under the glass of the palace */ inHal(x, z) && inNacre(x, y, z) ? -99 : inVey(x, z) ? (y > TARN.y - 6 && y < TARN.y + 4 ? tarnAt(x - VEY.x, z - VEY.z) : null) : landAt(x, z) ? landPool(x, y, z) : (Math.abs(x - ROOF.x - ROOF.pool.x) < ROOF.pool.hx && Math.abs(z - ROOF.z - ROOF.pool.z) < ROOF.pool.hz && y > ROOF.y - 3 && y < ROOF.y + 3 ? ROOF.y - 0.18 : !ICE.on && Math.hypot((x - LAKE.x) / LAKE.rx, (z - LAKE.z) / LAKE.rz) < 1.12 && y > LAKE.y - 5 && y < LAKE.y + 4 ? LAKE.y : homeWater(x, y, z));
 const POOLS = [...HOMES.map((h) => ({ ...homePool(h), y: h.y })), CLUB, ...HAL_POOLS.map((p) => ({ ...hal(p.x, p.z), hx: p.hx, hz: p.hz, y: p.floor, top: p.top + 0.18 })), { ...aboard(SHIP_POOL.u, SHIP_POOL.v), hx: SHIP_POOL.hu, hz: SHIP_POOL.hv, y: SHIP.top, top: SHIP_POOL.top }];
 const homeWater = (x: number, y: number, z: number) => { for (const p of POOLS) { if (Math.abs(x - p.x) < p.hx && Math.abs(z - p.z) < p.hz && y > p.y - 1 && y < p.top + 3) return p.top - 0.18 + (inHal(x, z) ? lifted(x - HAL.x, z - HAL.z) : 0); } return null; };
 

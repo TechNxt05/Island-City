@@ -1,4 +1,5 @@
 import type { Game } from './game';
+import { inTube } from '../world/crossings';
 import { Vehicle } from '../entities/vehicle';
 import { Riders } from './riders';
 import { DEFS } from '../entities/vehicleDefs';
@@ -45,7 +46,7 @@ export class Fleet {
   afterStep(dt: number) {
     const g = this.g; g.garage?.carry(); for (const v of [...this.list]) {
       v.afterStep(); const p = v.pos;
-      if (v.phys instanceof CarBody && !v.dead && p.y + 0.9 < g.water.heightAt(p.x, p.z)) { v.damage(dt * 60); if (v.health <= 0) v.wreck(); }
+      if (v.phys instanceof CarBody && !v.dead && p.y + 0.9 < g.water.heightAt(p.x, p.z) && !inTube(p.x, p.y + 1, p.z)) { v.damage(dt * 60); if (v.health <= 0) v.wreck(); }
       if (v.health <= 0 && !v.dead) { v.burning += dt; if (v.burning > 4) this.explode(v); }
       if (p.y < -70) { if (v.driver !== 'player') this.remove(v); }
     }

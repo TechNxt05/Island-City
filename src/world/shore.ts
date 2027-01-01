@@ -4,6 +4,7 @@ import { fbm, rng } from '../core/math';
 import { JUMPS, PADS, PARTY, PLACES, onDrive } from './layout';
 import { onParade } from './roads';
 import { onBridge } from './bridge';
+import { onSpan } from './crossings';
 import { heightAt, surfaceAt } from './terrain';
 import { Spacing } from './spacing';
 import { sandy } from './ground';
@@ -36,7 +37,7 @@ export const LOUNGERS: { x: number; z: number; yaw: number }[] = [], NETS: { x: 
 /** The long beach south of the city: palm groves on the dunes, straw shades and loungers, boats pulled up on the sand, a lookout and a game of volleyball. */
 export function buildShore(s: Statics) {
   const r = rng(6161), room = new Spacing(6), busy = [...PLACES.map((p) => ({ x: p.x, z: p.z, r: 9 })), ...JUMPS.map((j) => ({ x: j.x, z: j.z, r: 26 })), { ...PARTY, r: 18 }, { x: 180, z: 790, r: 15 }, { x: -200, z: 800, r: 13 }];
-  const free = (x: number, z: number, m: number) => { const y = heightAt(x, z); if (y < 0.9 || !sandy(x, z, y) || onParade(x, z, m + 2) || onBridge(x, z, 9) || onDrive(x, z, 6) || busy.some((b) => Math.hypot(b.x - x, b.z - z) < b.r + m)) return false; for (const p of PADS) if (Math.abs(x - p.x) < p.hx + m && Math.abs(z - p.z) < p.hz + m) return false; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (surfaceAt(x + a * (m + 2), z + b * (m + 2))) return false; return true; };
+  const free = (x: number, z: number, m: number) => { const y = heightAt(x, z); if (y < 0.9 || !sandy(x, z, y) || onParade(x, z, m + 2) || onBridge(x, z, 9) || onSpan(x, z, 9) || onDrive(x, z, 6) || busy.some((b) => Math.hypot(b.x - x, b.z - z) < b.r + m)) return false; for (const p of PADS) if (Math.abs(x - p.x) < p.hx + m && Math.abs(z - p.z) < p.hz + m) return false; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (surfaceAt(x + a * (m + 2), z + b * (m + 2))) return false; return true; };
   /* palms stand in loose groves and lean towards the water */ for (let i = 0; i < 5200; i++) { const x = -640 + r() * 1230, z = 708 + r() * 160, y = heightAt(x, z), grove = fbm(x / 46 + 70, z / 46, 2); if (y < 2.6 || grove < 0.5 || r() > (y > 4 ? 0.5 : 0.16) || !free(x, z, 2.5) || !room.take(x, z, 4.2)) continue; s.grow('palm', x, y - 0.1, z, 7.5 + r() * 5.5, 0.28); }
   /* dune grass holds the top of the sand */ for (let i = 0; i < 1100; i++) { const x = -640 + r() * 1230, z = 704 + r() * 90, y = heightAt(x, z); if (y < 5.2 || fbm(x / 20, z / 20 + 30, 2) < 0.48 || !free(x, z, 0.5)) continue; s.grow('tussock', x, y, z, 0.5 + r() * 0.5); }
   /* two rows of shades, in step but not in line */ let n = 0; for (const [up, gap] of [[2.1, 9.5], [3.5, 11]] as const) for (let x = -350; x < 560; x += gap + r() * 3) { let z = 720; while (z < 930 && heightAt(x, z) > up) z += 1.5; z += (r() - 0.5) * 2; if (!free(x, z, 2.6) || r() < 0.22 || !room.take(x, z, 4.4)) continue; { const turn = (r() - 0.5) * 0.3; LOUNGERS.push({ x, z, yaw: turn }); shade(s.near(x, z), x, z, turn, n++); } s.phys.cylinder(x, heightAt(x, z) + 1, z, 1.2, 0.1); }

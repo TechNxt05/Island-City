@@ -2,6 +2,7 @@ import { noise, pick, rng, smooth } from '../core/math';
 import { ALBA, PADS, PEAK, RUNWAY, onDrive } from './layout';
 import { onParade } from './roads';
 import { onBridge } from './bridge';
+import { onSpan } from './crossings';
 import { pisteAt } from './winter';
 import { heightAt, slopeAt, surfaceAt } from './terrain';
 import type { Statics } from './statics';
@@ -16,7 +17,7 @@ const PALMS = ['nature/tree_palm', 'nature/tree_palmBend', 'nature/tree_palmTall
 export function buildNature(s: Statics, density: number) {
   const r = rng(2024), room = new Spacing(9); let trees = 0;
   const free = (x: number, z: number, m: number) => {
-    if ((z < -540 && pisteAt(x, z).d < 13) || plotAt(x, z, 2.5) || onParade(x, z, 3) || onBridge(x, z, 9) || onDrive(x, z, 7)) return false; for (const p of PADS) if (Math.abs(x - p.x) < p.hx + 8 && Math.abs(z - p.z) < p.hz + 8) return false;
+    if ((z < -540 && pisteAt(x, z).d < 13) || plotAt(x, z, 2.5) || onParade(x, z, 3) || onBridge(x, z, 9) || onSpan(x, z, 9) || onDrive(x, z, 7)) return false; for (const p of PADS) if (Math.abs(x - p.x) < p.hx + 8 && Math.abs(z - p.z) < p.hz + 8) return false;
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (surfaceAt(x + a * m, z + b * m)) return false;
     return true;
   };

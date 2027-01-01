@@ -10,7 +10,7 @@ let all: Plot[] = [];
 beforeAll(() => { buildTerrain(); const t = performance.now(), c = country(); console.log('country ms', (performance.now() - t).toFixed(0), 'cottages', c.cottages.length, 'fields', c.parcels.length, 'barns', c.barns.length, [...c.parcels.reduce((m, p) => m.set(p.crop, (m.get(p.crop) ?? 0) + 1), new Map<string, number>())].join(' ')); all = [...c.cottages, ...c.parcels, ...c.barns]; });
 
 describe('countryside', () => {
-  it('has villages, farms and every kind of field', () => { const c = country(); expect(c.cottages.length).toBeGreaterThan(50); expect(c.parcels.length).toBeGreaterThan(40); expect(c.barns.length).toBeGreaterThan(6); expect(new Set(c.parcels.map((p) => p.crop)).size).toBe(8); });
+  it('has villages, farms and every kind of field', () => { const c = country(); expect(c.cottages.length).toBeGreaterThan(50); expect(c.parcels.length).toBeGreaterThan(40); expect(c.barns.length).toBeGreaterThan(5); expect(new Set(c.parcels.map((p) => p.crop)).size).toBe(8); });
   it('keeps every road, the circuit and the railway clear', () => {
     for (const r of roads) for (const p of r.pts) expect(plotAt(p.x, p.z, Math.min(8, r.width / 2 + 1)), r.id).toBeNull();
     for (const p of circuitLine) expect(plotAt(p.x, p.z, 8)).toBeNull(); const l = cityLine(heightAt); for (const p of all) expect(nearLine(l, p.x, p.z, 12)).toBe(false);

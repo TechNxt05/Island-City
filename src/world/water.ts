@@ -1,4 +1,5 @@
 import { Color3, Constants } from '../gfx/babylonExtra';
+import { MOUTHS, TUBE } from './crossings';
 import { Effect, Mesh, RawTexture, ShaderMaterial, Texture, Vector3, VertexData, type Scene, type AbstractMesh } from '../gfx/babylon';
 import { type V3 } from '../core/math';
 import { MAIN, fields, heightAt, type Field } from './terrain';
@@ -12,10 +13,10 @@ import { ripples, weave } from '../gfx/noise';
 
 Effect.ShadersStore.seaVertexShader = `precision highp float; attribute vec3 position; uniform mat4 viewProjection; uniform vec3 eye; uniform float time,rough; varying vec3 w; varying vec4 sw; ${WAVE_GLSL} ${DEPTH_GLSL}
 void main(){ vec3 p=position; p.x+=floor(eye.x/8.)*8.; p.z+=floor(eye.z/8.)*8.; float f=clamp(1.-length(position.xz)/700.,0.,1.); vec3 a=swell(p.xz,time); float k=swellAt(seaDepth(p.xz),rough)*f; p.y=a.x*k; sw=vec4(a.yz*k,a.x/.79,k); w=p; gl_Position=viewProjection*vec4(p,1.); }`;
-Effect.ShadersStore.seaFragmentShader = `precision highp float; varying vec3 w; varying vec4 sw; uniform vec3 eye,sun,sunC,sky,fogC; uniform vec2 fogR; uniform float time,light,rough; uniform sampler2D mirT,ripT,weaveT; uniform mat4 mirM; uniform float mirK;
+Effect.ShadersStore.seaFragmentShader = `precision highp float; varying vec3 w; varying vec4 sw; uniform vec3 eye,sun,sunC,sky,fogC; uniform vec2 fogR; uniform float time,light,rough; uniform sampler2D mirT,ripT,weaveT; uniform mat4 mirM; uniform float mirK; uniform vec3 mouA,mouB,mouR;
 ${ENV_GLSL} ${DEPTH_GLSL} ${HEAP_GLSL}
 vec2 rip(vec2 p){ return texture2D(ripT,p).xy*2.-1.; }
-void main(){ vec3 V=eye-w; float D=length(V); V/=D; vec2 P=w.xz; float depth=seaDepth(P); { /* the sea floor map ends in a square: let it sink into the deep before its edge */ vec2 e=abs(P-area.xy)/area.z; depth=mix(depth,max(depth,46.),smoothstep(.84,.99,max(e.x,e.y))); }
+void main(){ if(mouR.x>0.){ /* no water inside the glass where the sea road goes under */ vec2 a=mouA.xz,d=mouB.xz-a,p=w.xz-a; float L=length(d); d/=L; float s=dot(p,d),o=p.x*d.y-p.y*d.x,y=mix(mouA.y,mouB.y,s/L); if(s>-6.&&s<L+6.&&o*o+y*y<mouR.x*mouR.x) discard; } vec3 V=eye-w; float D=length(V); V/=D; vec2 P=w.xz; float depth=seaDepth(P); { /* the sea floor map ends in a square: let it sink into the deep before its edge */ vec2 e=abs(P-area.xy)/area.z; depth=mix(depth,max(depth,46.),smoothstep(.84,.99,max(e.x,e.y))); }
  /* three sizes of wind waves drifting across each other, on top of the swell */
  float near=clamp(1.-D/90.,0.,1.); vec2 a=rip(P*.021+time*vec2(.006,.004)),b=rip(vec2(P.x*.8-P.y*.6,P.x*.6+P.y*.8)*.067-time*vec2(.011,.017)),c=rip(vec2(P.x*.6+P.y*.8,P.y*.6-P.x*.8)*.23+time*vec2(.05,.03));
  /* short steep wind waves with sharpened crests */ vec2 e=rip(vec2(P.x*.38+P.y*.92,P.y*.38-P.x*.92)*.0085-time*vec2(.0021,.0034)); vec4 ra=texture2D(ripT,vec2(P.x*.92-P.y*.38,P.x*.38+P.y*.92)*.034+time*vec2(.009,-.012)); vec2 g=(ra.xy*2.-1.)*(.6+ra.z*.9); float open=smoothstep(3.,16.,depth); vec2 s=sw.xy*1.25+(a*.16+b*.17+(g*.17+e*.10)*open)*rough+c*.15*near; if(D<34.){ /* fine wrinkles right by the viewer */ s+=(rip(P*.71-time*vec2(.09,.07))+rip(vec2(-P.y,P.x)*.93+time*vec2(.08,-.11)))*.085*(1.-D/34.); } vec3 N=normalize(vec3(-s.x,1.,-s.y));
@@ -48,12 +49,13 @@ export class Water {
     for (const r of R) for (let i = 0; i <= S; i++) { const a = (i / S) * Math.PI * 2; pos.push(Math.cos(a) * r, 0, Math.sin(a) * r); }
     for (let j = 0; j < R.length - 1; j++) for (let i = 0; i < S; i++) { const a = j * (S + 1) + i, b = a + S + 1; idx.push(a, a + 1, b, b, a + 1, b + 1); }
     const m = (this.mesh = new Mesh('sea', scene)), v = new VertexData(); v.positions = pos; v.indices = idx; v.applyToMesh(m);
-    this.mat = new ShaderMaterial('sea', scene, 'sea', { attributes: ['position'], uniforms: ['viewProjection', 'eye', 'time', 'sun', 'sunC', 'sky', 'fogC', 'fogR', 'light', 'mirM', 'mirK', 'area', 'rough'], samplers: ['depthT', 'mirT', 'ripT', 'weaveT', 'cumT'], uniformBuffers: ['Env'], needAlphaBlending: true }); this.mat.onBindObservable.add(() => env.bind(this.mat.getEffect()));
+    this.mat = new ShaderMaterial('sea', scene, 'sea', { attributes: ['position'], uniforms: ['viewProjection', 'eye', 'time', 'sun', 'sunC', 'sky', 'fogC', 'fogR', 'light', 'mirM', 'mirK', 'area', 'rough', 'mouA', 'mouB', 'mouR'], samplers: ['depthT', 'mirT', 'ripT', 'weaveT', 'cumT'], uniformBuffers: ['Env'], needAlphaBlending: true }); this.mat.onBindObservable.add(() => env.bind(this.mat.getEffect()));
     this.mat.backFaceCulling = false; this.mat.setTexture('depthT', tex); this.mat.setTexture('mirT', tex); this.mat.setTexture('ripT', ripples(scene)); this.mat.setTexture('weaveT', weave(scene)); this.mat.setTexture('cumT', cumulus(scene)); this.blank = tex; this.mat.setFloat('mirK', 0); m.material = this.mat; m.alwaysSelectAsActiveMesh = true; m.isPickable = false;
   }
   owns(m: AbstractMesh) { return m === this.mesh; }
   update(dt: number, eye: V3, sky: Sky) {
     this.time += dt; this.survey(eye); const m = this.mat, s = this.scene; this.rough += (1 + sky.wet * (0.6 + sky.gale * 0.35) + sky.breeze * 0.45 - this.rough) * Math.min(1, dt * 0.15); m.setFloat('rough', this.rough);
+    { const d = (q: (typeof MOUTHS)[0]) => Math.hypot(q.a.x - eye.x, q.a.z - eye.z), q = MOUTHS.reduce((a, b) => (d(b) < d(a) ? b : a)); m.setVector3('mouA', new Vector3(q.a.x, q.a.y, q.a.z)); m.setVector3('mouB', new Vector3(q.b.x, q.b.y, q.b.z)); m.setVector3('mouR', new Vector3(d(q) < 1500 ? TUBE.r : 0, 0, 0)); }
     m.setFloat('time', this.time); m.setVector3('eye', new Vector3(eye.x, eye.y, eye.z)); m.setVector3('sun', sky.dir); m.setColor3('sunC', sky.sun.diffuse.scale(sky.sun.intensity)); m.setColor3('sky', Color3.Lerp(sky.fog, new Color3(0.4, 0.62, 0.85), 0.35 * (1 - sky.night)));
     if (this.mirror) m.setMatrix('mirM', this.mirror.getReflectionTextureMatrix()); m.setFloat('mirK', this.mirror && this.mirrorOn ? 1 : 0); m.setColor3('fogC', s.fogColor); { const k = sky.underwater ? 0 : openSea(eye.x, eye.z) * (1 - sky.wet) * (1 - sky.haze); m.setArray2('fogR', [s.fogStart * (1 + k * 3), s.fogEnd * (1 + k * 5)]); /* far from land the water stays blue up to the horizon */ } this.light = 0.18 + 0.82 * (1 - sky.night) * (1 - sky.wet * 0.35); m.setFloat('light', this.light); /* seen through deep water where the sea floor is no longer drawn */ s.clearColor.set(0.02 * this.light, 0.15 * this.light, 0.27 * this.light, 1);
   }

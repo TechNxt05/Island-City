@@ -1,4 +1,5 @@
 import type { Game } from './game';
+import { roadWay } from '../world/crossings';
 import type { Option } from './interact';
 import { ISLES, counter, isleById, isleOf, lengthOf, type By, type IsleId, type Ticket } from '../world/trip';
 import { heightAt } from '../world/terrain';
@@ -14,7 +15,7 @@ export class Travel {
   /** The place on the way now, and those still to come on a tour. */ to: Stop | null = null; next: Stop[] = []; private tour = ''; private going = false;
   constructor(private g: Game) {}
   /** Sets the way to a place. */
-  head(s: Stop | null, by?: By) { const m = this.g.map; this.to = s; this.next = []; this.tour = ''; if (by) m.by = by; m.setWay(s ? { x: s.x, z: s.z } : null); m.update(1, null); }
+  head(s: Stop | null, by?: By) { const m = this.g.map; this.to = s; this.next = []; this.tour = ''; if (by) m.by = by; else if (s) { /* at the wheel the bridges come first */ const f = this.g.focus, a = isleOf(f.x, f.z), b = isleOf(s.x, s.z); m.by = this.g.player.vehicle?.kind === 'car' && a && b && a !== b && roadWay(a.id, b.id) ? 'road' : m.by === 'road' ? 'ferry' : m.by; } m.setWay(s ? { x: s.x, z: s.z } : null); m.update(1, null); }
   /** Follows a shortcut, through all its stops if it is a tour. */
   aim(a: Aim) { const [first, ...rest] = a.stops.map(stopAt); this.head(first); this.next = rest; this.tour = rest.length ? a.name : ''; }
   by(b: By) { const m = this.g.map; m.by = b; m.update(1, null); }
@@ -24,7 +25,7 @@ export class Travel {
   /** The journey in plain steps. */
   steps(): string[] {
     const g = this.g, p = g.map.plan, t = this.to; if (!p || !g.map.way) return []; const name = t?.name ?? 'the marked spot', far = (i: number) => spoken(lengthOf(i ? p.legs[i].pts : g.map.route), g.settings.metric), car = !!g.player.vehicle?.def.handling, own = g.player.vehicle && !car, n = p.legs.length, f = g.focus, A = isleOf(f.x, f.z);
-    if (n === 1) return [`${own ? (p.legs[0].how === 'air' ? 'Fly' : 'Sail') : p.legs[0].how === 'sea' ? 'Swim' : car ? 'Drive' : 'Follow the orange line'} to ${name}, ${far(0)}`]; if (own) return [`Sail to the pier, ${far(0)}`, `Walk to ${name}, ${far(1)}`];
+    if (n === 1 && g.map.by === 'road' && p.then) return [`${car ? 'Drive' : 'Go'} to ${name}, ${far(0)}`, p.then]; if (n === 1) return [`${own ? (p.legs[0].how === 'air' ? 'Fly' : 'Sail') : p.legs[0].how === 'sea' ? 'Swim' : car ? 'Drive' : 'Follow the orange line'} to ${name}, ${far(0)}`]; if (own) return [`Sail to the pier, ${far(0)}`, `Walk to ${name}, ${far(1)}`];
     const out = [`${car ? 'Drive' : 'Go'} to the ${p.board?.by === 'flight' ? 'airport' : g.map.by === 'fly' && !p.board ? 'helicopter' : 'pier'}, ${far(0)}`]; if (!p.board) out.push(p.then); else { let q = A!; p.legs.slice(1).filter((l) => l.how !== 'land').forEach((_, i, l) => { const to = i === l.length - 1 && t ? isleOf(t.x, t.z)! : ISLES[0]; out.push(`${p.board!.by === 'ferry' ? 'Ferry' : 'Flight'} to ${to.name}, ${cash(this.fare(q.id, to.id, p.board!.by))}`); q = to; }); } if (p.legs[n - 1].how === 'land') out.push(`Walk to ${name}, ${far(n - 1)}`); return out;
   }
   /** One line for the corner of the screen. */

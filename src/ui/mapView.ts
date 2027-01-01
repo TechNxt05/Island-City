@@ -1,4 +1,5 @@
 import type { Game } from '../game/game';
+import { roadWay } from '../world/crossings';
 import { el } from './menus';
 import { svg } from './icons';
 import { CATS, catColor, catOf, hoursOf, kindOf, lineOf, type Cat } from './mapKey';
@@ -28,7 +29,7 @@ export function mapScreen(g: Game): HTMLElement {
   /* what was chosen, how to get there and what each way costs */
   const show = () => {
     const t = g.travel.to, way = m.way; card.hidden = !way; if (!way) return; const id = t?.id, line = id ? lineOf(kindOf(id)) : null, hours = id ? hoursOf(id, g.sky.hour) : '', steps = g.travel.steps(); card.innerHTML = `<b>${esc(t?.name ?? 'Marked spot')}</b>${line && line.what ? `<span>${esc(line.what)}</span>` : ''}${hours ? `<span class="${hours.startsWith('Open') ? 'yes' : 'no'}">${hours}</span>` : ''}${g.travel.next.length ? `<span>Then: ${esc(g.travel.next.map((q) => q.name).join(', '))}</span>` : ''}<ol>${steps.map((q) => `<li>${esc(q)}</li>`).join('')}</ol>`;
-    if (g.travel.crossing) { const r = el('div', '', { cls: 'ways' }), B = isleOf(way.x, way.z)!, A = isleOf(f.x, f.z)!; for (const [by, name, note] of [['ferry', 'Ferry', `$${g.travel.fare(A.id, B.id, 'ferry')}`], ['flight', 'Flight', `$${FLIGHT}`], ['boat', 'Sail yourself', 'Free'], ['fly', 'Fly yourself', 'Free']] as [By, string, string][]) r.append(el('button', `${name}<i>${note}</i>`, { cls: 'btn' + (m.by === by ? ' on' : ''), on: () => { g.travel.by(by); show(); frameTrip(); } })); card.append(r); }
+    if (g.travel.crossing) { const r = el('div', '', { cls: 'ways' }), B = isleOf(way.x, way.z)!, A = isleOf(f.x, f.z)!; for (const [by, name, note] of [...(roadWay(A.id, B.id) ? [['road', 'Drive', 'Bridge or tunnel']] : []), ['ferry', 'Ferry', `$${g.travel.fare(A.id, B.id, 'ferry')}`], ['flight', 'Flight', `$${FLIGHT}`], ['boat', 'Sail yourself', 'Free'], ['fly', 'Fly yourself', 'Free']] as [By, string, string][]) r.append(el('button', `${name}<i>${note}</i>`, { cls: 'btn' + (m.by === by ? ' on' : ''), on: () => { g.travel.by(by); show(); frameTrip(); } })); card.append(r); }
     const b = el('div', '', { cls: 'acts' }); b.append(el('button', 'Go', { cls: 'btn go', on: () => g.menus.close() }), el('button', 'Clear', { cls: 'btn', on: () => { g.travel.head(null); hot = null; show(); draw(); } })); card.append(b);
   };
   const pickStop = (s: Stop | null) => { g.travel.head(s); show(); }, aim = (a: Aim) => { g.travel.aim(a); hot = null; show(); frameTrip(); };
