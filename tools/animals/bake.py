@@ -1,7 +1,7 @@
 """Bakes wildlife into public/assets/animals.bin and animals.json.
 Moves, and the skins of deer, fox, wolf, horse, cow and alpaca: Quaternius Ultimate Animated Animals (CC0). All other skins are our own, see shapes.py. Needs Blender's Python with scikit-image.
 Usage: python tools/animals/bake.py one <kind> <folder with .glb files> <work folder>   (once per kind, several can run side by side)
-       python tools/animals/bake.py pack <work folder>"""
+       python tools/animals/bake.py pack <work folder> [pets]"""
 import sys, os, re, json, struct, gzip, glob
 import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); sys.path.insert(1, os.path.join(HERE, '..', 'dinos'))
@@ -24,7 +24,8 @@ def canon(n):
     if b.startswith('Tail'): i = int(b[4:]); return 'Tail1' if i < 3 else 'Tail2' if i < 5 else 'Tail3'
     return {'FrontShoulder': 'FrontUpper', 'FrontUpperLeg': 'FrontUpper', 'FrontLowerLeg': 'FrontLower', 'IKFrontLeg': 'FrontFoot', 'FF': 'FrontFoot', 'BackLeg': 'BackHip', 'BackUpperLeg': 'BackKnee', 'BackLowerLeg': 'BackHock', 'IKBackLeg': 'BackFoot', 'FFB': 'BackFoot'}.get(b, 'Head') + s
 # kind: source of the moves, height in metres of a smoothed source skin (None: our own skin), how strongly legs, neck and spine move, speed
-KINDS = {'stag': ('Stag', 2.25, 1, 1, 1), 'deer': ('Deer', 1.45, 1, 1, 1), 'fox': ('Fox', .62, 1, 1, 1), 'wolf': ('Wolf_P1', .98, 1, 1, 1), 'horse': ('Horse_qv', 2.25, 1, 1, 1), 'cow': ('Cow_26', 1.62, 1, 1, 1), 'alpaca': ('Alpaca', 1.65, 1, 1, 1),
+PETS = ['husky', 'shiba', 'retriever', 'beagle', 'dachshund', 'kitty', 'tux', 'siamese']
+KINDS = {'husky': ('ShibaInu', .74, 1, 1, 1), 'shiba': ('ShibaInu', .58, 1, 1, 1), 'retriever': ('Husky', None, .95, .8, 1), 'beagle': ('ShibaInu', None, .95, .8, 1), 'dachshund': ('ShibaInu', None, .7, .7, 1.1), 'kitty': ('Fox', None, .9, .8, 1), 'tux': ('Fox', None, .9, .8, 1), 'siamese': ('Fox', None, .9, .8, 1), 'stag': ('Stag', 2.25, 1, 1, 1), 'deer': ('Deer', 1.45, 1, 1, 1), 'fox': ('Fox', .62, 1, 1, 1), 'wolf': ('Wolf_P1', .98, 1, 1, 1), 'horse': ('Horse_qv', 2.25, 1, 1, 1), 'cow': ('Cow_26', 1.62, 1, 1, 1), 'alpaca': ('Alpaca', 1.65, 1, 1, 1),
  'elephant': ('Bull', None, .62, .22, .5), 'giraffe': ('Horse_qv', None, .72, .3, .55), 'zebra': ('Horse_qv', None, 1, 1, 1), 'lion': ('Wolf_P1', None, .9, .7, .85), 'lioness': ('Wolf_P1', None, .95, .8, .9), 'tiger': ('Wolf_P1', None, .92, .75, .85), 'rhino': ('Bull', None, .8, .5, .75), 'bear': ('Bull', None, .85, .6, .85), 'panda': ('Bull', None, .8, .6, .75), 'sheep': ('Deer', None, .85, .8, 1)}
 CLIPS = {'idle': 'Idle', 'walk': 'Walk', 'run': 'Gallop', 'eat': 'Eating', 'die': 'Death'}
 def q_mul(a, b): x, y, z, w = a; X, Y, Z, W = b; return np.array([w * X + x * W + y * Z - z * Y, w * Y - x * Z + y * W + z * X, w * Z + x * Y - y * X + z * W, w * W - x * X - y * Y - z * Z])
@@ -82,20 +83,52 @@ def one(kid, folder, work):
             A = np.array([q[b] for b in BONES])
             if prev is not None: A *= np.where((A * prev).sum(-1, keepdims=True) < 0, -1, 1)
             prev = A; Q.append(A); X.append([p[b] for b in BONES])
+    if kid in PETS: rested(kid, bind, clips, Q, X, mesh[1])
     np.savez(os.path.join(work, kid + '.npz'), Q=np.array(Q), X=np.array(X), rest=np.array([bind[b] for b in BONES]), meta=json.dumps({'clips': clips, 'gait': gait}), **{f'{k}{i}': a for i, lod in enumerate(mesh) for k, a in zip('pncabwf', lod)}); print(kid, 'gait', gait, 'tris', [len(l[6]) // 3 for l in mesh], 'size', np.ptp(mesh[0][0], axis=0).round(2))
     skin.photo(kid, mesh[0], os.path.join(work, kid + '.png'))
-def pack(work):
+def q_y(a): return np.array([0, np.sin(a / 2), 0, np.cos(a / 2)])
+def rested(kid, bind, clips, Q, X, skinned):
+    """Sitting, lying down and asking to play, which the source has no moves for. Turns are in world directions; a minus lifts the nose or swings a leg forward."""
+    catty = kid in ('kitty', 'tux', 'siamese'); low = kid == 'dachshund'; th = .78 if not low else .5
+    POSE = {'sit': dict(Back=-th, Torso=-th, Shoulders=-th * .85, Neck=-.5, Neck2=-.3, Neck3=-.1, Head=.02, FrontUpper=.06, FrontLower=-.04, FrontFoot=0, BackHip=-1.0, BackKnee=.62, BackHock=-1.35, BackFoot=-.1, Tail1=.25, Tail2=.3, Tail3=.1),
+            'lie': dict(Back=0, Torso=-.06, Shoulders=-.1, Neck=-.2, Neck2=-.1, Neck3=0, Head=.05, FrontUpper=.75, FrontLower=-1.5, FrontFoot=-.1, BackHip=-1.15, BackKnee=.95, BackHock=-1.45, BackFoot=-.1, Tail1=.35, Tail2=.35, Tail3=.15),
+            'bow': dict(Back=.42, Torso=.45, Shoulders=.3, Neck=-.1, Neck2=-.3, Neck3=-.35, Head=-.25, FrontUpper=-.35, FrontLower=-1.35, FrontFoot=-.1, BackHip=.05, BackKnee=0, BackHock=0, BackFoot=0, Tail1=-.3, Tail2=-.4, Tail3=-.3)}
+    import skin
+    for cn, P in POSE.items():
+        if cn != 'bow':
+            for a, b, y, z in (('BackHip', 'BackKnee', -.3, 1.), ('BackKnee', 'BackHock', -.55, -.85), ('BackHock', 'BackFoot', -.06, 1.)): v = bind[b + '.L'] - bind[a + '.L']; P[a] = (np.arctan2(z, y) - np.arctan2(v[2], v[1]) + np.pi) % (2 * np.pi) - np.pi
+            P['BackFoot'] = P['BackHock'] * .15 if cn == 'lie' else 0
+        V, _, _, _, bi, bw, _ = skinned; top = bi[np.arange(len(V)), bw.argmax(1)]; has = lambda *t: np.isin(top, [i for i, b in enumerate(BONES) if b.startswith(t)]); fore = has('FrontLower', 'FrontFoot'); aft = has('BackKnee', 'BackHock', 'BackFoot'); m = 31; clips[cn] = [len(Q), m]
+        def pose(ph, tip):
+            wag = {'sit': .28, 'lie': .1, 'bow': .6}[cn] * (.35 if catty else 1); q, p = {}, {}
+            for b in BONES:
+                a = P.get(b[:-2] if b[-2:] in ('.L', '.R') else b); head = b.startswith(('Head', 'Snout', 'Ear', 'Neck3')); a = P['Head'] if a is None else a; a += (.02 * np.sin(ph) if b in ('Torso', 'Shoulders') else 0) + (.03 * np.sin(ph + .6) if head else 0) + (tip if b in ('Back', 'Torso', 'Shoulders') else tip * .5 if b in ('Neck', 'Neck2') else 0); q[b] = q_x(a)
+                if b.startswith('Tail'): i = int(b[4]); q[b] = q_mul(q_y(wag * i * .5 * np.sin(ph * (4 if cn == 'bow' else 2) - i * .5)), q[b])
+                elif cn == 'sit' and head: q[b] = q_mul(np.array([0, 0, np.sin(.09 * np.sin(ph)), 1]), q[b]); q[b] = q[b] / np.linalg.norm(q[b])
+                p[b] = bind[b].copy() if b == 'Back' else p[UP[b]] + mat(q[UP[b]]) @ (bind[b] - bind[UP[b]])
+            return q, p
+        def lows(q, p):
+            """How low the fore and hind legs reach, measured on the skin."""
+            y = np.stack([(V - bind[b]) @ mat(q[b])[1] + p[b][1] for b in BONES], 1); y = (np.take_along_axis(y, bi, 1) * bw).sum(1); return np.percentile(y[fore], 1.5), np.percentile(y[aft], 1.5)
+        lo, hi = -.9, .9 # tip the trunk until fore and hind legs touch the same floor
+        for _ in range(14): mid = (lo + hi) / 2; f, r = lows(*pose(0, mid)); lo, hi = (mid, hi) if f > r else (lo, mid)
+        print(kid, cn, 'tip', round(mid, 2))
+        for k in range(m):
+            q, p = pose(6.2832 * k / (m - 1), mid); low_ = min(lows(q, p)); dz = np.mean([p[b][2] - bind[b][2] for b in BONES if b.startswith('FrontFoot')]) if cn != 'bow' else 0
+            for b in p: p[b] = p[b] - [0, low_, dz]
+            A = np.array([q[b] for b in BONES]); prev = Q[-1] if k else A; A = A * np.where((A * prev).sum(-1, keepdims=True) < 0, -1, 1); Q.append(A); X.append([p[b] for b in BONES])
+def pack(work, name='animals'):
     blob = bytearray()
     def put(a):
         while len(blob) % 4: blob.append(0)
         o = len(blob); blob.extend(a.tobytes()); return o
     info = {'bones': BONES, 'parent': [-1] * len(BONES), 'fps': FPS, 'clips': {}, 'skeletons': {}, 'outfits': {}, 'gait': {}}
-    for kid in KINDS:
+    for kid in (PETS if name == 'pets' else [k for k in KINDS if k not in PETS]):
         d = np.load(os.path.join(work, kid + '.npz')); m = json.loads(str(d['meta'])); X = d['X']; ps = 32000 / np.abs(X).max(); info['gait'][kid] = [m['gait']['walk'], m['gait']['run']]
         info['skeletons'][kid] = {'rest': d['rest'].round(4).tolist(), 'clips': m['clips'], 'quat': put((d['Q'] * 32767).round().astype('<i2')), 'pos': put((X * ps).round().astype('<i2')), 'posScale': 1 / ps, 'hips': 0}
         for i, tag in enumerate(('', '/lo')):
             v, n, c, al, bb, w, f = [d[k + str(i)] for k in 'pncabwf']; q = np.floor(w * 255).astype(int); q[:, 0] += 255 - q.sum(1); vs = 32000 / np.abs(v).max()
             info['outfits'][kid + tag] = {'skel': kid, 'v': len(v), 't': len(f), 'scale': 1 / vs, 'pos': put((v * vs).round().astype('<i2')), 'nor': put((n * 127).round().astype('i1')), 'col': put(np.concatenate([c, al[:, None]], 1).round().astype('u1')), 'bone': put(bb.astype('u1')), 'weight': put(q.astype('u1')), 'idx': put(f.astype('<u2'))}
-    b = gzip.compress(bytes(blob), 9, mtime=0); open(os.path.join(OUT, 'animals.bin'), 'wb').write(b); json.dump(info, open(os.path.join(OUT, 'animals.json'), 'w'), separators=(',', ':')); print(len(b) // 1024, 'KB', info['gait'])
+    b = gzip.compress(bytes(blob), 9, mtime=0); open(os.path.join(OUT, name + '.bin'), 'wb').write(b); json.dump(info, open(os.path.join(OUT, name + '.json'), 'w'), separators=(',', ':')); print(len(b) // 1024, 'KB', info['gait'])
 if sys.argv[1] == 'one': one(*sys.argv[2:5])
-else: pack(sys.argv[2])
+else: pack(*sys.argv[2:4])
