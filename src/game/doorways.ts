@@ -5,6 +5,7 @@ import { SURF } from '../gfx/surface';
 import { TransformNode, type InstancedMesh } from '../gfx/babylon';
 import { ALL_PLACES } from '../world/layout';
 import { FRONT } from '../world/parade';
+import { SHOP_ROOMS as SHOPS } from '../world/shopRooms';
 import { nearestDoor } from '../world/doorsteps';
 import { clamp, dist2, smooth, type V3 } from '../core/math';
 
@@ -12,7 +13,7 @@ import { clamp, dist2, smooth, type V3 } from '../core/math';
 export interface Doorway { id: string; x: number; y: number; z: number; yaw: number; kind: 'glass' | 'wood' }
 interface Live { w: Doorway; k: number; to: number; node: TransformNode; still: InstancedMesh[]; left: InstancedMesh; right: InstancedMesh | null }
 /** Places in the town with a pair of glass doors of their own. */
-const GLASS = ['hospital', 'diner', 'clothes', 'bank', 'jewel', 'store1', 'store2', 'store3', 'club', 'casino', 'bar', 'hotel', 'office', 'mall', 'gym'];
+const GLASS = ['hospital', 'diner', 'clothes', 'bank', 'jewel', 'store1', 'store2', 'store3', 'club', 'casino', 'bar', 'hotel', 'office', 'mall', 'gym', ...Object.keys(SHOPS)];
 const WARM: RGB = [255, 222, 170], STEEL: RGB = [52, 56, 62];
 /** Frame and a glimpse of the lit hall behind. The wall is at z = 0 and the street towards +z. */
 function surround(g: Geo, hx: number, h: number, col: RGB) {

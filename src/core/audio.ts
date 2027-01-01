@@ -70,6 +70,9 @@ export class Sound {
   /** A waterfall, 0 out of earshot to 1 beside it. */
   private cascade: { s: AudioBufferSourceNode; g: GainNode } | null = null;
   falls(k: number) { const c = this.c; if (!c) return; if (!this.cascade) { if (k <= 0) return; const s = c.createBufferSource(), g = c.createGain(), f = c.createBiquadFilter(); s.buffer = this.noise; s.loop = true; f.type = 'lowpass'; f.frequency.value = 1500; g.gain.value = 0; s.connect(f); f.connect(g); g.connect(this.master); s.start(); this.cascade = { s, g }; } ease(this.cascade.g.gain, k * k * 0.22, c.currentTime, 0.2); if (k <= 0) { const a = this.cascade; this.cascade = null; a.s.stop(c.currentTime + 0.8); } }
+  private engine: { s: AudioBufferSourceNode; g: GainNode; f: BiquadFilterNode } | null = null;
+  /** The roar of an airliner, 0 to 1. */
+  jet(k: number) { const c = this.c; if (!c) return; if (!this.engine) { if (k <= 0) return; const s = c.createBufferSource(), g = c.createGain(), f = c.createBiquadFilter(); s.buffer = this.noise; s.loop = true; s.playbackRate.value = 0.7; f.type = 'lowpass'; f.frequency.value = 500; g.gain.value = 0; s.connect(f); f.connect(g); g.connect(this.master); s.start(); this.engine = { s, g, f }; } const e = this.engine; ease(e.g.gain, k * k * 0.55, c.currentTime, 0.2); ease(e.f.frequency, 260 + k * 1500, c.currentTime, 0.2); if (k <= 0) { this.engine = null; e.s.stop(c.currentTime + 0.9); } }
   breath() { this.burst(0.5, 900, 0.1, 'bandpass'); this.burst(0.9, 420, 0.12); }
   shutter() { this.burst(0.03, 5000, 0.25, 'highpass'); this.burst(0.04, 3000, 0.2, 'bandpass'); }
   reload() { this.burst(0.05, 2400, 0.2, 'bandpass'); this.tone(180, 0.05, 0.12, 'square', 0.06); }

@@ -36,7 +36,7 @@ export function buildLandmarks(s: Statics) {
   s.model('water/ship-cargo-a', { x: 905, y: -1.4, z: 375, yaw: Math.PI / 2, s: 7 }, { far: 'same', collide: true }); s.model('water/ship-cargo-b', { x: 1058, y: -1.4, z: 280, s: 7 }, { far: 'same', collide: true });
   s.model('water/ship-ocean-liner-small', { x: 330, y: -1.8, z: 1040, yaw: 0.5, s: 6 }, { far: 'same', collide: true });
   s.model('water/boat-house-a', { x: -240, y: 0.2, z: 905, s: 3 }, { far: 'same', collide: true }); s.model('water/boat-house-d', { x: -262, y: 0.2, z: 905, s: 3 }, { far: 'same', collide: true });
-  for (const [n, x, z, w] of [['boat-sail-a', -232, 938, 0], ['boat-sail-b', -222, 938, 0], ['boat-fishing-small', -178, 938, 0], ['boat-tug-a', -166, 960, 3]] as const) s.model('water/' + n, { x, y: -0.3, z, yaw: w, s: 2.4 }, { far: 'same', collide: true });
+  for (const [n, x, z, w] of [['boat-sail-a', -232, 938, 0], ['boat-sail-b', -222, 938, 0], ['boat-fishing-small', -178, 938, 0], ['boat-tug-a', -148, 944, 3]] as const) s.model('water/' + n, { x, y: -0.3, z, yaw: w, s: 2.4 }, { far: 'same', collide: true });
 
   beach(s, r);
 

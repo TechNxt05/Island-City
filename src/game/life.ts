@@ -80,6 +80,12 @@ export class Life {
     switch (id) {
       case 'rob': return this.holdOption(room as LootKind, room === 'store' ? this.place : room, text, at);
       case 'snack': return { text, run: pay(10, () => { g.player.health = Math.min(100, g.player.health + 20); g.toast('A little better', 'good'); }) };
+      case 'ramen': return { text, run: pay(15, () => { g.player.health = Math.min(100, g.player.health + 40); g.player.stamina = 1; g.toast('Hot, salty and very good', 'good'); }) };
+      case 'slurp': return { text, run: pay(20, () => this.play(new Timing('Noodle contest', 6, 0.7, 0.19, 3), (ok) => { if (ok) { st.earn(80); g.audio.win(); g.toast('Empty bowl first! You win $80', 'good'); } else g.toast('Somebody else finished first', 'info'); })) };
+      case 'medicine': return { text, run: pay(40, () => { g.player.health = 100; g.toast('Patched up and as good as new', 'good'); }) };
+      case 'vitamins': return { text, run: pay(20, () => { g.player.stamina = 1; g.player.health = Math.min(100, g.player.health + 10); g.toast('You feel full of energy', 'good'); }) };
+      case 'mix': return { text, run: pay(10, () => this.play(new Timing('Turntables', 6, 0.75, 0.18, 3), (ok) => { if (ok) { st.earn(45); this.respect(2); g.audio.win(); g.toast('The whole shop is nodding along. You get $45', 'good'); } else g.toast('The needle slipped', 'info'); })) };
+      case 'claw': return { text, run: pay(5, () => this.play(new Timing('Claw machine', 3, 0.9, 0.13, 2), (ok) => { if (ok) { st.earn(30); g.audio.win(); g.toast('You won a plush whale and sold it for $30', 'good'); } else g.toast('So close. It fell at the last moment', 'info'); })) };
       case 'drink': { const free = own(room === 'club' ? 'club' : 'bar'); return { text: free ? 'Have a drink on the house' : text, run: pay(15, () => { this.drinks = Math.min(6, this.drinks + 1); g.player.health = Math.min(100, g.player.health + 5); g.toast(this.drinks > 2 ? 'Better not drive after this one' : 'Cheers', 'info'); }, free) }; }
       case 'dance': return { text: ready(l, 'dance') ? 'Join the dance-off' : 'Dance', run: () => { this.dancing = true; if (ready(l, 'dance')) { waitFor(l, 'dance', 8); this.play(new Timing('Dance-off', 6, 0.75, 0.2, 3), (ok) => { if (ok) { st.earn(400); this.respect(12); g.audio.win(); g.toast('You won the dance-off, $400', 'good'); } else g.toast('Out of step this time', 'info'); }); } } };
       case 'boss': return { text, run: () => g.lifeMenus.gang('owls') };

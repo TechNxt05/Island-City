@@ -53,7 +53,7 @@ export const chop = (price: number, health: number, order: boolean) => Math.roun
 export const bail = (stars: number, money: number) => Math.min(money, Math.round(400 * stars * stars + money * 0.08));
 
 /** Opening hours; a place that is not listed never closes. */
-export const HOURS: Record<string, [number, number]> = { club: [20, 5], bank: [8, 18], jewel: [9, 20], gym: [6, 23], estate: [8, 20], party: [19, 4], bar: [12, 3] };
+export const HOURS: Record<string, [number, number]> = { club: [20, 5], bank: [8, 18], jewel: [9, 20], gym: [6, 23], estate: [8, 20], party: [19, 4], bakery: [6, 19], noodle: [11, 2], books: [9, 21], records: [10, 21], arcade: [10, 2], bar: [12, 3] };
 export const isOpen = (id: string, hour: number) => { const h = HOURS[id]; return !h || (h[0] < h[1] ? hour >= h[0] && hour < h[1] : hour >= h[0] || hour < h[1]); };
 export const opens = (id: string) => `Opens at ${String(HOURS[id][0]).padStart(2, '0')}:00`;
 

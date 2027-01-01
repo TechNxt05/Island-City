@@ -116,5 +116,5 @@ def light(s, eye, most=900):
 def mix(cast, kit):
     """Pictures made out of ones the game already has: a warm brown skin, dark eyes, and smooth trousers for cricket."""
     from PIL import Image; rd = lambda f: np.asarray(Image.open(f).convert('RGB')).astype(float); wr = lambda a, f, q: Image.fromarray(np.clip(a, 0, 255).astype('u1')).save(f, 'WEBP', quality=q, method=6)
-    for out, a, b, k in (('mixed_male', 'young_caucasian_male', 'middleage_african_male', .58), ('mixed_female', 'onlytheghosts_young_eurasian_female', 'cutoff3d_indian_female_enhanced', .55)): wr((rd(f'{cast}/skin-{a}.webp') * (1 - k) + rd(f'{cast}/skin-{b}.webp') * k) * [1.02, .99, .94], f'{cast}/skin-{out}.webp', 86)
+    for out, a, b, k in (('mixed_male', 'young_caucasian_male', 'middleage_african_male', .66), ('mixed_female', 'onlytheghosts_young_eurasian_female', 'cutoff3d_indian_female_enhanced', .55)): wr((rd(f'{cast}/skin-{a}.webp') * (1 - k) + rd(f'{cast}/skin-{b}.webp') * k) * [1.02, .99, .94], f'{cast}/skin-{out}.webp', 86)
     e = rd(f'{kit}/eye-brown.webp'); g = e.mean(-1, keepdims=True); wr(np.where(g > 150, e, (g * .55 + e * .45) * [.72, .62, .55]), f'{kit}/eye-dark.webp', 88); t = rd(f'{kit}/trousers.webp'); m = np.median(t.reshape(-1, 3), 0); wr(m + (t - m) * .28, f'{kit}/pitch.webp', 84)

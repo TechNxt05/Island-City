@@ -1,6 +1,7 @@
 import { clamp, lerp, smooth, wrapAngle, type V2 } from '../core/math';
 import { heightAt } from '../world/terrain';
 import { ISLES, isleById, moored, seaWay, type IsleId } from '../world/trip';
+import { RUNWAY } from '../world/layout';
 
 /** A smooth line to travel along, measured in metres. */
 export class Course {
@@ -43,8 +44,17 @@ export class Flight extends Course {
     for (let i = 0; i <= n; i++) if (need[i]) this.low = Math.min(this.low, H[i] - need[i] + CLEAR);
   }
   height(s: number) { const k = clamp(s / 20, 0, this.h.length - 1), i = Math.min(Math.floor(k), this.h.length - 2); return lerp(this.h[i], this.h[i + 1], k - i); }
+  /** Whether it is over before it touches down. */ early = 3;
   /** Bow up or down, in radians. */
   slope(s: number) { return Math.atan2(this.height(s + 12) - this.height(s - 12), 24); }
   /** How sharply it turns, for leaning into the curve. */
   bend(s: number) { return wrapAngle(this.yaw(s + 40, 20) - this.yaw(s - 40, 20)) / 80; }
+}
+/** From the runway of the airport out over the sea and round to an island. It ends on the approach, as the islands have no runway. */
+export class JetFlight extends Course {
+  readonly early = 260;
+  constructor(to: IsleId) { const w = seaWay({ x: RUNWAY.x, z: 1250 }, isleById(to).pier); super([{ x: RUNWAY.x, z: RUNWAY.z0 + 64 }, { x: RUNWAY.x, z: 700 }, ...(w.length > 3 ? w.slice(0, -1) : w)], 14); }
+  height(s: number) { return 7.05 + 165 * smooth(300, 1500, s) - 110 * smooth(1300, 0, this.length - s) * smooth(900, 2000, s); }
+  slope(s: number) { return Math.atan2(this.height(s + 12) - this.height(s - 12), 24) + 0.05 * smooth(240, 330, s) * smooth(1700, 1000, s); }
+  bend(s: number) { return wrapAngle(this.yaw(s + 60, 30) - this.yaw(s - 60, 30)) / 120; }
 }

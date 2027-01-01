@@ -7,11 +7,12 @@ import { ISLES, isleById, roomy, seaWay, type IsleId } from '../world/trip';
 import { SHIP, aboard } from '../resort/plan';
 import { clamp, damp, lerp, rotate, wrapAngle, type V3 } from '../core/math';
 import { Frame, type Pose } from './frame';
-import { Course, Flight, sail, tourOf } from './course';
+import { Course, Flight, JetFlight, sail, tourOf } from './course';
+import { liner, wings } from '../world/liner';
 import type { Seat } from './ferry';
 
 
-export type Craft = 'ferry' | 'plane' | 'ship';
+export type Craft = 'ferry' | 'plane' | 'jet' | 'ship'; const flies = (c: Craft) => c === 'plane' || c === 'jet';
 /** Pose of the great ship at the quay. */
 export const QUAY = { x: SHIP.x, y: 0, z: SHIP.z, yaw: -Math.PI / 2 };
 export interface Cruise { id: string; name: string; note: string; past: IsleId[] }
@@ -30,9 +31,9 @@ export class Sailing {
   /** Where something on board really is just now. */
   out(p: V3): V3 { return this.on ? this.on.v.seen.out(p) : p; }
   /** The boat the player stands on, for dolphins that like to race it. */
-  get boat() { const o = this.on; return o && o.v.craft !== 'plane' ? { kind: 'boat', speed: Math.min(o.speed, 24), yaw: o.pose.yaw, pos: o.pose, def: { craft: { half: { x: o.v.half, z: o.v.long } } } } : null; }
+  get boat() { const o = this.on; return o && !flies(o.v.craft) ? { kind: 'boat', speed: Math.min(o.speed, 24), yaw: o.pose.yaw, pos: o.pose, def: { craft: { half: { x: o.v.half, z: o.v.long } } } } : null; }
   /** What its engines sound like. */
-  get sound() { const o = this.on; return o && !this.g.paused ? { id: -7, def: { engine: o.v.craft === 'plane' ? 'prop' : 'boat', craft: { top: o.v.craft === 'plane' ? 60 : 50 } }, speed: o.speed, rev: 0.3, loud: o.v.craft === 'plane' ? 0.4 : 0.16 } : null; }
+  get sound() { const o = this.on; return o && o.v.craft !== 'jet' && !this.g.paused ? { id: -7, def: { engine: o.v.craft === 'plane' ? 'prop' : 'boat', craft: { top: o.v.craft === 'plane' ? 60 : 50 } }, speed: o.speed, rev: 0.3, loud: o.v.craft === 'plane' ? 0.4 : 0.16 } : null; }
 
   /** Builds the vessel the first time it is needed. */
   private async ready(craft: Craft): Promise<Vessel | null> {
@@ -42,16 +43,18 @@ export class Sailing {
     try {
       const s = new Statics(g.phys), mats = { ...g.mats, world: g.mats.deck } as typeof g.mats, build = async (gen: Generator<null>) => { for (const _ of gen) { void _; await new Promise((r) => setTimeout(r)); } const l = s.build(g.scene, mats, 400); g.addCells(l, true); return l; };
       if (craft === 'ferry') { const f = await import('./ferry'); return wrap(f.FERRY, await build(f.buildFerry(s)), f.FERRY_FOLK, f.FERRY_SEATS, { stern: -17, half: 4.8, long: 18, high: 4 }); }
+      if (craft === 'jet') { const j = await import('./jet'), v = wrap(j.JET, await build(j.buildJet(s)), j.JET_FOLK, j.JET_SEATS, { stern: -6, half: 1.8, long: 15, high: 5.4 }); this.place = j.JET_PLACE; this.outer = [g.bank.instance('liner-wings', wings), g.bank.instance('liner', liner)].map((m) => { m.parent = v.root; m.setEnabled(false); return m; }); return v; }
       const p = await import('./plane'), v = wrap(p.PLANE, await build(p.buildPlane(s)), p.PLANE_FOLK, p.PLANE_SEATS, { stern: -4, half: 1.5, long: 8, high: 2.5 }); this.props = p.HUBS.map((h) => { const m = g.bank.instance('sea-prop', p.propeller); m.parent = v.root; m.position.set(h.x - p.PLANE.x, h.y, h.z - p.PLANE.z); m.setEnabled(false); return m; }); return v;
     } catch (e) { console.warn('The boat did not load', e); return null; }
   }
   /** Lets the picture of a vessel follow its frame, or puts it back at rest. */
-  private free(v: Vessel, on: boolean) { const h = v.frame.home; for (const q of v.meshes) { const m = q.m; m.unfreezeWorldMatrix(); m.parent = on ? v.root : null; if (on) m.position.set(-h.x, -h.y, -h.z); else m.position.set(0, 0, 0); if (!on) { m.computeWorldMatrix(true); m.freezeWorldMatrix(); } } if (v.craft === 'plane') for (const p of this.props) p.setEnabled(on); }
+  private free(v: Vessel, on: boolean) { const h = v.frame.home; for (const q of v.meshes) { const m = q.m; m.unfreezeWorldMatrix(); m.parent = on ? v.root : null; if (on) m.position.set(-h.x, -h.y, -h.z); else m.position.set(0, 0, 0); if (!on) { m.computeWorldMatrix(true); m.freezeWorldMatrix(); } } if (v.craft === 'plane') for (const p of this.props) p.setEnabled(on); if (v.craft === 'jet') { for (const q of v.meshes) q.m.setEnabled(true); this.outer[0].setEnabled(on); this.outer[1].setEnabled(false); if (!on) this.g.audio.jet(0); } }
+  /** Wings of the airliner, and all of it for the view from outside. */ private outer: InstancedMesh[] = []; private place = 0;
   private show(v: Vessel) { const p = v.seen.at, q = v.seen.q; v.root.position.set(p.x, p.y, p.z); v.root.rotationQuaternion!.set(q.x, q.y, q.z, q.w); /* the frame turns things that lie as at home */ v.root.computeWorldMatrix(true); for (const o of v.meshes) o.m.computeWorldMatrix(true); }
 
   /** Crosses to an island with the player on board. False if it could not be made ready. */
-  async cross(to: IsleId, craft: 'ferry' | 'plane', from: IsleId): Promise<boolean> {
-    const c = craft === 'ferry' ? sail(from, to) : Flight.between(from, to), q = isleById(to); return this.leave(craft, to, `${craft === 'ferry' ? 'Ferry' : 'Seaplane'} to ${q.name}`, c, craft === 'ferry' ? clamp(c.length / 70, 6.5, 36) : clamp(c.length / 62, 32, 58));
+  async cross(to: IsleId, craft: 'ferry' | 'plane' | 'jet', from: IsleId): Promise<boolean> {
+    const c = craft === 'ferry' ? sail(from, to) : craft === 'jet' ? new JetFlight(to) : Flight.between(from, to), q = isleById(to); return this.leave(craft, to, `${craft === 'ferry' ? 'Ferry' : craft === 'jet' ? 'Flight' : 'Seaplane'} to ${q.name}`, c, craft === 'jet' ? clamp(c.length / 58, 58, 90) : craft === 'ferry' ? clamp(c.length / 70, 6.5, 36) : clamp(c.length / 62, 32, 58));
   }
   /** Takes the cruise ship out with everyone on board. */
   async cruise(c: Cruise | IsleId) { const g = this.g; if (g.police.wanted.stars) return g.toast('Lose the police first', 'bad'); if (g.story.run) return g.toast('Finish your mission first', 'bad'); if (this.away) { const o = this.on!; if (typeof c === 'string') this.steerFor(c); else { o.tour = tourOf(c.past); o.course = this.join(o.tour); o.s = 0; o.to = c.past[c.past.length - 1]; o.title = c.name; o.steer = false; } return; } g.audio.shipHorn(); if (typeof c === 'string') { const w = sail('main', c, true); await this.leave('ship', c, `${SHIP.name} to ${isleById(c).name}`, w, clamp(w.length / 80, 4, 22)); } else await this.leave('ship', c.past[c.past.length - 1], c.name, tourOf(c.past), 15, true); }
@@ -64,16 +67,16 @@ export class Sailing {
   private async leave(craft: Craft, to: IsleId | null, title: string, course: Course, top: number, tour = false): Promise<boolean> {
     if (this.busy || this.on) return true; this.busy = true; const g = this.g;
     try {
-      const v = await this.ready(craft); if (!v) return false; const words = craft === 'plane' ? 'Fasten your seat belt' : 'Casting off';
+      const v = await this.ready(craft); if (!v) return false; const words = flies(craft) ? 'Fasten your seat belt' : 'Casting off';
       /* nothing sails before it can be seen */ await Promise.race([Promise.all(v.meshes.map(({ m }) => (m.material ? m.material.forceCompilationAsync(m) : null))), new Promise((r) => setTimeout(r, 9000))]).catch(() => {});
       await g.hud.fade('', title, words, () => {
-        const pl = g.player; if (pl.vehicle) g.toggleVehicle(); g.combat.holster(); const h = v.frame.home, p = course.at(0), pose: Pose = { x: p.x, y: 0, z: p.z, yaw: course.yaw(0), pitch: 0, roll: 0 }; v.frame.set(pose); v.seen.set(pose);
-        /* people already on the ship stay where they stand */ const here = pl.pos, there = craft === 'ship' ? { ...aboard(66, 0), y: SHIP.deck + 0.06 } : craft === 'ferry' ? { x: h.x, y: 2.16, z: h.z + 10.6 } : { x: h.x, y: 1.02, z: h.z + 0.9 }, still = craft === 'ship' && g.resort.voyage.aboard, at = still ? { ...here } : there;
+        const pl = g.player; if (pl.vehicle) g.toggleVehicle(); g.combat.holster(); const h = v.frame.home, p = course.at(0), pose: Pose = { x: p.x, y: course instanceof JetFlight ? course.height(0) : 0, z: p.z, yaw: course.yaw(0), pitch: 0, roll: 0 }; v.frame.set(pose); v.seen.set(pose);
+        /* people already on the ship stay where they stand */ const here = pl.pos, there = craft === 'ship' ? { ...aboard(66, 0), y: SHIP.deck + 0.06 } : craft === 'ferry' ? { x: h.x, y: 2.16, z: h.z + 10.6 } : craft === 'jet' ? { x: h.x, y: 2.56, z: h.z + 8 } : { x: h.x, y: 1.02, z: h.z + 0.9 }, still = craft === 'ship' && g.resort.voyage.aboard, at = still ? { ...here } : there;
         pl.teleport(v.frame.out(at), pose.yaw); pl.deck = v.frame; pl.lying = v.seen; pl.home = { ...at }; pl.settle();
         this.on = { tour: tour ? course : null, v, to, title, course, s: 0, speed: 0, top, pose, was: { ...pose }, t: 0, steer: false, out: false, ending: false, foot: g.camera.foot }; this.free(v, true); if (craft === 'ship') g.resort.crew.frame = v.seen; g.resort.crew.clear();
-        if (craft === 'plane') { this.sit(v.seats[v.seats.length - 3]); g.camera.foot = 'eyes'; this.face = 1.35; } g.camera.deck = v.seen; this.look = { yaw: 2.4, pitch: 0.25 }; g.camera.pitch = 0.12; g.camera.cut(); this.show(v);
+        if (flies(craft)) { this.sit(v.seats[craft === 'jet' ? this.place : v.seats.length - 3]); g.camera.foot = 'eyes'; this.face = 1.35; } g.camera.deck = v.seen; this.look = { yaw: 2.4, pitch: 0.25 }; g.camera.pitch = 0.12; g.camera.cut(); this.show(v);
       }, 700);
-      g.toast(craft === 'plane' ? 'Look around, or stand up and walk down the aisle' : craft === 'ferry' ? 'Walk around, take a window seat, or climb to the sun deck' : 'The whole ship is yours. Walk anywhere, or press T for the deck guide', 'info'); return true;
+      g.toast(flies(craft) ? 'Look around, or stand up and walk down the aisle' : craft === 'ferry' ? 'Walk around, take a window seat, or climb to the sun deck' : 'The whole ship is yours. Walk anywhere, or press T for the deck guide', 'info'); return true;
     } finally { this.busy = false; }
   }
   /** Ends the journey at once, wherever it is, and steps off at the end of it. */
@@ -82,15 +85,16 @@ export class Sailing {
   private closest(): IsleId { const p = this.on!.pose; return ISLES.map((q) => ({ id: q.id, d: Math.hypot(p.x - q.pier.x, p.z - q.pier.z) })).sort((a, b) => a.d - b.d)[0].id; }
   private finish(id: IsleId) { const o = this.on!, g = this.g, q = isleById(id); if (o.ending) return; o.ending = true; o.steer = false; void (async () => { const ok = await g.travel.ready(id); if (this.on !== o) return; const at = ok ? id : 'main'; await g.hud.fade('', isleById(at).name, q.about, () => { if (this.on === o) this.reset(); g.travel.land(at); }, 800); })(); }
   /** Forgets the journey, for example when the player is suddenly somewhere else. */
-  reset() { const o = this.on, g = this.g; if (!o) return; this.on = null; const v = o.v, pl = g.player; this.free(v, false); v.frame.set({ ...v.frame.home, pitch: 0, roll: 0 }); v.seen.set(v.frame.at); v.folk?.clear(); g.resort.crew.clear(); g.resort.crew.frame = null; if (pl.deck) { pl.deck = null; pl.perch = null; } g.camera.deck = null; g.camera.shot = null; g.camera.scope = 1; if (v.craft === 'plane') g.camera.foot = o.foot; g.camera.cut(); }
+  reset() { const o = this.on, g = this.g; if (!o) return; this.on = null; const v = o.v, pl = g.player; this.free(v, false); v.frame.set({ ...v.frame.home, pitch: 0, roll: 0 }); v.seen.set(v.frame.at); v.folk?.clear(); g.resort.crew.clear(); g.resort.crew.frame = null; if (pl.deck) { pl.deck = null; pl.perch = null; } g.camera.deck = null; g.camera.shot = null; g.camera.scope = 1; if (flies(v.craft)) g.camera.foot = o.foot; g.camera.cut(); }
 
   /** Moves the vessel, sixty times a second, before the player takes a step on it. */
   step(dt: number) {
-    const o = this.on, g = this.g; if (!o) return; const pl = g.player; if (pl.deck !== o.v.frame) return this.reset(); o.t += dt; o.was = { ...o.pose }; const p = o.pose, plane = o.v.craft === 'plane', c = o.course;
+    const o = this.on, g = this.g; if (!o) return; const pl = g.player; if (pl.deck !== o.v.frame) return this.reset(); o.t += dt; o.was = { ...o.pose }; const p = o.pose, plane = flies(o.v.craft), jet = o.v.craft === 'jet', c = o.course;
     if (o.steer) this.helm(o, dt); else {
-      const left = c.length - o.s, want = c.yaw(o.s, o.v.craft === 'ship' ? 60 : 20), off = wrapAngle(want - p.yaw), rate = o.v.craft === 'ship' ? 0.14 : plane ? 0.5 : 0.35; p.yaw += clamp(off * 1.5, -rate, rate) * dt; const goal = Math.min(o.top * Math.max(0.25, Math.cos(Math.min(1.5, Math.abs(off)))), Math.sqrt(2 * (plane ? 3 : 1.1) * Math.max(0, left)) + 1.2); o.speed += clamp(goal - o.speed, -(plane ? 4 : 1.6) * dt, (plane ? 5 : 1.4) * dt); o.s += o.speed * dt; const q = c.at(o.s); p.x = q.x; p.z = q.z; if (left < 3 && !o.ending) this.finish(o.to ?? 'main');
+      const left = c.length - o.s, want = c.yaw(o.s, o.v.craft === 'ship' ? 60 : 20), off = wrapAngle(want - p.yaw), rate = jet ? 0.35 : o.v.craft === 'ship' ? 0.14 : plane ? 0.5 : 0.35; p.yaw += clamp(off * 1.5, -rate, rate) * dt; const goal = Math.min(o.top * Math.max(0.25, Math.cos(Math.min(1.5, Math.abs(off)))), jet ? 999 : Math.sqrt(2 * (plane ? 3 : 1.1) * Math.max(0, left)) + 1.2); o.speed += clamp(goal - o.speed, -(plane ? 4 : 1.6) * dt, (jet ? 9 : plane ? 5 : 1.4) * dt); o.s += o.speed * dt; const q = c.at(o.s); p.x = q.x; p.z = q.z; if (left < (c instanceof JetFlight ? c.early : 3) && !o.ending) this.finish(o.to ?? 'main');
     }
-    const calm = o.v.craft === 'ship' ? 0.16 : 1, sea = plane && c instanceof Flight ? clamp(1 - c.height(o.s) / 2, 0, 1) : 1, k = calm * sea * (0.5 + Math.min(1, o.speed / 16) * 0.5); let lift = 0, pitch = 0, roll = 0;
+    const calm = o.v.craft === 'ship' ? 0.16 : 1, sea = jet ? 0 : plane && c instanceof Flight ? clamp(1 - c.height(o.s) / 2, 0, 1) : 1, k = calm * sea * (0.5 + Math.min(1, o.speed / 16) * 0.5); let lift = 0, pitch = 0, roll = 0;
+    if (jet && c instanceof JetFlight) { lift = c.height(o.s); pitch = clamp(c.slope(o.s), -0.12, 0.24); roll = clamp((-o.speed * o.speed * c.bend(o.s)) / 9.8, -0.4, 0.4) * clamp((lift - 7) / 30, 0, 1) + (lift > 20 ? Math.sin(o.t * 0.5) * 0.008 : 0); this.g.audio.jet(0.55 + 0.35 * clamp(1 - o.s / 1500, 0, 1)); }
     if (c instanceof Flight) { lift = c.height(o.s); pitch = clamp(c.slope(o.s) * 0.55, -0.16, 0.26); roll = clamp((-o.speed * o.speed * c.bend(o.s)) / 9.8, -0.42, 0.42) * clamp(lift / 25, 0, 1) + (1 - sea) * Math.sin(o.t * 0.5) * 0.012; }
     const u = damp(1.6, dt); p.y = lift + Math.sin(o.t * 0.9) * 0.1 * k + Math.sin(o.t * 0.53 + 1) * 0.07 * k; p.pitch += (pitch + (Math.sin(o.t * 0.8 + 0.6) * 0.011 + (plane ? 0 : Math.min(0.012, o.speed * 0.0007))) * k - p.pitch) * u; p.roll += (roll + Math.sin(o.t * 0.62) * 0.014 * k - p.roll) * u; o.v.frame.set(p);
   }
@@ -107,16 +111,17 @@ export class Sailing {
   private face = 0;
   /** Places everything for the picture, between two steps. */
   view(alpha: number, dt: number) {
-    const o = this.on, g = this.g; if (!o) return; const a = o.was, b = o.pose, v = o.v, s = v.seen, turned = wrapAngle(s.at.yaw), L = (k: 'x' | 'y' | 'z' | 'pitch' | 'roll') => lerp(a[k], b[k], alpha); s.set({ x: L('x'), y: L('y'), z: L('z'), pitch: L('pitch'), roll: L('roll'), yaw: a.yaw + wrapAngle(b.yaw - a.yaw) * alpha }); g.camera.yaw = wrapAngle(g.camera.yaw + wrapAngle(s.at.yaw - turned)); this.show(v); v.folk?.update(dt);
+    const o = this.on, g = this.g; if (!o) return; const a = o.was, b = o.pose, v = o.v, s = v.seen, turned = wrapAngle(s.at.yaw), L = (k: 'x' | 'y' | 'z' | 'pitch' | 'roll') => lerp(a[k], b[k], alpha); s.set({ x: L('x'), y: L('y'), z: L('z'), pitch: L('pitch'), roll: L('roll'), yaw: a.yaw + wrapAngle(b.yaw - a.yaw) * alpha }); g.camera.yaw = wrapAngle(g.camera.yaw + wrapAngle(s.at.yaw - turned)); this.show(v); if (v.craft === 'jet' && o.out) { if (v.folk?.live.length) v.folk.clear(); } else v.folk?.update(dt);
     const p = s.at, wet = p.y < 1.4; if (wet) { const e = v.long * 0.5; g.wakes.trail(-7, { x: p.x + Math.sin(p.yaw) * e, y: 0, z: p.z + Math.cos(p.yaw) * e }, p.yaw, v.half * (v.craft === 'ship' ? 0.95 : 1), o.speed); if (o.speed > 9 && v.craft !== 'ship' && Math.random() < dt * o.speed * 0.9) { const q = Math.random() < 0.5 ? 1 : -1, h = this.out({ x: v.frame.home.x + q * v.half * 0.95, y: 0.2, z: v.frame.home.z + v.long * (0.2 + Math.random() * 0.4) }); g.fx.spray({ x: h.x, y: g.water.heightAt(h.x, h.z), z: h.z }, p.yaw + (q * Math.PI) / 2, o.speed * 0.6, 0.7, 0.25 + 0.75 * g.water.glow, { x: Math.sin(p.yaw) * o.speed, z: Math.cos(p.yaw) * o.speed }); } }
+    if (v.craft === 'jet') { this.outer[1].setEnabled(o.out); this.outer[0].setEnabled(!o.out); for (const q of v.meshes) if (q.m.isEnabled() === o.out) q.m.setEnabled(!o.out); }
     if (v.craft === 'plane') { const t = g.time * (8 + o.speed * 0.6); for (const m of this.props) m.rotation.set(0, 0, t % 6.2832); }
     if (o.out) { const i = g.input, K = this.look; K.yaw = wrapAngle(K.yaw - i.lookX); K.pitch = clamp(K.pitch + i.lookY, 0.03, 1.1); const w = p.yaw + K.yaw, d = v.long * (v.craft === 'ship' ? 1.55 : 2) + 8, c = Math.cos(K.pitch); g.camera.shot = { eye: { x: p.x - Math.sin(w) * c * d, y: p.y + v.high + Math.sin(K.pitch) * d, z: p.z - Math.cos(w) * c * d }, at: { x: p.x, y: p.y + v.high * 0.8, z: p.z }, fov: 0.85 }; } else if (g.camera.shot) { g.camera.shot = null; g.camera.cut(); }
   }
   /** Keys that work on every journey. */
-  keys() { const o = this.on, i = this.g.input; if (!o || o.ending || this.g.busy) return; if (i.hit('flip')) return this.skip(); if (i.hit('shoulder')) o.out = !o.out; if (i.hit('phone') && o.v.craft === 'ship') return this.guide(); const h = this.g.player.home; if (h.y < 0.6 && !this.g.player.perch) { const pl = this.g.player; pl.home = o.v.craft === 'ship' ? { ...aboard(0, 9.9), y: SHIP.deck + 0.1 } : { x: o.v.frame.home.x, y: o.v.craft === 'plane' ? 1.02 : 2.2, z: o.v.frame.home.z + (o.v.craft === 'plane' ? 0.9 : -14) }; pl.settle(); this.g.toast('The crew pulls you back on board', 'info'); } if (this.g.player.perch && !o.steer && Math.hypot(i.axes.x, i.axes.y) > 0.6) this.stand(); }
+  keys() { const o = this.on, i = this.g.input; if (!o || o.ending || this.g.busy) return; if (i.hit('flip')) return this.skip(); if (i.hit('shoulder')) o.out = !o.out; if (i.hit('phone') && o.v.craft === 'ship') return this.guide(); const h = this.g.player.home; if (h.y < 0.6 && !this.g.player.perch) { const pl = this.g.player; pl.home = o.v.craft === 'ship' ? { ...aboard(0, 9.9), y: SHIP.deck + 0.1 } : { x: o.v.frame.home.x, y: o.v.craft === 'jet' ? 2.56 : o.v.craft === 'plane' ? 1.02 : 2.2, z: o.v.frame.home.z + (o.v.craft === 'jet' ? 8 : o.v.craft === 'plane' ? 0.9 : -14) }; pl.settle(); this.g.toast('The crew pulls you back on board', 'info'); } if (this.g.player.perch && !o.steer && Math.hypot(i.axes.x, i.axes.y) > 0.6) this.stand(); }
   private taken(v: Vessel, s: Seat) { const h = v.frame.home; return !!v.folk?.list.some((e) => Math.abs(e.x - h.x - s.a) < 0.3 && Math.abs(e.z - h.z - s.e) < 0.4 && Math.abs(e.y - s.y) < 0.5); }
   private sit(s: Seat) { const o = this.g.player, h = this.on!.v.frame.home; o.perch = { at: { x: h.x + s.a + Math.sin(s.yaw) * 0.08, y: s.y + 0.02, z: h.z + s.e + (s.yaw ? 0 : 0.2) }, yaw: s.yaw, clip: 'sit' }; }
-  stand() { const pl = this.g.player, p = pl.perch; if (!p) return; pl.perch = null; const o = this.on; if (o && o.v.craft !== 'ship') { const h = o.v.frame.home; pl.home = { x: h.x + (Math.abs(p.yaw) > 1 ? (p.at.x - h.x) * 0.72 : o.v.craft === 'plane' ? 0 : Math.sign(p.at.x - h.x) * 1), y: p.at.y + 0.05, z: p.at.z + (Math.abs(p.yaw) > 1 ? 0 : 0.32) }; if (!o.v.seats.some((s) => Math.hypot(s.a + h.x - p.at.x, s.e + h.z - p.at.z) < 0.3 && s.text === 'Sit at the bow')) { /* into the aisle */ } else pl.home = { x: p.at.x, y: p.at.y + 0.05, z: p.at.z + 0.8 }; } else if (p.off) pl.home = { ...p.off }; pl.settle(); }
+  stand() { const pl = this.g.player, p = pl.perch; if (!p) return; pl.perch = null; const o = this.on; if (o && o.v.craft !== 'ship') { const h = o.v.frame.home; pl.home = { x: h.x + (Math.abs(p.yaw) > 1 ? (p.at.x - h.x) * 0.72 : flies(o.v.craft) ? 0 : Math.sign(p.at.x - h.x) * 1), y: p.at.y + 0.05, z: p.at.z + (Math.abs(p.yaw) > 1 ? 0 : 0.32) }; if (!o.v.seats.some((s) => Math.hypot(s.a + h.x - p.at.x, s.e + h.z - p.at.z) < 0.3 && s.text === 'Sit at the bow')) { /* into the aisle */ } else pl.home = { x: p.at.x, y: p.at.y + 0.05, z: p.at.z + 0.8 }; } else if (p.off) pl.home = { ...p.off }; pl.settle(); }
   /** Hands over the wheel, or takes it back. */
   wheel() { const o = this.on, g = this.g; if (!o || !this.away) return; o.steer = !o.steer; if (o.steer) { const at = { ...aboard(38.55, 0), y: SHIP.top + 0.03 }; o.top = Math.max(8, o.speed); g.player.perch = { at, yaw: -Math.PI / 2, clip: 'idle', off: at }; g.camera.yaw = o.pose.yaw; g.toast('Left and right to steer, forward and back for the engines', 'info'); } else { this.stand(); o.course = o.tour ? this.join(o.tour) : new Course(this.path(o.to ?? 'main'), 7); o.s = 0; o.top = o.tour ? 15 : 20; g.toast('The captain takes over', 'info'); } }
   /** Leaves the ship for an island that is close by. */

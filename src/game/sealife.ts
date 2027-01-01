@@ -39,7 +39,7 @@ export class SeaLife {
   private spot(e: V3, near: number, far: number, min: number, max = 99): { x: number; z: number } | null { for (let i = 0; i < 14; i++) { const a = R() * TAU, r = near + R() * (far - near), x = e.x + Math.cos(a) * r, z = e.z + Math.sin(a) * r, d = deep(x, z); if (d > min && d < max && deep(x + Math.cos(a) * 12, z + Math.sin(a) * 12) > min * 0.7) return { x, z }; } return null; }
   /** Turns an animal away from land ahead of it. */
   private steer(o: { x: number; z: number; yaw: number }, want: number, rate: number, min: number, dt: number, ahead = 14) { const free = (y: number) => deep(o.x + Math.sin(y) * ahead, o.z + Math.cos(y) * ahead) > min; if (!free(o.yaw)) { want = o.yaw + 1.6; for (const k of [0.6, -0.6, 1.3, -1.3, 2.2, -2.2, Math.PI]) if (free(o.yaw + k)) { want = o.yaw + k; break; } rate *= 2.4; } const d = clamp(wrapAngle(want - o.yaw), -rate * dt, rate * dt); o.yaw += d; return d / Math.max(dt, 1e-4); }
-  private meet(id: string, text: string, d: number, far: number) { if (d < far && !this.seen.has(id)) { this.seen.add(id); this.g.toast(text, 'info'); } }
+  private meet(id: string, text: string, d: number, far: number) { if (d < far && this.g.camera.eye.y < 40 && !this.seen.has(id)) { this.seen.add(id); this.g.toast(text, 'info'); } }
 
   update(dt: number, eye: V3) {
     const g = this.g; this.look -= dt; if (this.look <= 0) { this.look = 0.7; const on = g.started && !g.inside && eye.y < 120 && g.water.near(eye); if (this.on && !on) { this.gardens.hide(); for (const h of Object.values(this.herd)) h.hide(); } this.on = on; } if (!this.on || dt <= 0) return; this.t += dt; const was = this.gardens.here; this.gardens.update(dt, eye, g.water.glow); if (was !== this.gardens.here) this.reefAt = [1e9, 1e9];
