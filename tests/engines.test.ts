@@ -13,8 +13,8 @@ beforeAll(async () => { await loadPack('cars'); });
 
 describe('engines', () => {
   it('gives every car its own engine and a way in', () => {
-    expect(cars.length).toBe(24); for (const d of cars) { expect(ENGINES[d.id], d.id).toBeTruthy(); expect(HOODS[d.model!.slice(5)], d.id).toBeTruthy(); }
-    expect(new Set(cars.map((d) => ENGINES[d.id].name)).size).toBe(24); expect(new Set(cars.map((d) => { const { name: _n, about: _a, ...look } = ENGINES[d.id]; return JSON.stringify(look); })).size).toBe(24);
+    expect(cars.length).toBe(28); for (const d of cars) { expect(ENGINES[d.id], d.id).toBeTruthy(); expect(HOODS[d.model!.slice(5)], d.id).toBeTruthy(); }
+    expect(new Set(cars.map((d) => ENGINES[d.id].name)).size).toBe(28); expect(new Set(cars.map((d) => { const { name: _n, about: _a, ...look } = ENGINES[d.id]; return JSON.stringify(look); })).size).toBe(28);
   });
   it.each(cars.map((d) => d.id))('%s: opens cleanly and the engine fits under it', (id) => {
     const p = part(DEFS[id].model!), h = HOODS[DEFS[id].model!.slice(5)], top = skinOf(p, h), { lid, rest } = split(p, h, top);

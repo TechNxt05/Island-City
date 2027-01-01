@@ -4,7 +4,8 @@ import type { RGB } from '../gfx/geo';
 import { GLOW } from './kit';
 import { Crowd, type Extra } from './crowd';
 import { MASCOTS, Troupe } from './mascots';
-import { Rides } from './rides';
+import { Rides, makeRides } from './rides';
+import { makeMovers } from './movers';
 import { COURT, Court } from './court';
 import { Parade } from './parade';
 import { FOLK, Tales } from './tales';
@@ -34,7 +35,7 @@ class Sky { private m: { b: InstancedMesh; t: number; x: number; y: number; z: n
 /** Runs the island while the player is on it. */
 export class Halcyon {
   waters: Waters; court: Court; parade: Parade; tales: Tales; /** Seconds of fireworks out of Tiko's hatch. */ private party = 0; rides: Rides; troupe: Troupe; private crowd: Crowd; private sky: Sky; private told = false;
-  constructor(private g: Game) { this.rides = new Rides(g); this.waters = new Waters(g); this.troupe = new Troupe(g); this.crowd = new Crowd(g, 60); this.crowd.list = [...VISITORS, ...GUESTS, ...SEAFOLK]; this.sky = new Sky(g); this.parade = new Parade(g); this.tales = new Tales(g); this.tales.met = (f) => this.know(f.id, f.name); this.court = new Court(g, () => this.castleDone()); this.court.fly = () => { const r = this.rides.list.find((q) => q.info.id === 'dragon')!, free = this.log.includes('tale:all'); return { name: 'Fly with Thistlesmoke', note: `${free ? 'Free for a friend' : '$' + r.info.price}. ${r.info.note}`, run: () => this.rides.board(r) }; }; this.rides.free = (r) => r.info.id === 'dragon' && this.log.includes('tale:all'); this.rides.done = (r) => this.mark('ride:' + r.info.id, `${r.info.name} done`); }
+  constructor(private g: Game) { this.rides = new Rides(g, [...makeRides(g), ...makeMovers(g)]); this.waters = new Waters(g); this.troupe = new Troupe(g); this.crowd = new Crowd(g, 60); this.crowd.list = [...VISITORS, ...GUESTS, ...SEAFOLK]; this.sky = new Sky(g); this.parade = new Parade(g); this.tales = new Tales(g); this.tales.met = (f) => this.know(f.id, f.name); this.court = new Court(g, () => this.castleDone()); this.court.fly = () => { const r = this.rides.list.find((q) => q.info.id === 'dragon')!, free = this.log.includes('tale:all'); return { name: 'Fly with Thistlesmoke', note: `${free ? 'Free for a friend' : '$' + r.info.price}. ${r.info.note}`, run: () => this.rides.board(r) }; }; this.rides.free = (r) => r.info.id === 'dragon' && this.log.includes('tale:all'); this.rides.done = (r) => this.mark('ride:' + r.info.id, `${r.info.name} done`); }
   private castleDone() { /* told to the player by the court itself */ }
   /** Walks the player to the castle gate. */ toCastle() { const g = this.g, q = hal(KEEP.x, KEEP.bridge - 6); if (g.player.vehicle) g.toggleVehicle(); void g.hud.fade('', CASTLE, 'A ballroom, a balcony among the stars, a moat and four tales.', () => { g.player.teleport({ x: q.x, y: Y, z: q.z }, 0); g.camera.yaw = 0; g.camera.cut(); }, 400); }
   /** Between the dive dock and the palace on the harbour floor. */

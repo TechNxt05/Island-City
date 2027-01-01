@@ -14,6 +14,10 @@ const K: RGB = [34, 34, 38];
 export const THEMES: Record<string, Theme> = {
   sedan: T('City grey', 'car', 'round', 'twin', 'map', [[58, 60, 66], [104, 106, 112], [92, 98, 110], [128, 134, 146], [196, 196, 192], [150, 154, 160]], 'alloy', '#9fd0ff', ['#14171c', '#f2f4f7', '#ff5a3c'], ['cup']),
   estate: T('Oak and linen', 'car', 'round', 'twin', 'map', [[76, 62, 50], [178, 160, 134], [198, 182, 156], [150, 128, 100], [226, 218, 202], [146, 98, 58]], 'gloss', '#ffd9a0', ['#201a14', '#fbf1df', '#e8862e'], ['wood', 'cup', 'pine']),
+  ladybird: T('Poppy field', 'car', 'round', 'retro', 'radio', [[150, 24, 30], [244, 236, 226], [196, 34, 40], [30, 28, 32], [246, 240, 232], [30, 28, 32]], 'gloss', '#ffb0a0', ['#fbf4ea', '#221a1a', '#d8282e'], ['flowers']),
+  bumble: T('Honeycomb', 'car', 'thin', 'twin', 'map', [[58, 44, 26], [250, 220, 140], [244, 188, 50], [46, 38, 30], [252, 240, 206], [240, 180, 50]], 'gloss', '#ffd97a', ['#2a2014', '#fff0c8', '#ffb400'], ['cup', 'flowers']),
+  hopper: T('Lily pond', 'wide', 'sport', 'digital', 'map', [[30, 74, 52], [190, 222, 180], [70, 148, 88], [236, 240, 214], [214, 232, 210], [236, 180, 190]], 'plain', '#a8f0b0', ['#0e2418', '#e6ffe0', '#ff9ab0'], ['handles', 'cup']),
+  tabby: T('Basket by the fire', 'car', 'thin', 'retro', 'radio', [[120, 66, 34], [246, 222, 190], [222, 130, 62], [250, 236, 216], [250, 240, 224], [200, 170, 120]], 'chrome', '#ffc890', ['#fff4e2', '#4a2a18', '#e06a2a'], ['plaid', 'beads']),
   hatch: T('Lemon pop', 'car', 'sport', 'digital', 'map', [[40, 42, 48], [232, 234, 236], [54, 56, 62], [250, 204, 46], [70, 72, 78], [250, 204, 46]], 'gloss', '#ffd23c', ['#10131a', '#ffffff', '#ffd23c'], ['tablet', 'glow']),
   sports: T('Red corsa', 'car', 'sport', 'twin', 'pods', [[30, 28, 30], [44, 42, 44], [176, 30, 36], [36, 34, 36], [40, 38, 40], [172, 176, 182]], 'alloy', '#ff4a3c', ['#ffd34a', '#1a1412', '#d3202a'], ['quilt']),
   muscle: T('Black vinyl 70', 'car', 'thin', 'retro', 'pods', [[28, 28, 30], [40, 38, 38], [36, 34, 34], [228, 224, 214], [34, 34, 36], [206, 210, 216]], 'chrome', '#ff9a3c', ['#14100c', '#ff9a3c', '#ffffff'], ['dice']),

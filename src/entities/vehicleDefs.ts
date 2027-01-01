@@ -13,7 +13,7 @@ export interface VehicleDef {
   /** Roof lights: height and distance forward. */
   beacon?: [number, number];
   /** Can be repainted. */
-  paint?: boolean; /** Back wheels are a different size from the front ones. */ twoSizes?: boolean; siren?: boolean; engine: 'car' | 'sport' | 'truck' | 'bike' | 'boat' | 'heli' | 'prop' | 'jet' | 'sub';
+  paint?: boolean; /** Back wheels are a different size from the front ones. */ twoSizes?: boolean; siren?: boolean; engine: 'car' | 'sport' | 'truck' | 'bike' | 'boat' | 'heli' | 'prop' | 'jet' | 'sub' | /** No engine at all. */ 'cycle';
 }
 const S: [number, number, number] = [1.42, 1.42, 1.75];
 const H = (mass: number, accel: number, top: number, grip: number, drive: CarSpec['drive'], offroad: number, o: Partial<Handling> = {}): Handling => ({ mass, accel, top, brake: 21, steer: 0.6, grip, drive, offroad, ...o });
@@ -47,6 +47,11 @@ const list: VehicleDef[] = [
   car('classic', 'Marlowe 62', 'car', 'sedan', 24000, H(1350, 8.2, 38, 2.0, 'rear', 0.3), auto('classic', { lamps: { head: [0.635, 0.665, 2.2], tail: [0.66, 0.72, -2.4] } })),
   car('formula', 'Apex F1', 'race', 'race', 90000, H(780, 19, 76, 3.7, 'rear', 0.05, { suspension: 0.14 }), auto('formula', { lamps: { head: [0.1, 0.3, 2.6], tail: [0.02, 0.4, -2.3] }, engine: 'sport', twoSizes: true })),
   car('hyper', 'Seraph', 'race', 'race-future', 65000, H(980, 17, 71, 3.3, 'all', 0.1, { suspension: 0.16 }), auto('hyper', { lamps: { head: [0.66, 0.62, 1.95], tail: [0.6, 0.7, -2.2] }, engine: 'sport' })),
+  car('ladybird', 'Dotty', 'car', 'hatchback-sports', 9000, H(1100, 9.5, 40, 2.5, 'front', 0.4), auto('hatch', { lamps: { head: [0.65, 0.67, 1.85], tail: [0.7, 0.86, -1.9] } })),
+  car('bumble', 'Bumble', 'car', 'sedan', 9000, H(1350, 8.8, 40, 2.3, 'front', 0.45), auto('estate', { lamps: { head: [0.65, 0.7, 2.13], tail: [0.72, 0.85, -2.25] } })),
+  car('hopper', 'Hopper', 'offroad', 'suv', 14000, H(1850, 9.8, 40, 2.35, 'all', 0.9, { suspension: 0.5 }), auto('suv', { lamps: { head: [0.75, 0.905, 2.15], tail: [0.85, 0.98, -2.17] }, health: 140 })),
+  car('tabby', 'Whiskers', 'car', 'sedan', 12000, H(1350, 9, 40, 2.2, 'rear', 0.35), auto('classic', { lamps: { head: [0.635, 0.665, 2.2], tail: [0.66, 0.72, -2.4] } })),
+  { id: 'cycle', name: 'Petal bicycle', cls: 'bike', price: 250, health: 60, built: 'cycle', engine: 'cycle', paint: true, handling: H(240, 4.2, 9.5, 2.6, 'rear', 0.7) },
   { id: 'streetbike', name: 'Wasp 400', cls: 'bike', price: 5000, health: 70, built: 'streetbike', engine: 'bike', paint: true, handling: H(320, 12.5, 47, 2.5, 'rear', 0.4) },
   { id: 'sportbike', name: 'Falcon RR', cls: 'bike', price: 16000, health: 70, built: 'sportbike', engine: 'bike', paint: true, handling: H(300, 16.5, 63, 2.9, 'rear', 0.2) },
   { id: 'dirtbike', name: 'Mudhopper', cls: 'bike', price: 4500, health: 80, built: 'dirtbike', engine: 'bike', paint: true, handling: H(260, 12, 37, 2.6, 'rear', 1, { suspension: 0.45 }) },

@@ -54,6 +54,11 @@ export const PARKS = [
   { id: 'fair', name: 'Comet Fair', about: 'Coaster, big wheel, drop tower, carousel and swings.', x: -100, z: -92, yaw: -Math.PI / 2, color: '#ffd84a' }, { id: 'water', name: 'Blue Canyon Water Park', about: 'Three slides, a wave pool and a lazy river.', x: 66, z: -170, yaw: Math.PI / 2, color: '#6fd0ff' },
   { id: 'tale', name: 'Emberwood Vale', about: 'A copper-roofed castle, a village and lantern balloons.', x: -100, z: 60, yaw: -Math.PI / 2, color: '#ffb46a' }, { id: 'sea', name: 'Tideglass Harbour', about: 'A smoking mountain with a train inside, a palace under the water and a tall ship.', x: 44, z: 70, yaw: Math.PI / 2, color: '#7fe0d0' },
 ] as const;
+/** Animal cars and bicycles that wait for guests: by the gate, in front of the castle and in the west. */
+export const HAL_CARS: { def: string; x: number; z: number; yaw: number; paint: string }[] = [
+  ...([['ladybird', -17, -192, '#e0303a'], ['hopper', -19, -186, '#4fae4a'], ['bumble', 17, -192, '#f6c02c'], ['tabby', 19, -186, '#ee9242'], ['hopper', -15.5, 176, '#35a7a0'], ['ladybird', 15.5, 176, '#f07a2e'], ['tabby', -164, 92, '#8f9bb0'], ['bumble', -164, 100, '#ffd75a']] as const).map(([def, x, z, paint]) => ({ def, ...hal(x, z), yaw: x < -100 ? -HP : x < 0 ? HP : -HP, paint })),
+  ...([[-9.5, -206], [-8, -206.6], [-6.5, -207], [6.5, -207], [8, -206.6], [13.5, 181], [14.6, 180], [-164.6, 80], [-164.6, 82]] as const).map(([x, z], i) => ({ def: 'cycle', ...hal(x, z), yaw: 0.2 * (i % 3) - 0.2, paint: ['#e2566e', '#3fa7b8', '#f0b429', '#6c9a4a', '#8a6cc8'][i % 5] })),
+];
 export const CASTLE = 'Morrowlight Castle';
 export const HAL_PLACES = [
   { id: 'haldock', name: 'Halcyon Isle ferry', ...hal(0, -262), yaw: Math.PI, icon: 'boat' }, ...PARKS.map((p) => ({ id: 'hal' + p.id, name: p.name, ...hal(p.x, p.z), yaw: p.yaw, icon: 'flag' })),

@@ -1,4 +1,5 @@
 import { takesWing, wing } from './wings';
+import { FACES } from './funCars';
 import { Quaternion, TransformNode, Vector3, type InstancedMesh, type Scene } from '../gfx/babylon';
 import type { Bank } from '../gfx/bank';
 import { part, partKeys } from '../gfx/models';
@@ -56,7 +57,7 @@ export class Vehicle {
     this.still = false;
     const d = this.def, col: RGB | undefined = this.paint && d.paint !== false ? hex(this.paint) : undefined;
     for (const m of this.all()) this.bank.release(m); this.meshes = []; this.wheels = []; this.rotors = []; this.low = []; this.levels = []; this.person = this.under = null; this.lod = -1;
-    if (d.built && d.cls === 'bike') {
+    if (d.built && d.cls === 'bike' && partKeys('auto/' + d.built).length) {
       const name = 'auto/' + d.built, r = BUILT[d.built].wheels!.r, c: RGB = col ?? hex('#2f6fd0'), B = (k: string, tone?: RGB) => { const m = this.bank.piece(name, k, tone, this.dead); m.parent = this.bodyNode; return m; };
       this.body = B('body', c); this.under = this.bank.shade(0.5, 1.9); this.under.parent = this.bodyNode; this.under.position.y = 0.012; const far = B('body1', c), near = [this.body, this.under]; this.meshes.push(this.body, this.under, far); const low = [far];
       for (const i of [0, 2]) for (const [k, set] of [['tyre', near], ['low-tyre', low]] as const) { const m = B(k); m.rotationQuaternion = new Quaternion(); this.wheels.push({ m, i, pos: new Vector3(0, r, i ? -0.74 : 0.74) }); set.push(m); }
@@ -85,6 +86,7 @@ export class Vehicle {
         const m = this.bank.instance(`${d.model}|${k}|${s[0]}|${this.dead}`, (g) => g.part(p, { x: 0, y: 0, z: 0, s: [s[0], s[1], s[1]] }, undefined, this.dead ? [60, 56, 54] : undefined)); m.parent = this.bodyNode; m.rotationQuaternion = new Quaternion(); this.wheels.push({ m, i, pos: new Vector3(p.pivot[0] * s[0], p.pivot[1] * s[1], p.pivot[2] * s[2]) });
       }
     }
+    if (FACES[d.id] && !this.dead) { const m = this.bank.tone(this.bank.instance('face|' + d.id, FACES[d.id]), col); m.parent = this.bodyNode; this.meshes.push(m); for (const l of this.levels) l.push(m); this.lod = -1; this.detail(0); }
     if (this.look.style && !this.dead) for (const m of this.meshes) { const t = m.instancedBuffers.tone; if (t && t.a > 0.5 && m !== this.person) t.a = 1 + 2 * this.look.style; }
     this.body.parent = this.bodyNode; this.showWear(true);
   }

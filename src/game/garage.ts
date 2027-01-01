@@ -6,6 +6,7 @@ import { roads } from '../world/roads';
 import { DEFS } from '../entities/vehicleDefs';
 import { dist2 } from '../core/math';
 import { onIsle } from '../dino/layout';
+import { HAL_CARS, inHal } from '../resort/isleplan';
 
 type Kind = 'land' | 'air' | 'sea';
 const SLOTS: Record<'air' | 'sea', { x: number; z: number; yaw: number }[]> = {
@@ -17,7 +18,7 @@ interface Slot { def: string; x: number; z: number; yaw: number; paint: string |
 
 /** Vehicles the player owns, plus craft that wait around the map. */
 export class Garage {
-  active: Vehicle | null = null; private links = new Map<Vehicle, OwnedVehicle>(); private slots: Slot[] = AMBIENT.map((a) => ({ def: a.def, x: a.x, z: a.z, yaw: a.yaw, paint: a.paint ?? null, v: null, owned: null })); private t = 0;
+  active: Vehicle | null = null; private links = new Map<Vehicle, OwnedVehicle>(); private slots: Slot[] = [...AMBIENT, ...HAL_CARS].map((a) => ({ def: a.def, x: a.x, z: a.z, yaw: a.yaw, paint: a.paint ?? null, v: null, owned: null })); private t = 0;
   constructor(private g: Game) {}
   ownedOf(v: Vehicle) { return this.links.get(v) ?? null; }
   private bind(v: Vehicle, o: OwnedVehicle) { v.owned = true; v.setMods(o); if (o.style || o.rims || o.wing) v.setLook(o); this.links.set(v, o); }
@@ -43,7 +44,7 @@ export class Garage {
     if (this.active && !g.fleet.list.includes(this.active)) { this.links.delete(this.active); this.active = null; }
     for (const s of this.slots) {
       const d = dist2(s.x, s.z, f.x, f.z); if (s.v) { if (!g.fleet.list.includes(s.v)) s.v = null; else if (s.v !== g.player.vehicle && !g.reserved.has(s.v) && dist2(s.v.pos.x, s.v.pos.z, f.x, f.z) > 300) { this.links.delete(s.v); g.fleet.remove(s.v); s.v = null; } }
-      if (!s.v && d < 240 && (g.isle.state === 'ready' || !onIsle(s.x, s.z)) /* there is only sea bed before the island is built */ && !g.races.active && !g.fleet.list.some((v) => dist2(v.pos.x, v.pos.z, s.x, s.z) < 6)) { s.v = g.fleet.spawnAt(s.def, s.x, s.z, s.yaw, s.paint); if (s.owned) this.bind(s.v, s.owned); }
+      if (!s.v && d < 240 && (g.isle.state === 'ready' || !onIsle(s.x, s.z)) /* there is only sea bed before the island is built */ && (!inHal(s.x, s.z) || g.resort.isle === 'ready') && !g.races.active && !g.fleet.list.some((v) => dist2(v.pos.x, v.pos.z, s.x, s.z) < (s.def === 'cycle' ? 1 : v.def.id === 'cycle' ? 3 : 6))) { s.v = g.fleet.spawnAt(s.def, s.x, s.z, s.yaw, s.paint); if (s.owned) this.bind(s.v, s.owned); }
     }
   }
 }

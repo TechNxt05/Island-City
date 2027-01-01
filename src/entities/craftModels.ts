@@ -2,6 +2,8 @@ import { Geo, GLASS, PAINT, hex, type RGB } from '../gfx/geo';
 import { attitude } from '../physics/craft';
 import type { Part } from '../gfx/geo';
 import type { Ride } from './rig';
+import { CYCLE } from './funCars';
+import { bar } from '../resort/kit';
 
 const W: RGB = [240, 241, 245], G: RGB = [96, 98, 110], K: RGB = [44, 45, 52], S: RGB = [176, 180, 190], GL: RGB = [120, 176, 236];
 const HP = Math.PI / 2, fwdCyl = attitude(0, -HP, 0); // cylinder pointing along +z
@@ -39,6 +41,7 @@ export const NAV: Record<string, Nav[]> = {
 };
 /** The simple shapes below are used only if the detailed models could not be downloaded. */
 export const BUILT: Record<string, Built> = {
+  cycle: CYCLE,
   streetbike: { build: bike({ fairing: false, high: false }), seat: [0, 0.62, -0.28], seatAnim: 'drive', open: true, ride: { hips: [0.97, -0.16], lean: 0.58, hand: [0.29, 1.1, 0.35], foot: [0.18, 0.5, -0.17] }, wheels: { r: 0.34, w: 0.09 } },
   sportbike: { build: bike({ fairing: true, high: false }), seat: [0, 0.62, -0.3], seatAnim: 'drive', open: true, ride: { hips: [0.98, -0.24], lean: 0.8, hand: [0.29, 1.1, 0.35], foot: [0.18, 0.5, -0.19] }, wheels: { r: 0.34, w: 0.12 } },
   dirtbike: { build: bike({ fairing: false, high: true }), seat: [0, 0.74, -0.28], seatAnim: 'drive', open: true, ride: { hips: [1.12, -0.16], lean: 0.58, hand: [0.29, 1.22, 0.35], foot: [0.18, 0.54, -0.15] }, wheels: { r: 0.36, w: 0.08 } },
@@ -63,6 +66,6 @@ export const BUILT: Record<string, Built> = {
     build: (g, c) => { g.ball(0, 1.4, 0, 1.35, 1.35, 3.6, c, { seg: 14, flag: PAINT }); g.box(0, 2.95, -0.2, 0.5, 0.6, 1, c, { taper: 0.75, flag: PAINT }); g.cyl(0.1, 3.5, 0.1, 0.07, 0.07, 1, G, { seg: 5 }); g.box(0.1, 4.45, 0.2, 0.08, 0.08, 0.18, G); g.ball(0, 1.6, 2.35, 0.9, 0.85, 1.05, GL, { seg: 10, flag: GLASS }); g.cyl(0, 1.4, -4, 0.75, 0.75, 0.5, G, { q: fwdCyl, seg: 12, caps: false }); for (const k of [-1, 1]) { g.box(k * 1.6, 1.4, -2.6, 0.7, 0.07, 0.4, G); g.box(k * 1.55, 1.2, 1.2, 0.5, 0.06, 0.3, G); g.ball(k * 0.8, 0.7, 2.7, 0.2, 0.2, 0.2, [255, 244, 200], { seg: 6 }); for (const z of [-1, 0.2]) g.cyl(k * 1.24 - 0.05, 1.6, z, 0.24, 0.24, 0.1, GL, { q: sideCyl, seg: 8, flag: GLASS }); } g.box(0, 1.4, -2.8, 0.07, 1.3, 0.35, G); },
   },
 };
-export function bikeWheel(r: number, w: number): (g: Geo) => void { return (g) => { g.cyl(-w / 2, 0, 0, r, r, w, K, { q: sideCyl, seg: 14 }); g.cyl(-w / 2 - 0.01, 0, 0, r * 0.62, r * 0.62, w + 0.02, S, { q: sideCyl, seg: 10 }); g.cyl(-w / 2 - 0.03, 0, 0, r * 0.18, r * 0.18, w + 0.06, G, { q: sideCyl, seg: 6 }); }; }
+export function bikeWheel(r: number, w: number): (g: Geo) => void { if (w < 0.06) return (g) => { /* a bicycle's: a thin tyre, a bright rim and spokes */ const at = (i: number, q: number) => { const a = (i / 28) * 6.2832; return { x: 0, y: Math.cos(a) * q, z: Math.sin(a) * q }; }; for (let i = 0; i < 28; i++) { bar(g, at(i, r - w / 2), at(i + 1, r - w / 2), w / 2, K, 7); bar(g, at(i, r - w - 0.008), at(i + 1, r - w - 0.008), w * 0.36, S, 6); } for (let i = 0; i < 14; i++) { const a = (i / 14) * 6.2832; g.cyl(0, 0, 0, 0.0035, 0.0035, r - 0.05, S, { seg: 4, q: attitude(0, -a, 0) }); } g.cyl(-0.05, 0, 0, 0.022, 0.022, 0.1, S, { q: sideCyl, seg: 8 }); }; return (g) => { g.cyl(-w / 2, 0, 0, r, r, w, K, { q: sideCyl, seg: 14 }); g.cyl(-w / 2 - 0.01, 0, 0, r * 0.62, r * 0.62, w + 0.02, S, { q: sideCyl, seg: 10 }); g.cyl(-w / 2 - 0.03, 0, 0, r * 0.18, r * 0.18, w + 0.06, G, { q: sideCyl, seg: 6 }); }; }
 export const paintOf = (h: string): RGB => hex(h);
 export type { Part };
