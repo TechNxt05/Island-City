@@ -29,6 +29,7 @@ export function tourOf(ids: IsleId[]) { const w: V2[] = []; let a: IsleId = 'mai
 
 const CLEAR = 45, HIGH = 130, CLIMB = 620;
 /** A flight between two piers: off the water, in a wide curve over the sights, and down onto the water again. */
+/** How far it runs on along the water after touching down, beyond the least. */ const SKIM = 55;
 export class Flight extends Course {
   private h: number[] = [];
   /** The lowest it ever comes over dry land. */ low = 999;
@@ -40,7 +41,7 @@ export class Flight extends Course {
     /* a short hop takes the long way round, for the view */ const hop = (k: number): V2[] => { const nx = (dz / L) * k, nz = (-dx / L) * k; return [a, { x: a.x + nx * 0.8, z: a.z + nz * 0.8 }, { x: (a.x + b.x) / 2 + nx * 1.25, z: (a.z + b.z) / 2 + nz * 1.25 }, { x: b.x + nx * 0.8, z: b.z + nz * 0.8 }, b]; }, dry = (q: V2[]) => { const c = new Course(q, 16); let n = 0; for (let s = 0; s < 330; s += 10) for (const p of [c.at(s), c.at(c.length - s)]) if (landAt(p.x, p.z) > -1 || moored(p.x, p.z)) n++; return n; }, e = hop(560), o = hop(-560);
     super(L < 900 ? (dry(e) < dry(o) ? e : o) : w.length < 2 ? [a, b] : bySea ? w : [a, lead(a, w[1]), lead(b, w[w.length - 2]), b], 16);
     const n = Math.ceil(this.length / 20), need: number[] = []; for (let i = 0; i <= n; i++) { let g = -99; const p = this.at(i * 20); for (const [x, z] of [[0, 0], [30, 0], [-30, 0], [0, 30], [0, -30]]) g = Math.max(g, landAt(p.x + x, p.z + z)); need.push(g > -1 ? g + CLEAR : 0); }
-    const run = Math.min(CLIMB, this.length * 0.4); for (let i = 0; i <= n; i++) { const s = Math.min(i * 20, this.length), up = HIGH * smooth(run * 0.18, run, s) * smooth(run * 0.12, run, this.length - s); let m = up; for (let k = 0; k <= n; k++) m = Math.max(m, need[k] * (1 - smooth(0, 640, Math.abs(k - i) * 20))); this.h.push(m * smooth(run * 0.1, run * 0.45, s) * smooth(run * 0.06, run * 0.4, this.length - s)); }
+    const run = Math.min(CLIMB, this.length * 0.4); for (let i = 0; i <= n; i++) { const s = Math.min(i * 20, this.length), up = HIGH * smooth(run * 0.18, run, s) * smooth(run * 0.12, run, this.length - s); let m = up; for (let k = 0; k <= n; k++) m = Math.max(m, need[k] * (1 - smooth(0, 640, Math.abs(k - i) * 20))); this.h.push(m * smooth(run * 0.1, run * 0.45, s) * smooth(run * 0.06 + SKIM, run * 0.4 + SKIM, this.length - s)); }
     const H = this.h, C = 9.5; for (let i = 1; i <= n; i++) { H[i] = Math.min(H[i], H[i - 1] + C); H[n - i] = Math.min(H[n - i], H[n - i + 1] + C); }
     for (let i = 0; i <= n; i++) if (need[i]) this.low = Math.min(this.low, H[i] - need[i] + CLEAR);
   }

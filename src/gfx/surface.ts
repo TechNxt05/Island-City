@@ -351,7 +351,7 @@ up=.35+.65*vnoise(vPositionW.xz*1.3+vPositionW.y);
 lay*=.25+.6*vnoise(vPositionW.xz*vec2(.5,.5));
 #endif
 #ifdef TONED
-lay*=.35;
+/* cars: a ragged white layer on the roof and bonnet, which goes along with them */ { float sn=vnoise(vLocal.xz*2.3)*.6+vnoise(vLocal.xz*7.)*.25; lay=smoothstep(.05,.42,cov_*1.02-sn*.75-.12)*smoothstep(.80,.95,up)*.92; }
 #endif
 #ifdef K_WORLD
  if(surf==29&&alpineAt(vPositionW.xz)>.3){ /* the lake freezes: blue-white ice, cracks, and snow blown across it */ float ic=smoothstep(-6.5,-9.5,eSnow.w-72.); vec2 q=vPositionW.xz; float cr=1.-smoothstep(.0,.045,abs(vnoise(q*.22+vnoise(q*.6)*.9)-.5)),c2=1.-smoothstep(.0,.03,abs(vnoise(q*.8+9.+vnoise(q*1.7))-.5)),sn=smoothstep(.52,.78,vnoise(q*vec2(.10,.17)+3.)+vnoise(q*.9)*.2); baseColor.rgb=mix(baseColor.rgb,mix(vec3(.50,.68,.78)*(.86+.2*vnoise(q*.4))+vec3(.22)*cr+vec3(.10)*c2*(1.-smoothstep(10.,45.,eyeD)),vec3(.90,.94,.99),sn*.8),ic); normalW=normalize(mix(normalW,vec3(0.,1.,0.),ic*.9)); gloss=mix(gloss,.55*(1.-sn),ic); rough=mix(rough,.22+.4*sn,ic); iced_=ic; }
