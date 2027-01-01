@@ -1,0 +1,146 @@
+{
+ "size": [
+  1080,
+  1920
+ ],
+ "bpm": 112,
+ "crf": 20,
+ "shots": [
+  {
+   "clip": "dragon",
+   "bars": 2,
+   "energy": 2,
+   "place": "roar",
+   "text": "This game runs in a web browser",
+   "open": 0
+  },
+  {
+   "clip": "grandprix",
+   "bars": 1,
+   "energy": 4,
+   "place": "race",
+   "text": "No download"
+  },
+  {
+   "clip": "jet",
+   "bars": 1,
+   "energy": 4,
+   "place": "fast",
+   "text": "No install"
+  },
+  {
+   "clip": "sunset",
+   "bars": 1,
+   "energy": 3,
+   "place": "sea",
+   "text": "Just open a link"
+  },
+  {
+   "clip": "drift",
+   "bars": 1,
+   "energy": 4,
+   "place": "race",
+   "text": "Drift it"
+  },
+  {
+   "clip": "skydive",
+   "bars": 1,
+   "energy": 4,
+   "place": "fast",
+   "text": "Jump from 1,100 m"
+  },
+  {
+   "clip": "surf",
+   "bars": 1,
+   "energy": 4,
+   "place": "sea",
+   "text": "Catch a wave"
+  },
+  {
+   "clip": "ski",
+   "bars": 1,
+   "energy": 4,
+   "place": "wind",
+   "text": "Ski down Mount Alba"
+  },
+  {
+   "clip": "castle",
+   "bars": 2,
+   "energy": 2,
+   "place": "birds",
+   "text": "Then visit seven islands"
+  },
+  {
+   "clip": "coaster", "from": 1.5,
+   "bars": 1,
+   "energy": 4,
+   "place": "fast",
+   "text": "Ride the coaster"
+  },
+  {
+   "clip": "dragonride",
+   "bars": 1,
+   "energy": 4,
+   "place": "roar",
+   "text": "Ride a dragon"
+  },
+  {
+   "clip": "tiko",
+   "bars": 1,
+   "energy": 3,
+   "place": "crowd",
+   "text": "Make a friend"
+  },
+  {
+   "clip": "broom",
+   "bars": 1,
+   "energy": 4,
+   "place": "fast",
+   "text": "Fly a broom"
+  },
+  {
+   "clip": "gondola",
+   "bars": 1,
+   "energy": 1,
+   "place": "sea",
+   "text": "Slow down a little"
+  },
+  {
+   "clip": "sylvara",
+   "bars": 1,
+   "energy": 1,
+   "place": "birds",
+   "text": "Breathe"
+  },
+  {
+   "clip": "rex",
+   "bars": 2,
+   "energy": 4,
+   "place": "roar",
+   "text": "Now run"
+  },
+  {
+   "clip": "neon",
+   "bars": 1,
+   "energy": 3,
+   "place": "town",
+   "text": "Stay out late"
+  },
+  {
+   "clip": "castlenight",
+   "bars": 1,
+   "energy": 3,
+   "place": "fire",
+   "text": "Watch the sky"
+  },
+  {
+   "clip": "sunrise",
+   "bars": 2,
+   "energy": 1,
+   "place": "sea",
+   "title": "ISLAND|CITY",
+   "sub": "Play it free|island-city.vercel.app",
+   "close": 1
+  }
+ ]
+}

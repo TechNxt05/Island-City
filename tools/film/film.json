@@ -1,0 +1,427 @@
+{
+ "size": [
+  1920,
+  1080
+ ],
+ "bpm": 104,
+ "crf": 21,
+ "shots": [
+  {
+   "clip": "sunrise",
+   "bars": 3,
+   "energy": 0,
+   "place": "sea",
+   "title": "ISLAND CITY",
+   "sub": "One city. Seven islands. All of it in a web browser.",
+   "open": 1
+  },
+  {
+   "clip": "alba",
+   "bars": 3,
+   "energy": 1,
+   "place": "wind",
+   "text": "Mount Alba",
+   "note": "Snow on the summit, a village at its foot"
+  },
+  {
+   "clip": "lake",
+   "bars": 3,
+   "energy": 1,
+   "place": "birds",
+   "text": "Mirror Lake",
+   "note": "Frozen in winter, a mirror in summer"
+  },
+  {
+   "clip": "cityday",
+   "bars": 3,
+   "energy": 3,
+   "place": "town",
+   "text": "Good morning, Island City",
+   "note": "Every street is open from the start",
+   "chapter": "The city"
+  },
+  {
+   "clip": "avenue",
+   "bars": 3,
+   "energy": 3,
+   "place": "town",
+   "text": "Auberon Avenue",
+   "note": "Wide pavements, cafés and an iron tower"
+  },
+  {
+   "clip": "drive",
+   "bars": 3,
+   "energy": 3,
+   "place": "engine",
+   "text": "Take any car for a drive",
+   "note": "Or buy one and keep it in your garage"
+  },
+  {
+   "clip": "coast",
+   "bars": 3,
+   "energy": 3,
+   "place": "engine",
+   "text": "The ring road",
+   "note": "Once around the whole island"
+  },
+  {
+   "clip": "drift",
+   "bars": 3,
+   "energy": 4,
+   "place": "race",
+   "text": "Handbrake turns",
+   "note": "Full lock, full throttle and plenty of smoke",
+   "chapter": "Race day"
+  },
+  {
+   "clip": "grandprix",
+   "bars": 3,
+   "energy": 4,
+   "place": "race",
+   "text": "Island Grand Prix",
+   "note": "Four laps, five rivals"
+  },
+  {
+   "clip": "surf",
+   "bars": 3,
+   "energy": 3,
+   "place": "sea",
+   "text": "Surfing",
+   "note": "Stay just ahead of the breaking wave",
+   "chapter": "The sea"
+  },
+  {
+   "clip": "dive",
+   "bars": 3,
+   "energy": 1,
+   "place": "deep",
+   "text": "Scuba diving",
+   "note": "Coral and shoals of fish below the surface"
+  },
+  {
+   "clip": "jetski",
+   "bars": 3,
+   "energy": 3,
+   "place": "fast",
+   "text": "Jet ski course",
+   "note": "Twelve gates and two ramps"
+  },
+  {
+   "clip": "beachwalk",
+   "bars": 3,
+   "energy": 1,
+   "place": "sea",
+   "text": "Or just walk along the beach",
+   "note": "Nobody is in a hurry here"
+  },
+  {
+   "clip": "skydive",
+   "bars": 3,
+   "energy": 4,
+   "place": "fast",
+   "text": "Skydiving",
+   "note": "A jump from 1,100 metres",
+   "chapter": "The sky"
+  },
+  {
+   "clip": "paraglide",
+   "bars": 3,
+   "energy": 3,
+   "place": "wind",
+   "text": "Paragliding",
+   "note": "From the top of Mount Ember"
+  },
+  {
+   "clip": "jet",
+   "bars": 3,
+   "energy": 3,
+   "place": "fast",
+   "text": "Fly your own jet",
+   "note": "Over the city and out to sea"
+  },
+  {
+   "clip": "ski",
+   "bars": 3,
+   "energy": 4,
+   "place": "wind",
+   "text": "The Alba run",
+   "note": "From the top station down to the village",
+   "chapter": "The snow"
+  },
+  {
+   "clip": "skate",
+   "bars": 3,
+   "energy": 3,
+   "place": "wind",
+   "text": "Skating on Mirror Lake",
+   "note": "When winter freezes it hard"
+  },
+  {
+   "clip": "snowman",
+   "bars": 3,
+   "energy": 1,
+   "place": "birds",
+   "text": "Build a snowman",
+   "note": "Three snowballs, rolled by you"
+  },
+  {
+   "clip": "cricket",
+   "bars": 3,
+   "energy": 3,
+   "place": "crowd",
+   "text": "Cricket",
+   "note": "Time the swing and aim for the gaps",
+   "chapter": "Match day"
+  },
+  {
+   "clip": "tennis",
+   "bars": 3,
+   "energy": 3,
+   "place": "crowd",
+   "text": "Tennis",
+   "note": "A match on Centre Court"
+  },
+  {
+   "clip": "airport",
+   "bars": 3,
+   "energy": 2,
+   "place": "fast",
+   "text": "The airport runs to a timetable",
+   "note": "There is a runway on every island",
+   "chapter": "Setting off"
+  },
+  {
+   "clip": "ship",
+   "bars": 3,
+   "energy": 1,
+   "place": "sea",
+   "text": "Or go by sea",
+   "note": "The cruise ship Aurelia"
+  },
+  {
+   "clip": "castle",
+   "bars": 3,
+   "energy": 3,
+   "place": "birds",
+   "text": "Halcyon Isle",
+   "note": "Four parks around one castle",
+   "chapter": "Halcyon Isle"
+  },
+  {
+   "clip": "tales",
+   "bars": 3,
+   "energy": 1,
+   "place": "birds",
+   "text": "Meet people from the old tales",
+   "note": "Cinderella, in our own design"
+  },
+  {
+   "clip": "tiko",
+   "bars": 3,
+   "energy": 2,
+   "place": "crowd",
+   "text": "Say hello to Tiko",
+   "note": "A pocket robot with a few useful gadgets"
+  },
+  {
+   "clip": "coaster",
+   "bars": 3,
+   "energy": 4,
+   "place": "fast",
+   "text": "Starchaser",
+   "note": "A 40 metre drop, a loop and a spiral"
+  },
+  {
+   "clip": "dragon",
+   "bars": 3,
+   "energy": 3,
+   "place": "roar",
+   "text": "Dragons rule this sky",
+   "note": "Four of them, and they breathe fire"
+  },
+  {
+   "clip": "dragonride",
+   "bars": 3,
+   "energy": 4,
+   "place": "fast",
+   "text": "You can ride one",
+   "note": "Up and around the crown of the castle"
+  },
+  {
+   "clip": "castlenight",
+   "bars": 3,
+   "energy": 1,
+   "place": "fire",
+   "text": "Every night ends like this"
+  },
+  {
+   "clip": "veyra",
+   "bars": 3,
+   "energy": 3,
+   "place": "wind",
+   "text": "Mount Serac",
+   "note": "Snow above a green valley",
+   "chapter": "Veyra Island"
+  },
+  {
+   "clip": "sled",
+   "bars": 3,
+   "energy": 4,
+   "place": "fast",
+   "text": "Serac Sled Run",
+   "note": "From the snow down to the meadow"
+  },
+  {
+   "clip": "zip",
+   "bars": 3,
+   "energy": 4,
+   "place": "fast",
+   "text": "Fern Ledge Zip Line",
+   "note": "Off the cliff and down to the beach"
+  },
+  {
+   "clip": "pearl",
+   "bars": 3,
+   "energy": 1,
+   "place": "sea",
+   "text": "Pearl Sands",
+   "note": "White sand and clear water"
+  },
+  {
+   "clip": "sylvara",
+   "bars": 3,
+   "energy": 2,
+   "place": "birds",
+   "text": "Waterfalls and deep forest",
+   "chapter": "Sylvara"
+  },
+  {
+   "clip": "petal",
+   "bars": 3,
+   "energy": 1,
+   "place": "birds",
+   "text": "Petal Pond",
+   "note": "Cherry trees that bloom in spring"
+  },
+  {
+   "clip": "animals",
+   "bars": 3,
+   "energy": 2,
+   "place": "birds",
+   "text": "Wildheart Sanctuary",
+   "note": "Elephants, giraffes, zebras and lions, all free"
+  },
+  {
+   "clip": "gondola",
+   "bars": 3,
+   "energy": 1,
+   "place": "sea",
+   "text": "Through the canals by gondola",
+   "chapter": "The Lantern Isles"
+  },
+  {
+   "clip": "palace",
+   "bars": 3,
+   "energy": 2,
+   "place": "birds",
+   "text": "Sunstone Palace",
+   "note": "A city of rose stone"
+  },
+  {
+   "clip": "mahal",
+   "bars": 3,
+   "energy": 1,
+   "place": "night",
+   "text": "Moonrise Mahal",
+   "note": "White marble at dusk"
+  },
+  {
+   "clip": "skyhold",
+   "bars": 3,
+   "energy": 3,
+   "place": "wind",
+   "text": "Skyhold",
+   "note": "It never touches the ground",
+   "chapter": "Mirabilia"
+  },
+  {
+   "clip": "pyramid",
+   "bars": 3,
+   "energy": 3,
+   "place": "wind",
+   "text": "Pyramid of the Sun King",
+   "note": "A hundred steps to the top"
+  },
+  {
+   "clip": "broom",
+   "bars": 3,
+   "energy": 4,
+   "place": "fast",
+   "text": "Broom flight",
+   "note": "Out over the water from Thornwick"
+  },
+  {
+   "clip": "thornwick",
+   "bars": 3,
+   "energy": 1,
+   "place": "night",
+   "text": "Thornwick Castle",
+   "note": "Mind the moving staircases"
+  },
+  {
+   "clip": "herd",
+   "bars": 3,
+   "energy": 2,
+   "place": "birds",
+   "text": "The giants come first",
+   "chapter": "Dino Island"
+  },
+  {
+   "clip": "rex",
+   "bars": 3,
+   "energy": 4,
+   "place": "roar",
+   "text": "Then the one you run from"
+  },
+  {
+   "clip": "palacehome",
+   "bars": 3,
+   "energy": 3,
+   "place": "birds",
+   "text": "Crown Palace",
+   "note": "One of six villas you can own",
+   "chapter": "Home again"
+  },
+  {
+   "clip": "neon",
+   "bars": 3,
+   "energy": 3,
+   "place": "town",
+   "text": "Kaleido Row in the rain"
+  },
+  {
+   "clip": "club",
+   "bars": 3,
+   "energy": 4,
+   "place": "crowd",
+   "text": "Club Neon",
+   "note": "Ask somebody to dance"
+  },
+  {
+   "clip": "citynight",
+   "bars": 3,
+   "energy": 1,
+   "place": "night",
+   "text": "Good night, Island City"
+  },
+  {
+   "clip": "sunset",
+   "bars": 3,
+   "energy": 0,
+   "place": "sea",
+   "title": "ISLAND CITY",
+   "sub": "Free to play in your browser|island-city.vercel.app",
+   "close": 1
+  }
+ ]
+}

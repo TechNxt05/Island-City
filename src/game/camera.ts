@@ -27,6 +27,7 @@ export class CameraRig {
   /** Widens the view for a moment. */
   punch(n: number) { if (this.action && !this.comfort.steady && !this.eyes) this.wide = Math.min(0.22, this.wide + n); }
   kick(n: number) { this.shake = Math.min(1, this.shake + n); }
+  /** The water round a swimmer: its level, and whether they are below it. */ lid: { y: number; under: boolean } | null = null;
   cut() { this.snap = true; this.film = null; }
 
   /** Which view applies: sports and trains have their own, and aiming needs a view that shows what is ahead. */
@@ -51,7 +52,7 @@ export class CameraRig {
   /** Leans the picture. The engine only renews its idea of "up" when the lean changes, which left the horizon crooked after a lean, so it is set here every time. */
   private level(roll: number, yaw: number) { const s = -Math.sin(roll); this.cam.upVector.set(s * Math.cos(yaw), Math.cos(roll), -s * Math.sin(yaw)); }
   /** Points the camera along the present heading and height angle, from a place. */
-  private put(e: V3, roll: number, fov: number, pitch = this.pitch, yaw = this.yaw) { const p = Math.cos(pitch); this.eye = e; this.cam.position.set(e.x, e.y, e.z); this.cam.setTarget(new Vector3(e.x + Math.sin(yaw) * p, e.y - Math.sin(pitch), e.z + Math.cos(yaw) * p)); this.level(roll, yaw); this.cam.fov = fov * this.comfort.width; }
+  private put(e: V3, roll: number, fov: number, pitch = this.pitch, yaw = this.yaw) { const p = Math.cos(pitch), q = this.lid; if (q) e = { ...e, y: q.under ? Math.min(e.y, q.y - 0.22) : Math.max(e.y, q.y + 0.16) }; this.eye = e; this.cam.position.set(e.x, e.y, e.z); this.cam.setTarget(new Vector3(e.x + Math.sin(yaw) * p, e.y - Math.sin(pitch), e.z + Math.cos(yaw) * p)); this.level(roll, yaw); this.cam.fov = fov * this.comfort.width; }
   private jolt(c: Comfort) { const s = this.shake * this.shake * 0.5 * c.shake; return () => (Math.random() - 0.5) * s; }
 
   /** Through the player's own eyes on foot. The height is smoothed so that steps and kerbs do not jolt. */
@@ -104,7 +105,7 @@ export class CameraRig {
     const cp = Math.cos(this.pitch), d = { x: -Math.sin(this.yaw) * cp, y: Math.sin(this.pitch), z: -Math.cos(this.yaw) * cp }, max = this.room(d, want);
     // Closer at once when something is in the way, further away again only after it has been clear for a moment.
     this.clear = max < this.dist - 0.05 ? 0 : this.clear + dt; this.dist = this.snap ? max : max < this.dist ? lerp(this.dist, max, damp(this.dist > this.hard ? 26 : 9, dt)) : lerp(this.dist, max, damp(this.clear > 0.35 ? 4 : 0.6, dt)); const r = this.jolt(c);
-    this.eye = { x: this.focus.x + d.x * this.dist + r(), y: Math.max(this.focus.y + d.y * this.dist + r(), floor + 0.35, q ? q.min : -999), z: this.focus.z + d.z * this.dist + r() }; this.cam.position.set(this.eye.x, this.eye.y, this.eye.z); this.cam.setTarget(this.focus.clone());
+    this.eye = { x: this.focus.x + d.x * this.dist + r(), y: Math.max(this.focus.y + d.y * this.dist + r(), floor + 0.35, q ? q.min : -999), z: this.focus.z + d.z * this.dist + r() }; { const l = this.lid; if (l) this.eye.y = l.under ? clamp(this.focus.y + d.y * this.dist, target.y + 0.3, l.y - 0.22) : Math.max(this.eye.y, l.y + 0.3); } this.cam.position.set(this.eye.x, this.eye.y, this.eye.z); this.cam.setTarget(this.focus.clone());
     this.fov = lerp(this.fov, 0.95 - this.over * 0.2 + (lively ? clamp(speed / 75, 0, 1) * 0.16 + low * 0.14 : 0), damp(this.aim ? 12 : 2.4, dt)); this.cam.fov = (this.fov + this.wide) * this.comfort.width; this.level(this.bank, this.yaw);
   }
   private railed: number | null = null; private off = 0; /** Distance at which the view would really go through a wall. */ private hard = 99;

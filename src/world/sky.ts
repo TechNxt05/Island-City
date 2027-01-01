@@ -75,7 +75,7 @@ export class Sky {
   hour = 10; night = 0; wet = 0; weather: Weather = 'clear';
   /** Game hours per real second: a full day lasts 24 minutes. */
   rate = 1 / 60;
-  sun: DirectionalLight; hemi: HemisphericLight; fog = new Color3(); dir = new Vector3(); underwater = false; /** Lamplight round somebody in a hall under the sea, from 0 to 1. */ hall = 0; /** Even light for rooms. */ indoor = false; /** Brightness of the room, and whether it is the club. */ lamps = 1; club = false;
+  sun: DirectionalLight; hemi: HemisphericLight; fog = new Color3(); dir = new Vector3(); underwater = false; /** That water is a pool or a lake, clear and shallow. */ basin = false; /** Lamplight round somebody in a hall under the sea, from 0 to 1. */ hall = 0; /** Even light for rooms. */ indoor = false; /** Brightness of the room, and whether it is the club. */ lamps = 1; club = false;
   /** Height of the room's floor above the lowest one, in metres. */
   storey = 0;
   /** A fresh wind on cloudy days, for the sea. */ get breeze() { return clamp((this.cloud - 0.45) * 2.5, 0, 1); }
@@ -126,7 +126,7 @@ export class Sky {
     this.hemi.intensity = ai * 1.18 * (1 - gray * 0.15); this.hemi.diffuse = Color3.Lerp(new Color3(1, 1, 1), H, 0.35); this.hemi.groundColor = Color3.Lerp(new Color3(0.42, 0.42, 0.46), H, 0.25).scale(1.05);
     this.hemi.intensity *= 1 + this.bolt.y * 0.9;
     if (this.indoor) { this.hemi.intensity = 0.92 * this.lamps; this.sun.intensity = 0; this.hemi.diffuse = new Color3(1, 0.98, 0.94); }
-    if (this.underwater) { const k = 1 - this.night * (0.8 - this.hall * 0.45); if (this.hall) { this.hemi.intensity = Math.max(this.hemi.intensity, 0.95 * this.hall); this.hemi.diffuse = new Color3(1, 0.95, 0.92); } const deep = clamp(1 + (eye.y + 3) / 45, 0.35, 1) * k; this.fog.set(0.025 * k, 0.3 * deep, 0.42 * deep); this.scene.fogStart = 0; this.scene.fogEnd = 120; }
+    if (this.underwater) { const k = 1 - this.night * (0.8 - this.hall * 0.45); if (this.hall) { this.hemi.intensity = Math.max(this.hemi.intensity, 0.95 * this.hall); this.hemi.diffuse = new Color3(1, 0.95, 0.92); } const deep = clamp(1 + (eye.y + 3) / 45, 0.35, 1) * k; this.fog.set(0.025 * k, 0.3 * deep, 0.42 * deep); this.scene.fogStart = 0; this.scene.fogEnd = 120; if (this.basin) { this.fog.set(0.10 + 0.14 * k, 0.16 + 0.46 * k, 0.24 + 0.46 * k); this.scene.fogEnd = 64; } }
     else { /* from up high the air is clearer, and distance turns blue instead of grey */ const up = smooth(45, 260, eye.y) * (1 - this.haze) * (1 - this.rainT); this.fog.copyFrom(Color3.Lerp(H, new Color3(H.r * 0.8, H.g * 0.92, H.b * 1.04), up * (1 - this.night))); this.scene.fogStart = this.viewDist * lerp(lerp(0.35, 0.55, up), 0.1, Math.max(this.rainT, this.haze)); this.scene.fogEnd = this.viewDist * (1 + up * 0.45) * lerp(1, 0.62, this.rainT) * lerp(1, 0.42, this.haze); }
     this.scene.fogColor.copyFrom(this.fog);
     const m = this.mat; m.setVector3('eye', new Vector3(eye.x, eye.y, eye.z)); m.setColor3('top', this.underwater ? this.fog : T); m.setColor3('hor', this.underwater ? this.fog : H);

@@ -158,5 +158,9 @@ export class Vehicle {
     for (const r of this.rotors) if (r.blur) { const on = spin > 0.45; if (r.m.isEnabled() !== on) r.m.setEnabled(on); } if (spin > 0.01) for (const r of this.rotors) { r.a += r.rate * spin * dt; Quaternion.RotationAxisToRef(r.axis, r.a, r.m.rotationQuaternion!); }
   }
   setVisible(v: boolean) { this.root.setEnabled(v); }
-  dispose() { for (const m of this.all()) this.bank.release(m); this.phys.dispose(); this.bodyNode.dispose(); this.root.dispose(); this.dead = true; void this.scene; }
+  /** Taken out of the world. Whoever still remembers it can go on asking where it was: reading a body that has been removed would stop the whole physics engine. */ gone = false;
+  dispose() {
+    if (this.gone) return; this.gone = true; const b = this.phys.body, at = { ...b.translation() }, q = { ...b.rotation() }, mass = b.mass(), zero = () => ({ x: 0, y: 0, z: 0 }), ask: Record<string, unknown> = { handle: -1, translation: () => ({ ...at }), rotation: () => ({ ...q }), linvel: zero, angvel: zero, mass: () => mass, isSleeping: () => true };
+    for (const m of this.all()) this.bank.release(m); this.phys.dispose(); (this.phys as { body: unknown }).body = new Proxy(ask, { get: (t, k) => (k in t ? t[k as string] : () => undefined) }); this.bodyNode.dispose(); this.root.dispose(); this.dead = true; void this.scene;
+  }
 }

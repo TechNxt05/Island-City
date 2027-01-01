@@ -38,9 +38,9 @@ export class Traffic {
   update(dt: number) {
     const g = this.g, f = g.focus, max = Math.round(g.preset.traffic * this.density); this.timer -= dt;
     if (this.timer <= 0) { this.timer = 0.25; const high = g.camera.eye.y > 90; if (this.cars.length < (high ? max * 0.6 : max)) this.spawn(this.cars.length < 3 ? 50 : 90, 250); if (this.parked.length < g.preset.traffic * this.density) this.park(); }
-    for (const v of [...this.parked]) if (!v.keep && dist2(v.pos.x, v.pos.z, f.x, f.z) > 250) { this.parked = this.parked.filter((p) => p !== v); for (const [k, q] of this.usedSpots) if (q === v) this.usedSpots.delete(k); g.fleet.remove(v); }
+    for (const v of [...this.parked]) if (v.gone || (!v.keep && dist2(v.pos.x, v.pos.z, f.x, f.z) > 250)) { /* a mission or a race may have cleared it away */ this.parked = this.parked.filter((p) => p !== v); for (const [k, q] of this.usedSpots) if (q === v) this.usedSpots.delete(k); g.fleet.remove(v); }
     for (const c of [...this.cars]) {
-      const v = c.v, p = v.pos, d = dist2(p.x, p.z, f.x, f.z); if (v.dead || v.health <= 0 || v.driver !== 'traffic') { this.cars.splice(this.cars.indexOf(c), 1); if (v.driver === 'traffic') v.driver = 'none'; continue; } if (d > 330 || (d > 130 && c.jam > 12 && !g.inView(p.x, p.z)) || p.y < 0) { this.cars.splice(this.cars.indexOf(c), 1); g.fleet.remove(v); continue; }
+      const v = c.v, p = v.pos, d = dist2(p.x, p.z, f.x, f.z); if (v.gone || v.dead || v.health <= 0 || v.driver !== 'traffic') { this.cars.splice(this.cars.indexOf(c), 1); if (v.driver === 'traffic') v.driver = 'none'; continue; } if (d > 330 || (d > 130 && c.jam > 12 && !g.inView(p.x, p.z)) || p.y < 0) { this.cars.splice(this.cars.indexOf(c), 1); g.fleet.remove(v); continue; }
       this.think(c, dt);
     }
     // Left behind wrecks and stolen cars fade once far away.

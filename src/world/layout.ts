@@ -216,6 +216,8 @@ export const poolAt = (x: number, y: number, z: number) => /* dry under the glas
 const POOLS = [...HOMES.map((h) => ({ ...homePool(h), y: h.y })), CLUB, ...HAL_POOLS.map((p) => ({ ...hal(p.x, p.z), hx: p.hx, hz: p.hz, y: p.floor, top: p.top + 0.18 })), { ...aboard(SHIP_POOL.u, SHIP_POOL.v), hx: SHIP_POOL.hu, hz: SHIP_POOL.hv, y: SHIP.top, top: SHIP_POOL.top }];
 const homeWater = (x: number, y: number, z: number) => { for (const p of POOLS) { if (Math.abs(x - p.x) < p.hx && Math.abs(z - p.z) < p.hz && y > p.y - 1 && y < p.top + 3) return p.top - 0.18 + (inHal(x, z) ? lifted(x - HAL.x, z - HAL.z) : 0); } return null; };
 
+/** Pools with clear water one can swim in, where they stand in the world: middle, half sizes, floor and rim. The one on the ship goes wherever it sails, so it has its own. */
+export const BASINS: { x: number; z: number; hx: number; hz: number; y: number; top: number; waves?: boolean }[] = [...HOMES.map((h) => ({ ...homePool(h), y: h.y + 0.17 })), { x: CLUB.x, z: CLUB.z, hx: CLUB.hx, hz: CLUB.hz, top: CLUB.top, y: CLUB.y + 0.11 }, { x: ROOF.x + ROOF.pool.x, z: ROOF.z + ROOF.pool.z, hx: ROOF.pool.hx, hz: ROOF.pool.hz, y: ROOF.y - 2.2, top: ROOF.y }, ...HAL_POOLS.map((p) => ({ ...hal(p.x, p.z), hx: p.hx, hz: p.hz, y: p.floor, top: p.top + 0.18, waves: p.id === 'waves' }))];
 /** Stunt ramps. Yaw is the direction of travel. */
 export const JUMPS = [{ x: -300, z: 730, yaw: HP }, { x: 118, z: 735, yaw: -HP }, { x: -590, z: 460, yaw: Math.PI }, { x: 640, z: 555, yaw: -HP }, { x: 405, z: 300, yaw: -HP }, { x: -400, z: 250, yaw: 0 }];
 /** Hidden gems. Those with y sit on the sea floor or up high. */
