@@ -48,6 +48,6 @@ describe('Tideglass Harbour and the parade', () => {
   it('keeps the parade on the paving, round the globe', () => { for (const p of track(PARADE_PTS, false, 0).pts) { for (const s of [-1.9, 1.9]) expect(paved(p.x + s, p.z), `${p.x.toFixed(0)},${p.z.toFixed(0)}`).toBe(true); expect(Math.hypot(p.x, p.z + 20)).toBeGreaterThan(11.4); } for (const [f, a, e] of PARADE.riders) { expect(f).toBeLessThan(4); expect(Math.abs(a)).toBeLessThan(1.5); expect(Math.abs(e)).toBeLessThan(2.6); } });
 });
 describe('the characters', () => {
-  it('are six, each with something to say and dry feet', () => { expect(new Set(MASCOTS.map((m) => m.name)).size).toBe(6); for (const m of MASCOTS) { expect(m.lines.length).toBeGreaterThan(2); for (const [x, z] of m.way) { expect(inPool(x, z), m.name).toBeNull(); expect(halGround(x, z).h, `${m.name} ${x},${z}`).toBeGreaterThan(3); } } });
+  it('are nine, each with something to say and dry feet', () => { expect(new Set(MASCOTS.map((m) => m.name)).size).toBe(9); for (const m of MASCOTS) { expect(m.lines.length).toBeGreaterThan(2); for (const [x, z] of m.way) { expect(inPool(x, z), m.name).toBeNull(); expect(halGround(x, z).h, `${m.name} ${x},${z}`).toBeGreaterThan(3); } } });
   it('are remembered in the save, and old saves still load', () => { expect(State.repair({ money: 5 } as never).fun).toEqual([]); expect(State.repair({ fun: ['meet:fenn', 4, 'ride:wheel'] } as never).fun).toEqual(['meet:fenn', 'ride:wheel']); });
 });

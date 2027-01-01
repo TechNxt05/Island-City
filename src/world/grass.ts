@@ -3,6 +3,7 @@ import type { Mats } from '../gfx/materials';
 import { LEAF, LeafGeo } from '../gfx/leaves';
 import { clump } from './flora';
 import { brookAt } from './layout';
+import { sandy } from './ground';
 import { heightAt, slopeAt, surfaceAt } from './terrain';
 import { grassAt } from '../lands/lands';
 import { fbm, noise, rng } from '../core/math';
@@ -20,7 +21,7 @@ export class Grass {
   }
   private fill(s: number, i: number, j: number) {
     const r = rng(Math.abs(i * 7349 + j * 9151) + 3), g = this.geo, first = s * EACH * CARDS, end = first + EACH * CARDS, all = g.n; g.n = first; const x0 = i * CELL, z0 = j * CELL, mx = x0 + CELL / 2, mz = z0 + CELL / 2, field = fbm(mx / 40 + 9, mz / 40, 2), steep = slopeAt(mx, mz) > 0.62, alp = Math.hypot(mx - 325, mz + 680) < 150, land = Math.abs(mx) > 1030 || Math.abs(mz) > 1030; let kind: { cell: number; h: number } | null = null;
-    for (let q = 0; q < EACH && !steep; q++) { const x = x0 + r() * CELL, z = z0 + r() * CELL, y = heightAt(x, z); if (y < 4.4 || y > 62 || surfaceAt(x, z) || (land && !(kind = grassAt(x, z, r))) || !this.open(x, z) || (alp && (brookAt(x, z)?.d ?? 99) < 4.6)) continue; const meadow = field > 0.55, big = noise(x / 6, z / 6), k = r(); if (!alp && !kind && k > 0.35 + field * 0.8 + big * 0.3) continue; const drift = alp ? noise(x / 9 + 30, z / 9) : 0, c = alp && r() < 0.16 + drift * 0.45 ? [LEAF.yellow, LEAF.red, LEAF.purple][Math.floor(noise(x / 14 + 5, z / 14) * 2.99)] : meadow && k < 0.035 ? (big > 0.5 ? LEAF.yellow : LEAF.purple) : meadow && k > 0.45 ? LEAF.tall : LEAF.tuft; if (kind) clump(g, x, y, z, 0.3 + kind.h * 0.5, kind.h * (0.7 + r() * 0.5), kind.cell, r, CARDS); else clump(g, x, y, z, 0.36 + r() * 0.24, (c === LEAF.tall ? 0.5 : 0.2) + r() * 0.2 + big * 0.12, c, r, CARDS); }
+    for (let q = 0; q < EACH && !steep; q++) { const x = x0 + r() * CELL, z = z0 + r() * CELL, y = heightAt(x, z); if (y < 4.4 || y > 62 || surfaceAt(x, z) || (land && !(kind = grassAt(x, z, r))) || !this.open(x, z) || (alp && (brookAt(x, z)?.d ?? 99) < 4.6)) continue; if (z > 690 && !land && sandy(x, z, y)) continue; const meadow = field > 0.55, big = noise(x / 6, z / 6), k = r(); if (!alp && !kind && k > 0.35 + field * 0.8 + big * 0.3) continue; const drift = alp ? noise(x / 9 + 30, z / 9) : 0, c = alp && r() < 0.16 + drift * 0.45 ? [LEAF.yellow, LEAF.red, LEAF.purple][Math.floor(noise(x / 14 + 5, z / 14) * 2.99)] : meadow && k < 0.035 ? (big > 0.5 ? LEAF.yellow : LEAF.purple) : meadow && k > 0.45 ? LEAF.tall : LEAF.tuft; if (kind) clump(g, x, y, z, 0.3 + kind.h * 0.5, kind.h * (0.7 + r() * 0.5), kind.cell, r, CARDS); else clump(g, x, y, z, 0.36 + r() * 0.24, (c === LEAF.tall ? 0.5 : 0.2) + r() * 0.2 + big * 0.12, c, r, CARDS); }
     g.pos.fill(-900, g.n * 12, end * 12); for (let v = first * 8; v < end * 8; v++) this.uvs[v] = g.uv[v] / (v & 1 ? 512 : 256); g.n = all;
   }
 }

@@ -94,6 +94,11 @@ ${HEAP_GLSL}
 
 float hash2(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
 float vnoise(vec2 p);
+#ifdef K_GROUND
+/* Bare rock seen from any side: big slabs, upright cracks and fine grain, laid on the face itself so nothing runs in stripes across a cliff. */
+float slab(vec2 p,float d){ p=vec2(p.x*.94+p.y*.34,p.y*.94-p.x*.34); float big=vnoise(p*vec2(.16,.055)),mid=vnoise(p*vec2(.62,.21)+5.)*.6+vnoise(p*vec2(1.5,.44)+15.)*.4,c=abs(vnoise(p*vec2(.34,.05)+31.)*2.-1.),e=abs(vnoise(p*vec2(.07,.40)+63.)*2.-1.),f=vnoise(p*2.3+9.)*(1.-smoothstep(60.,240.,d))+.5*smoothstep(60.,240.,d); return (.52+.38*big+.40*mid+.24*f)*(1.-.26*smoothstep(.34,.0,c))*(1.-.18*smoothstep(.30,.0,e)); }
+float rockFace(vec3 P,vec3 N,float d){ vec3 w=pow(abs(N),vec3(4.)); w/=w.x+w.y+w.z; return slab(P.zy,d)*w.x+slab(P.xy+40.,d)*w.z+slab(P.xz+80.,d)*w.y; }
+#endif
 #ifdef K_DECOR
 /* Worlds outside the windows of the villas. 1 gardens, 2 coast, 3 snow peaks, 4 jungle, 5 under the sea, 6 neon city. */
 vec3 farView(vec3 d){ float w=eView.w,ng=eSun.w,t=eMisc.x,a=atan(d.x,d.z); 
@@ -327,7 +332,7 @@ if(facG>0.){ gloss=max(gloss,facG*1.3); f0=.12; rough=.2; }
 float fresh=0.,damp_=eRoom.z>0.?0.:max(eSunC.w,soaked()*.8);
 #ifdef K_GROUND
 /* the grass follows the year: fresh in spring, a little dry in high summer, ochre in autumn, dull in winter */ { float gr=smoothstep(.02,.10,baseColor.g-baseColor.r)*step(1.,vPositionW.y); if(gr>0.){ vec4 sw=max(vec4(0.),1.-abs(mod(eSnow.z-vec4(0.,1.,2.,3.)+2.,4.)-2.)); float pa=vnoise(vPositionW.xz*.035),lu=dot(baseColor.rgb,vec3(.3,.59,.11)); baseColor.rgb=mix(baseColor.rgb,lu*vec3(1.22,1.08,.52),gr*(sw.y*.34*smoothstep(.35,.75,pa)+sw.z*(.30+.35*pa)+sw.w*(.42+.25*pa))); } }
-/* crags: dark rock ribs with pale bands, which hold snow only where it can lie */ float crag=0.,hold=smoothstep(.50,.80,normalize(vNormalW).y); { vec3 P=vPositionW,N0=normalize(vNormalW); float mt=max(alpineAt(P.xz),step(56.,P.y)*.0)*smoothstep(24.,52.,P.y); if(mt>.01){ vec2 q=vec2(P.x*.052+P.z*.023,P.z*.052-P.x*.019+P.y*.034); q+=(vec2(vnoise(q*.7+4.),vnoise(q*.7+21.))-.5)*1.1; float r0=0.,rx=0.,rz=0.,a=.5; vec2 k=q; for(int i=0;i<4;i++){ r0+=a*(1.-abs(vnoise(k)*2.-1.)); rx+=a*(1.-abs(vnoise(k+vec2(.10,0.))*2.-1.)); rz+=a*(1.-abs(vnoise(k+vec2(0.,.10))*2.-1.)); a*=.5; k=mat2(1.6,1.2,-1.2,1.6)*k+7.3; } float st=1.-N0.y; float far_=smoothstep(60.,420.,eyeD); crag=mt*smoothstep(.20,.42,st+(r0-.5)*.22); /* snow lies along the ledges of the beds */ float u_=(P.x*.7+P.z*.7)+(P.x-P.z)*.31,shelf=smoothstep(.50,.72,vnoise(vec2(u_*.05,P.y*.30+vnoise(P.xz*.07)*2.))*.62+vnoise(vec2(u_*.16+7.,P.y*.85))*.38)*(1.-smoothstep(.72,.95,st)); float band=.5+.5*sin(P.y*.55+vnoise(P.xz*.03)*9.+r0*3.); baseColor.rgb=mix(baseColor.rgb,mix(vec3(.30,.295,.31),vec3(.56,.53,.50),r0*.8+band*.2)*(.72+.56*vnoise(P.xz*1.3+P.y*1.1)),crag*.92); normalW=normalize(normalW-vec3(rx-r0,0.,rz-r0)*(1.3+3.4*st)*mt*(1.-.55*far_)); hold=mix(hold,smoothstep(.47,.70,N0.y+(r0-.5)*.46),mt); hold=max(hold,shelf*mt*.9); } }
+/* crags: dark rock ribs with pale bands, which hold snow only where it can lie */ float crag=0.,hold=smoothstep(.50,.80,normalize(vNormalW).y); { vec3 P=vPositionW,N0=normalize(vNormalW); float mt=max(alpineAt(P.xz),step(56.,P.y)*.0)*smoothstep(24.,52.,P.y); if(mt>.01){ vec2 q=vec2(P.x*.052+P.z*.023,P.z*.052-P.x*.019+P.y*.034); q+=(vec2(vnoise(q*.7+4.),vnoise(q*.7+21.))-.5)*1.1; float r0=0.,rx=0.,rz=0.,a=.5; vec2 k=q; for(int i=0;i<4;i++){ r0+=a*(1.-abs(vnoise(k)*2.-1.)); rx+=a*(1.-abs(vnoise(k+vec2(.10,0.))*2.-1.)); rz+=a*(1.-abs(vnoise(k+vec2(0.,.10))*2.-1.)); a*=.5; k=mat2(1.6,1.2,-1.2,1.6)*k+7.3; } float st=1.-N0.y; float far_=smoothstep(60.,420.,eyeD); crag=mt*smoothstep(.20,.42,st+(r0-.5)*.22); /* snow lies along the ledges of the beds */ float u_=(P.x*.7+P.z*.7)+(P.x-P.z)*.31,shelf=smoothstep(.50,.72,vnoise(vec2(u_*.05,P.y*.30+vnoise(P.xz*.07)*2.))*.62+vnoise(vec2(u_*.16+7.,P.y*.85))*.38)*(1.-smoothstep(.72,.95,st)); float band=.5+.5*sin(P.y*.55+vnoise(P.xz*.03)*9.+r0*3.); baseColor.rgb=mix(baseColor.rgb,mix(vec3(.27,.265,.285),vec3(.58,.545,.505),r0*.8+band*.2)*rockFace(P,N0,eyeD),crag*.92); normalW=normalize(normalW-vec3(rx-r0,0.,rz-r0)*(1.3+3.4*st)*mt*(1.-.55*far_)); hold=mix(hold,smoothstep(.47,.70,N0.y+(r0-.5)*.46),mt); hold=max(hold,shelf*mt*.9); } }
 fresh=max(highSnow(vPositionW)*step(.4,vPositionW.y),max(eSunC.w*smoothstep(44.,62.,vPositionW.y+vnoise(vPositionW.xz*.09)*9.),smoothstep(0.,.55,eSnow.x*1.35-vnoise(vPositionW.xz*.11)*.35-vnoise(vPositionW.xz*.9)*.2-(1.-eSnow.x)*.35*dot(normalize(vNormalW).xz,vec2(0.,1.)))*step(.4,vPositionW.y)))*hold; if(fresh>.01){ float drift=vnoise(vPositionW.xz*vec2(.9,.35))*.5+vnoise(vPositionW.xz*vec2(2.6,1.1)+5.)*.3+vnoise(vPositionW.xz*9.)*.2*(1.-smoothstep(20.,70.,eyeD)); baseColor.rgb=mix(baseColor.rgb,vec3(.93,.955,1.)*(.90+.12*drift),fresh*.95); rough=mix(rough,.55,fresh); normalW=normalize(mix(normalW,vNormalW,fresh*.7)); }
 #endif
 #if !defined(K_GROUND) && !defined(K_SKIN) && !defined(K_DECOR) && !defined(CLEAR)
@@ -460,9 +465,10 @@ if(vPositionW.y<-.15&&eRoom.z<=0.){ float wd=-vPositionW.y,k1=texture2D(cloudT,v
 #ifdef FOG
 #ifdef K_GROUND
 /* high ground stays visible through the haze, so far peaks keep their shape */
-if(vPositionW.y>40.) color.rgb=mix(color.rgb,baseColor.rgb*(eSunC.rgb*max(dot(normalW,eSun.xyz),0.)*.8+mix(eTop.rgb,eHor.rgb,.5)*.42),(1.-CalcFogFactor())*.55*smoothstep(40.,110.,vPositionW.y)*(1.-.8*eSunC.w));
-#endif
+{ /* the same air as in front of the far range: thick at the foot, thin at the summit */ float off=1.-CalcFogFactor(),far_=smoothstep(300.,2400.,eyeD),low_=smoothstep(.45,.12,eSun.y)*(1.-eSun.w),li=max(dot(normalW,eSun.xyz),0.),high=smoothstep(26.,92.,vPositionW.y)*(1.-.85*eSunC.w)*(1.-smoothstep(.006,.02,eMist.x-.004*low_)); vec3 cl_=baseColor.rgb*(eSunC.rgb*li*1.08+mix(eTop.rgb,eHor.rgb,.4)*(.20+.30*(1.-eSun.w))); cl_+=mix(vec3(.50,.17,.18),vec3(.74,.38,.18),li)*low_*smoothstep(70.,190.,vPositionW.y)*(.12+.5*li); cl_=mix(cl_,mix(eHor.rgb,eTop.rgb,.42)+sunHaze(-viewDirectionW),.14+.30*far_); color.rgb=mix(color.rgb,cl_,off*high); color.rgb+=sunHaze(-viewDirectionW)*off*(1.-high); }
+#else
 color.rgb+=sunHaze(-viewDirectionW)*(1.-CalcFogFactor());
+#endif
 #endif
 #ifdef TONED
 if(surf==9) color.rgb+=baseColor.rgb*eSun.w*.9; else if(surf==10) color.rgb+=vec3(.55,.02,.02)*(.12+eSun.w*.7); else if(surf==12) color.rgb+=vec3(.3,.12,.0)*eSun.w*.4;

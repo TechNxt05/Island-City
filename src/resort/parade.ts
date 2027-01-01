@@ -5,8 +5,8 @@ import { RAPIER, GROUPS } from '../physics/physics';
 import { HAL, PARADE_PTS, along, track } from './isleplan';
 import { FLOATS, banner } from './tideglass';
 
-/** The Lantern Parade: four floats, six characters and marchers from the gate to the castle, from noon to four each day. */
-export const PARADE = { from: 12, to: 16, floats: [0, -19, -38, -57], /** Which float each character rides, and where on it. */ riders: [[0, -0.8, 1.4], [0, 0.9, 0.7], [1, 0, 1.5], [2, -0.8, 1.5], [2, 0.9, 0.8], [3, 0, 1.2]] as [number, number, number][], marchers: [8, 11, -9.5, -28.5, -47.5] };
+/** The Lantern Parade: four floats, nine characters and marchers from the gate to the castle, from noon to four each day. */
+export const PARADE = { from: 12, to: 16, floats: [0, -19, -38, -57], /** Which float each character rides, and where on it. */ riders: [[0, -0.8, 1.4], [0, 0.9, 0.7], [1, 0, 1.5], [2, -0.8, 1.5], [2, 0.9, 0.8], [3, 0, 1.2], [1, -0.9, 0.4], [1, 0.9, 0.4], [3, -0.9, 0.2]] as [number, number, number][], marchers: [8, 11, -9.5, -28.5, -47.5] };
 const COLS: RGB[] = [[230, 90, 90], [250, 190, 80], [90, 180, 220], [180, 120, 220], [110, 200, 140]], SKINS = [['women/Sport', 'men/Sport'], ['women/Sundress', 'men/Waistcoat'], ['women/Denim', 'men/Denim'], ['women/Shore', 'men/Shore'], ['women/Smart', 'men/Polo']];
 type Marcher = { c: ReturnType<Game['cast']['make']>; flag: InstancedMesh; row: number; side: number };
 export class Parade {

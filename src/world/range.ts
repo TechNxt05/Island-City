@@ -20,6 +20,7 @@ void main(){ vec3 q=w-at,r=normalize(w-eye); /* one exact depth for all of it: r
  /* glaciers lie in the flat troughs between the summits */ float ice=smoothstep(.80,.93,normalize(n).y)*smoothstep(150.,230.,q.y)*(1.-smoothstep(480.,620.,q.y))*smoothstep(-900.,-1200.,q.z+4300.+1200.); vec3 blue=mix(vec3(.62,.80,.90),vec3(.93,.96,1.),smoothstep(.35,.6,ns(vec2(q.x*.02,q.z*.055+mid*3.))));
  c=mix(c,vec3(.90,.93,.99),snow); c=mix(c,blue,ice*.8);
  float day=1.-eSun.w; vec3 L=normalize(eSun.xyz*vec3(1.,.85,1.)); float lit=max(dot(N,L),0.),bent=max(dot(normalize(n),L)*.5+.5,0.); c*=eSunC.rgb*lit*1.12+mix(eTop.rgb,eHor.rgb,.35)*(.26+.22*day)*(.55+.45*bent)+vec3(.02,.025,.05)*eSun.w;
+ { /* alpenglow: when the valleys are dark already, the summits still burn rose and gold */ float low=smoothstep(.45,.12,eSun.y)*(1.-eSun.w)*(1.-storm),face=smoothstep(-.15,.75,dot(N,normalize(vec3(eSun.x,.18,eSun.z)))); c+=mix(vec3(.62,.20,.20),vec3(.86,.44,.20),face)*low*smoothstep(330.,900.,q.y)*(.16+.62*face)*mix(.45,1.,snow); }
  c+=eSunC.rgb*snow*pow(max(dot(normalize(L-r),N),0.),24.)*.10*day; /* sheen on the snow */
  /* air between here and there: thick and blue at the foot, clear at the summits */ float d=smoothstep(2200.,7500.,far),haze=mix(.10+.26*d,.52+.36*d,exp(-max(q.y,0.)/210.)); vec3 air=mix(eHor.rgb,mix(eHor.rgb,eTop.rgb,.42),.65*(1.-storm))+sunHaze(r);
  haze=mix(haze,1.,storm*.85); c=mix(c,air,clamp(haze,0.,1.));

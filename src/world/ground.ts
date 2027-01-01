@@ -13,8 +13,8 @@ export function groundColor(x: number, z: number, h: number, slope: number): C {
   let c = mix(GRASS, GRASS2, smooth(0.35, 0.65, fbm(x / 70, z / 70, 3)));
   c = mix(c, WOOD, smooth(-300, -420, x) * smooth(-150, -300, z) * 0.9);
   /* darker undergrowth where the woods stand */ c = mix(c, WOOD, 0.55 * smooth(0.42, 0.66, noise(x / 55 + 3, z / 55)) * smooth(6, 9, h));
-  const south = smooth(520, 680, z);
-  c = mix(c, SAND, 1 - smooth(1.8 + south * 3.6, 3 + south * 4, h + noise(x / 9, z / 9) * 1.2 + (fbm(x / 24 + 8, z / 24, 3) - 0.35) * 5 * south));
+  const south = smooth(520, 680, z), dune = z < 700 ? 0 : 3 * smooth(705, 765, z) * PADS.reduce((k, p) => (p.ground === 'grass' ? Math.min(k, smooth(p.margin * 0.45, p.margin, Math.hypot(Math.max(0, Math.abs(x - p.x) - p.hx), Math.max(0, Math.abs(z - p.z) - p.hz)))) : k), 1); /* the beach climbs into low dunes behind the parasols */
+  c = mix(c, SAND, 1 - smooth(1.8 + south * 3.6 + dune, 3 + south * 4 + dune * 1.1, h + noise(x / 9, z / 9) * 1.2 + (fbm(x / 24 + 8, z / 24, 3) - 0.35) * 5 * south));
   if (h < 0.5) c = mix(c, SEA, smooth(0, -14, h));
   const mount = 1 - smooth(PEAK.r * 0.8, PEAK.r * 1.2, Math.hypot(x - PEAK.x, z - PEAK.z));
   c = mix(c, ROCK, Math.max(smooth(0.5, 0.85, slope), mount * smooth(45, 80, h + noise(x / 14, z / 14) * 14)));
@@ -25,6 +25,8 @@ export function groundColor(x: number, z: number, h: number, slope: number): C {
   return [clamp(c[0] * n, 0, 1), clamp(c[1] * n, 0, 1), clamp(c[2] * n, 0, 1)];
 }
 
+/** Loose sand, where no meadow grows. */
+export const sandy = (x: number, z: number, h: number) => { if (z < 690) return false; const c = groundColor(x, z, h, 0); return c[0] - c[2] > 0.2 && c[0] > 0.72; };
 export const buildGround = (scene: Scene, mats: Mats, lodNear: number) => [...groundCells(scene, mats, lodNear)].filter((m): m is Mesh => !!m);
 /** Makes ground pieces one at a time, so a second island can be built while the game runs. */
 export function* groundCells(scene: Scene, mats: Mats, lodNear: number, f: Field = MAIN, colour: (x: number, z: number, h: number, slope: number) => C = groundColor): Generator<Mesh | null> {
