@@ -73,7 +73,9 @@ function hangar(s: Statics, z: number, col: RGB) {
   k.box(-L, H - 0.3, 0, 0.25, 0.4, W, LOW); for (const q of [-1, 1]) for (let i = 0; i < 2; i++) k.box(-L - 0.25 - i * 0.22, H / 2 - 0.3, q * (W - 1.6 - i * 0.5), 0.08, H / 2 - 0.4, 1.6, i ? WHITE : WALL); for (let i = -2; i <= 2; i++) { k.cyl(i * 6, H - 0.5, 0, 0.5, 0.3, 0.3, INK, { seg: 10, fine: true }); k.cyl(i * 6, H - 0.53, 0, 0.42, 0.42, 0.03, [255, 246, 224], { flag: GLOW, seg: 10, fine: true }); }
   /* tools and crates along the back */ k.box(L - 1.4, 0.55, -8, 0.6, 0.55, 2.4, [176, 52, 44], { solid: true }); k.box(L - 1.4, 0.5, 6, 0.9, 0.5, 0.9, TEAK, { solid: true }); k.box(L - 1.5, 1.4, 6.1, 0.7, 0.4, 0.7, TEAK, { fine: true }); for (let i = 0; i < 4; i++) k.cyl(L - 1.3, 0, 9 + i * 0.9, 0.36, 0.36, 1, i % 2 ? [40, 90, 150] : [60, 120, 80], { seg: 12, fine: true });
 }
-export function buildModern(s: Statics) { seaside(s); terminal(s); hangar(s, 40, [70, 116, 176]); hangar(s, 2, [186, 62, 54]); hangar(s, -36, [78, 146, 104]); }
+export function buildModern(s: Statics) { seaside(s); airportHalls(s); }
+/** The terminal and the three hangars. */
+export function airportHalls(s: Statics) { terminal(s); hangar(s, 40, [70, 116, 176]); hangar(s, 2, [186, 62, 54]); hangar(s, -36, [78, 146, 104]); }
 
 /** Glass walls, roof lights and machinery for the respray shop and the car showroom. `y` is the pavement, `w` half its width. */
 export function dressWorkshop(s: Statics, cx: number, z: number, y: number, w: number, showroom: boolean) {

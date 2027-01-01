@@ -22,3 +22,12 @@ export function buildAirport(s: Statics) {
   for (let i = 0; i < 4; i++) { const x = R.x - R.w / 2 - 9 - i * 3, z = 398; s.solid(x, Y + 0.4, z, 0.6, 0.35, 0.35, DARK); s.near(x, z).box(x, Y + 0.45, z + 0.37, 0.42, 0.18, 0.02, i < 2 ? RED : WHITE, { flag: 252 }); } for (const z of [-90, 60, 210, 360]) { const x = R.x + R.w / 2 + 6; s.solid(x, Y + 0.75, z, 0.12, 0.5, 1.2, DARK); s.near(x, z).box(x - 0.13, Y + 0.8, z, 0.02, 0.3, 0.9, YELLOW); }
   { const x = -668, z = 20, g = s.near(x, z); s.phys.cylinder(x, Y + 3, z, 3, 0.1); s.both(x, z, (q) => q.cyl(x, Y, z, 0.09, 0.06, 6.4, WHITE, { seg: 7 })); for (let i = 0; i < 5; i++) { const c = Math.cos(-1.35 - i * 0.05), n = Math.sin(-1.35 - i * 0.05); g.cyl(x + 0.15 + i * 0.72, Y + 6.2 - i * 0.12, z, 0.42 - i * 0.055, 0.365 - i * 0.055, 0.74, i % 2 ? WHITE : [240, 104, 42], { seg: 10, caps: false, q: { x: 0, y: 0, z: Math.sin(Math.atan2(n, c) / 2), w: Math.cos(Math.atan2(n, c) / 2) } }); } }
 }
+
+/** The tower, helicopter pads, radar and the lights along the runway. */
+export function airside(s: Statics) {
+  const A = 7, GREY: RGB = [120, 122, 134], DARK: RGB = [66, 68, 78];
+  s.both(-540, 120, (g) => { g.cyl(-540, A, 120, 3.4, 2.6, 24, WHITE, { seg: 10 }); g.cyl(-540, A + 24, 120, 3, 5.4, 2, GREY, { seg: 10 }); g.cyl(-540, A + 26, 120, 5.2, 5.6, 3.4, [110, 170, 230], { seg: 10, flag: 254 }); g.cyl(-540, A + 29.4, 120, 6, 5, 0.9, RED, { seg: 10 }); g.cyl(-540, A + 30, 120, 0.15, 0.05, 7, DARK); }); s.phys.cylinder(-540, A + 12, 120, 12, 3.4);
+  for (const [x, z] of [[-590, -80], [-590, 330]]) s.both(x, z, (g) => { g.cyl(x, A + 0.05, z, 11, 11, 0.06, [104, 106, 116], { seg: 24 }); g.box(x - 2.4, A + 0.14, z, 0.5, 0.02, 4, WHITE); g.box(x + 2.4, A + 0.14, z, 0.5, 0.02, 4, WHITE); g.box(x, A + 0.14, z, 2.4, 0.02, 0.5, WHITE); });
+  s.model('racing/radarEquipment', { x: -500, y: A, z: 330, s: 9 }, { far: 'none', collide: true });
+  for (let z = RUNWAY.z0; z <= RUNWAY.z1; z += 34) for (const k of [-1, 1]) { const x = RUNWAY.x + k * (RUNWAY.w / 2 + 1.5); s.near(x, z).box(x, A + 0.2, z, 0.18, 0.2, 0.18, [255, 226, 140], { flag: 254 }); }
+}

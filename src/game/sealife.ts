@@ -18,7 +18,7 @@ export const SHARK = { deep: 24, clear: 190, edge: 20, chance: 0.22, wait: 50 };
 /** Dolphins stay at least this far from land, whales much further. `floor` is the depth they turn back at. */
 export const OFFSHORE = { dolphin: { deep: 15, clear: 100, floor: 12 }, whale: { deep: 30, clear: 200, floor: 24 } };
 /** True where the sea is at least `depth` deep in a whole ring of `r` metres, and at the place itself. */
-export function offshore(x: number, z: number, r: number, depth: number, deepAt = (a: number, b: number) => -landAt(a, b)) { if (deepAt(x, z) < depth) return false; for (const k of [0.5, 1]) for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU; if (deepAt(x + Math.cos(a) * r * k, z + Math.sin(a) * r * k) < depth * 0.6) return false; } return true; }
+export function offshore(x: number, z: number, r: number, depth: number, deepAt = (a: number, b: number) => -landAt(a, b)) { if (deepAt(x, z) < depth) return false; for (const k of [0.5, 1]) for (let i = 0; i < 24; i++) { const a = (i / 24) * TAU; if (deepAt(x + Math.cos(a) * r * k, z + Math.sin(a) * r * k) < depth * 0.6) return false; } return true; }
 interface Pod { x: number; z: number; yaw: number; live: boolean; list: Dolphin[] }
 interface Dolphin { x: number; y: number; z: number; yaw: number; pitch: number; ph: number; vy: number; jump: number; air: boolean; slot: number }
 

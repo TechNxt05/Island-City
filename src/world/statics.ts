@@ -7,6 +7,7 @@ import { SURF } from '../gfx/surface';
 import { FACE, FacadeGeo, type Face } from '../gfx/facade';
 import { building } from './buildings';
 import { LeafGeo } from '../gfx/leaves';
+import { onRoad } from './airfields';
 import { grow, plant, vine, type Grown } from './flora';
 import { rng } from '../core/math';
 import { GROUPS, RAPIER, type Physics } from '../physics/physics';
@@ -26,14 +27,14 @@ export class Statics {
   private farCells = new Map<string, LeafGeo>();
   private woods(x: number, z: number) { const k = `${Math.floor((x + 330) / 660)},${Math.floor((z + 140) / 600)}`; let c = this.farCells.get(k); if (!c) this.farCells.set(k, (c = new LeafGeo())); return c; }
   /** Grows a plant, H metres tall. Trunks can stop people and cars. */
-  grow(kind: Grown, x: number, y: number, z: number, H: number, trunk = 0) { const c = this.cell(x, z); grow(kind, x, y, z, H, c.near, c.leaf, this.woods(x, z), rng(Math.abs(Math.round(x * 7) * 31 + Math.round(z * 7) * 17) + 1)); if (trunk) this.phys.cylinder(x, y + 2, z, 2.4, trunk); }
+  grow(kind: Grown, x: number, y: number, z: number, H: number, trunk = 0) { if (onRoad(x, z)) return; const c = this.cell(x, z); grow(kind, x, y, z, H, c.near, c.leaf, this.woods(x, z), rng(Math.abs(Math.round(x * 7) * 31 + Math.round(z * 7) * 17) + 1)); if (trunk) this.phys.cylinder(x, y + 2, z, 2.4, trunk); }
   vine(x: number, y: number, z: number, w: number, len: number, nx: number, nz: number, r: () => number) { vine(this.cell(x, z).leaf, x, y, z, w, len, nx, nz, r); }
   near(x: number, z: number) { return this.cell(x, z).near; } far(x: number, z: number) { return this.cell(x, z).far; }
   /** Draws the same shape near and far. */
   both(x: number, z: number, f: (g: Geo) => void) { const c = this.cell(x, z); f(c.near); f(c.far); }
 
   model(name: string, at: Place3, o: { wall?: RGB; tint?: RGB; far?: 'same' | 'box' | 'none'; farColor?: RGB; collide?: boolean | 'trunk'; shrink?: number } = {}) {
-    const p = part(name), far = o.far ?? 'box';
+    if (name.startsWith('nature/') && onRoad(at.x, at.z)) return; const p = part(name), far = o.far ?? 'box';
     if (name.startsWith('racing/')) { // this pack is modelled from a corner; centre it
       const k = typeof at.s === 'number' ? at.s : 1, a = ((p.min[0] + p.max[0]) / 2) * k, b = ((p.min[2] + p.max[2]) / 2) * k, w = at.yaw ?? 0; at = { ...at, x: at.x - a * Math.cos(w) - b * Math.sin(w), z: at.z - b * Math.cos(w) + a * Math.sin(w) };
     }

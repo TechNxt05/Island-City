@@ -1,24 +1,21 @@
 import { hex, type RGB } from '../gfx/geo';
 import { rng, yawQuat, type V3 } from '../core/math';
-import { CIRCUIT_WIDTH, DECKS, JUMPS, ISLET, NODES, RUNWAY, WRECK } from './layout';
+import { CIRCUIT_WIDTH, DECKS, JUMPS, ISLET, NODES, WRECK } from './layout';
 import { circuitLine } from './roads';
 import { heightAt } from './terrain';
 import { buildModern } from './modern';
+import { airside } from './airport';
 import { lamps, stack } from './city';
 import type { Statics } from './statics';
 
-const WHITE: RGB = [240, 241, 245], GREY: RGB = [120, 122, 134], DARK: RGB = [66, 68, 78], RED: RGB = [214, 66, 58], BLUE: RGB = [70, 120, 200];
+const WHITE: RGB = [240, 241, 245], DARK: RGB = [66, 68, 78], RED: RGB = [214, 66, 58], BLUE: RGB = [70, 120, 200];
 const tilt = (rx: number, rz: number) => { const l = Math.hypot(1, rx, rz); return { x: rx / l, y: 0, z: rz / l, w: 1 / l }; };
 
 export function buildLandmarks(s: Statics) {
   const r = rng(9);
   // Airport: terminal, tower, hangars.
-  const A = 7;
   buildModern(s);
-  s.both(-540, 120, (g) => { g.cyl(-540, A, 120, 3.4, 2.6, 24, WHITE, { seg: 10 }); g.cyl(-540, A + 24, 120, 3, 5.4, 2, GREY, { seg: 10 }); g.cyl(-540, A + 26, 120, 5.2, 5.6, 3.4, [110, 170, 230], { seg: 10, flag: 254 }); g.cyl(-540, A + 29.4, 120, 6, 5, 0.9, RED, { seg: 10 }); g.cyl(-540, A + 30, 120, 0.15, 0.05, 7, DARK); }); s.phys.cylinder(-540, A + 12, 120, 12, 3.4);
-  for (const [x, z] of [[-590, -80], [-590, 330]]) s.both(x, z, (g) => { g.cyl(x, A + 0.05, z, 11, 11, 0.06, [104, 106, 116], { seg: 24 }); g.box(x - 2.4, A + 0.14, z, 0.5, 0.02, 4, WHITE); g.box(x + 2.4, A + 0.14, z, 0.5, 0.02, 4, WHITE); g.box(x, A + 0.14, z, 2.4, 0.02, 0.5, WHITE); });
-  s.model('racing/radarEquipment', { x: -500, y: A, z: 330, s: 9 }, { far: 'none', collide: true });
-  for (let z = RUNWAY.z0; z <= RUNWAY.z1; z += 34) for (const k of [-1, 1]) { const x = RUNWAY.x + k * (RUNWAY.w / 2 + 1.5); s.near(x, z).box(x, A + 0.2, z, 0.18, 0.2, 0.18, [255, 226, 140], { flag: 254 }); }
+  airside(s);
 
   circuit(s);
 

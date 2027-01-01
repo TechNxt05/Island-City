@@ -55,7 +55,8 @@ export function* groundCells(scene: Scene, mats: Mats, lodNear: number, f: Field
   }
 }
 
-class Strip {
+export class Strip {
+  constructor(private high: (x: number, z: number) => number = heightAt) {}
   P: number[] = []; U: number[] = []; I: number[] = [];
   /** Ribbon draped on the ground along a centre line. */
   ribbon(pts: V3[], width: number, lift: number, closed = false, tile = 12, offset = 0, across = 5) {
@@ -66,16 +67,16 @@ class Strip {
     line.forEach((p, i) => {
       const a = i ? line[i - 1] : closed ? line[n - 2] : p, b = i < n - 1 ? line[i + 1] : closed ? line[1] : p, dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz) || 1;
       if (i) v += Math.hypot(p.x - line[i - 1].x, p.z - line[i - 1].z) / tile;
-      for (let k = 0; k < across; k++) { const t = k / (across - 1), o = (t - 0.5) * width + offset, x = p.x - (dz / L) * o, z = p.z + (dx / L) * o; this.P.push(x, heightAt(x, z) + lift, z); this.U.push(t, v); }
+      for (let k = 0; k < across; k++) { const t = k / (across - 1), o = (t - 0.5) * width + offset, x = p.x - (dz / L) * o, z = p.z + (dx / L) * o; this.P.push(x, this.high(x, z) + lift, z); this.U.push(t, v); }
     });
     for (let i = 0; i < n - 1; i++) for (let k = 0; k < across - 1; k++) { const a = s0 + i * across + k, b = a + across; this.I.push(a, a + 1, b, a + 1, b + 1, b); }
   }
   rect(x0: number, z0: number, x1: number, z1: number, lift: number, tile = 12) {
-    const s = this.P.length / 3; for (const [x, z] of [[x0, z0], [x1, z0], [x1, z1], [x0, z1]]) { this.P.push(x, heightAt(x, z) + lift, z); this.U.push(x / tile, z / tile); } this.I.push(s, s + 2, s + 1, s, s + 3, s + 2);
+    const s = this.P.length / 3; for (const [x, z] of [[x0, z0], [x1, z0], [x1, z1], [x0, z1]]) { this.P.push(x, this.high(x, z) + lift, z); this.U.push(x / tile, z / tile); } this.I.push(s, s + 2, s + 1, s, s + 3, s + 2);
   }
   disc(x: number, z: number, r: number, lift: number) {
-    const s = this.P.length / 3; this.P.push(x, heightAt(x, z) + lift, z); this.U.push(x / 12, z / 12);
-    for (let i = 0; i < 20; i++) { const a = (i / 20) * Math.PI * 2, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r; this.P.push(px, heightAt(px, pz) + lift, pz); this.U.push(px / 12, pz / 12); this.I.push(s, s + 1 + ((i + 1) % 20), s + 1 + i); }
+    const s = this.P.length / 3; this.P.push(x, this.high(x, z) + lift, z); this.U.push(x / 12, z / 12);
+    for (let i = 0; i < 20; i++) { const a = (i / 20) * Math.PI * 2, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r; this.P.push(px, this.high(px, pz) + lift, pz); this.U.push(px / 12, pz / 12); this.I.push(s, s + 1 + ((i + 1) % 20), s + 1 + i); }
   }
   mesh(name: string, scene: Scene, mat: Mesh['material']) {
     const m = new Mesh(name, scene), v = new VertexData(); v.positions = this.P; v.indices = this.I; v.uvs = this.U; v.normals = this.P.map((_, i) => (i % 3 === 1 ? 1 : 0)); v.applyToMesh(m); m.material = mat; m.receiveShadows = true; m.isPickable = false; m.freezeWorldMatrix(); return m;
@@ -88,6 +89,16 @@ const trimEnds = (pts: V3[], a: number, b: number) => {
 };
 const isGrid = (id: string) => /^[csi]\d\d$/.test(id);
 
+/** Runway, taxiways and aprons with their markings, and the road out to `road`. */
+export function airportGround(plain: Strip, white: Strip, road = -470) {
+  const { x, z0, z1, w } = RUNWAY;
+  plain.rect(x - w / 2, z0, x + w / 2, z1, 0.05); plain.rect(TAXI.x - TAXI.w / 2, z0 + 30, TAXI.x + TAXI.w / 2, z1 - 30, 0.05);
+  for (const z of [z0 + 40, 60, 240, z1 - 40]) plain.rect(x + w / 2, z - 10, TAXI.x - TAXI.w / 2, z + 10, 0.048);
+  plain.rect(TAXI.x + TAXI.w / 2, -110, -520, 420, 0.046); plain.rect(-520, 148, road, 172, 0.05);
+  for (let z = z0 + 50; z < z1 - 50; z += 24) white.rect(x - 0.6, z, x + 0.6, z + 13, 0.07);
+  for (const z of [z0 + 8, z1 - 30]) for (let k = -5; k <= 5; k++) if (k) white.rect(x + k * 3.2 - 0.9, z, x + k * 3.2 + 0.9, z + 22, 0.07);
+  for (const s of [-1, 1]) white.rect(x + s * (w / 2 - 1.2) - 0.25, z0, x + s * (w / 2 - 1.2) + 0.25, z1, 0.07);
+}
 export function buildRoadMeshes(scene: Scene, mats: Mats) {
   const out: Mesh[] = [], plain = new Strip(), white = new Strip();
   const street = new Map<string, Strip>();
@@ -104,14 +115,7 @@ export function buildRoadMeshes(scene: Scene, mats: Mats) {
   }
   for (const [k, s] of street) out.push(s.mesh('street_' + k, scene, mats.street));
   for (const n of Object.values(NODES)) { if (isGrid(n.id)) plain.rect(n.x - 6, n.z - 6, n.x + 6, n.z + 6, 0.062); else if (links[n.id].length > 2) plain.disc(n.x, n.z, 8, 0.075); }
-  // Airport surfaces.
-  const { x, z0, z1, w } = RUNWAY;
-  plain.rect(x - w / 2, z0, x + w / 2, z1, 0.05); plain.rect(TAXI.x - TAXI.w / 2, z0 + 30, TAXI.x + TAXI.w / 2, z1 - 30, 0.05);
-  for (const z of [z0 + 40, 60, 240, z1 - 40]) plain.rect(x + w / 2, z - 10, TAXI.x - TAXI.w / 2, z + 10, 0.048);
-  plain.rect(TAXI.x + TAXI.w / 2, -110, -520, 420, 0.046); plain.rect(-520, 148, -470, 172, 0.05);
-  for (let z = z0 + 50; z < z1 - 50; z += 24) white.rect(x - 0.6, z, x + 0.6, z + 13, 0.07);
-  for (const z of [z0 + 8, z1 - 30]) for (let k = -5; k <= 5; k++) if (k) white.rect(x + k * 3.2 - 0.9, z, x + k * 3.2 + 0.9, z + 22, 0.07);
-  for (const s of [-1, 1]) white.rect(x + s * (w / 2 - 1.2) - 0.25, z0, x + s * (w / 2 - 1.2) + 0.25, z1, 0.07);
+  airportGround(plain, white);
   // Industrial yards and the raceway paddock.
   for (const ix of IND_X) void ix;
   plain.rect(400, -90, 800, -42, 0.05); plain.rect(330, -72, 402, -54, 0.055);

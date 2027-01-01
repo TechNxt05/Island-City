@@ -1,3 +1,4 @@
+import type { IsleId } from '../world/trip';
 import type { Game } from './game';
 import { PARKS } from '../resort/isleplan';
 import { VEY_SPOTS } from '../veyra/plan';
@@ -31,6 +32,7 @@ export class Interact {
     const look = g.scenic.view(p.id); if (look) return v ? null : ok({ text: look.name, run: () => g.scenic.menu(look) }); if (p.id === 'cable') return v ? null : ok({ text: 'Ride the cable car', run: () => g.scenic.board(0) });
     const nest = nestById(p.id); if (nest) return v ? null : ok({ text: nest.name, run: () => g.nests.menu(nest) });
     const great = g.homes.find(p.id); if (great) return v ? null : ok({ text: great.name, run: () => g.homes.menu(great) });
+    if (p.id.endsWith(':airport')) { const id = p.id.split(':')[0] as IsleId; return v || !g.airstrips.ready(id) ? null : ok({ text: p.name, run: () => m.choose(p.name, [...g.skyport.flights(id), ...g.travel.tickets('flight', id), g.travel.shuttle(id, false)]) }); }
     if (p.id.startsWith('hal')) return v || !g.resort.halcyon ? null : p.id === 'halcastle' ? { text: 'Morrowlight Castle', run: () => g.resort.halcyon!.dock() } : p.id === 'haldock' ? { text: 'Halcyon Isle', run: () => g.resort.halcyon!.dock() } : { text: p.name, run: () => g.resort.halcyon!.menu(PARKS.find((q) => 'hal' + q.id === p.id)) };
     if (p.id.startsWith('vey')) return v || !g.resort.veyra ? null : { text: p.name, run: () => g.resort.veyra!.menu(VEY_SPOTS.find((q) => 'vey' + q.id === p.id)) };
     if (p.id.includes(':')) return v ? null : g.resort.lands.here(p.id);
@@ -44,9 +46,9 @@ export class Interact {
       case 'taxi': return g.jobs.kind === 'taxi' ? { text: 'End your taxi shift', run: () => g.jobs.stop('Shift over') } : ok({ text: 'Start a taxi shift', run: () => { if (v?.def.id !== 'taxi') { if (v) g.toggleVehicle(); const t = g.fleet.spawnAt('taxi', p.x + 9, p.z, 0); t.keep = true; g.board(t); g.camera.cut(); } g.jobs.startTaxi(); } });
       case 'depot': return ok({ text: 'Harbour Freight', run: () => m.choose('Harbour Freight', [{ name: 'Delivery run', note: 'Four parcels around the island in any car.', run: () => g.jobs.startDelivery() }, race('depot')]) });
       case 'raceway': return ok({ text: 'Island Raceway', run: () => m.raceList('raceway') });
-      case 'airfield': return { text: 'Airfield', run: () => m.choose('Airfield', [{ name: 'Buy an aircraft', note: 'Helicopters and planes.', run: () => m.dealer('air') }, ...(busy ? [] : [...g.skyport.board('flight'), race('airfield'), ...g.travel.tickets('flight')])]) };
+      case 'airfield': return { text: 'Airfield', run: () => m.choose('Airfield', [{ name: 'Buy an aircraft', note: 'Helicopters and planes.', run: () => m.dealer('air') }, ...(busy ? [] : [...g.skyport.flights('main'), race('airfield'), ...g.travel.tickets('flight')])]) };
       case 'arms': return v ? null : { text: 'Harbour Arms', run: () => (hot ? g.toast('Lose the police first', 'bad') : m.arms()) };
-      case 'marina': return { text: 'Marina', run: () => m.choose('Marina', [{ name: 'Buy a boat', note: 'Boats, jet skis and submarines.', run: () => m.dealer('sea') }, ...(busy ? [] : [...g.skyport.board('ferry'), ...g.travel.tickets('ferry')])]) };
+      case 'marina': return { text: 'Marina', run: () => m.choose('Marina', [{ name: 'Buy a boat', note: 'Boats, jet skis and submarines.', run: () => m.dealer('sea') }, ...(busy ? [] : [...g.skyport.ferries(), ...g.travel.tickets('ferry')])]) };
       case 'bank': return v ? null : { text: door('bank', 'Enter Island Bank'), run: () => g.life.door('bank', 'bank') }; case 'jewel': return v ? null : { text: door('jewel', 'Enter Tidewater Jewels'), run: () => g.life.door('jewel', 'jewel') };
       case 'store1': case 'store2': case 'store3': return v ? null : { text: 'Enter the corner store', run: () => g.life.door(p.id, 'store') };
       case 'office': return enter('office', 'Enter Meridian Tower'); case 'mall': return enter('mall', 'Enter the Galleria');
@@ -54,7 +56,7 @@ export class Interact {
       case 'estate': return { text: 'Island Estates', run: () => g.lifeMenus.estate() }; case 'chop': return g.life.sell() ?? (v ? null : { text: 'Chop shop', run: () => g.toast('Bring a stolen car here to sell it', 'info') });
       case 'skyline': return v ? null : { text: 'Take the lift to the rooftop pool', run: () => (hot ? g.toast('Lose the police first', 'bad') : this.lift(true)) };
       case 'rail1': case 'rail2': case 'mono1': case 'mono2': case 'mono3': { const r = p.id.startsWith('rail') ? g.rail : g.isle.mono, name = { rail1: 'Foundry Street', rail2: 'Harbour Road', mono1: 'Visitor centre', mono2: 'Lagoon lookout', mono3: 'Island dock' }[p.id], i = r?.line.stops.findIndex((q) => q.name === name) ?? -1; return v || !r || i < 0 ? null : { text: 'Go up to the platform', run: () => r.up(i) }; }
-      case 'dinodock': return ok({ text: 'Island dock', run: () => m.choose('Island dock', [...g.travel.tickets('ferry', 'dino'), ...g.travel.tickets('flight', 'dino')]) }); case 'dinocentre': return ok({ text: 'Visitor centre', run: () => g.isle.park.menu() });
+      case 'dinodock': return ok({ text: 'Island dock', run: () => m.choose('Island dock', [...g.travel.tickets('ferry', 'dino'), ...g.travel.tickets('seaplane', 'dino'), g.travel.shuttle('dino', true)]) }); case 'dinocentre': return ok({ text: 'Visitor centre', run: () => g.isle.park.menu() });
     }
     return null;
   }

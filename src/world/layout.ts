@@ -3,6 +3,7 @@ import type { V2 } from '../core/math';
 import { NESTS } from '../game/nestRules';
 import { HAL, HAL_PLACES, lifted, POOLS as HAL_POOLS, hal, halRegion, inHal, inNacre } from '../resort/isleplan';
 import { GANGWAY, SHIP, SHIP_POOL, aboard, onShip } from '../resort/plan';
+import { FIELD_PLACES, onField } from './airfields';
 import { LAND_PLACES, landAt, landLake, landPool } from '../lands/lands';
 import { TARN, VEY, VEY_PLACES, inVey, tarnAt, veyRegion } from '../veyra/plan';
 import { DINO_AMBIENT, DINO_PLACES, isleRegion, onIsle } from '../dino/layout';
@@ -172,7 +173,7 @@ export const PLACES: Place[] = [
   ...VIEWS.filter((v) => v.y == null).map((v) => ({ id: v.id, name: v.name, x: v.x, z: v.z, yaw: v.yaw, icon: 'eye' })), { id: 'cable', name: 'Alba cable car', x: CABLE.stop.x, z: CABLE.stop.z, yaw: 0.4, icon: 'cable' }, { id: 'cruise', name: 'Cruise ship Aurelia', x: GANGWAY.x, z: GANGWAY.z - 2, yaw: 0, icon: 'boat' },
 ];
 /** Places on both islands. */
-export const ALL_PLACES: Place[] = [...PLACES, ...DINO_PLACES, ...HAL_PLACES, ...VEY_PLACES, ...LAND_PLACES];
+export const ALL_PLACES: Place[] = [...PLACES, ...DINO_PLACES, ...HAL_PLACES, ...VEY_PLACES, ...LAND_PLACES, ...FIELD_PLACES];
 export const placeById = (id: string) => ALL_PLACES.find((p) => p.id === id)!;
 
 /** What each city block holds; key is column,row. Unlisted blocks are ordinary shops and offices. */
@@ -183,6 +184,7 @@ export const BLOCKS: Record<string, 'park' | 'police' | 'hospital' | 'garage' | 
 export const isDowntown = (i: number, j: number) => Math.abs(i - 2) + Math.abs(j - 1.6) < 2.3;
 
 export function regionAt(x: number, z: number): string {
+  const port = onField(x, z); if (port) return port.name;
   if (onIsle(x, z)) return isleRegion(x, z); if (onShip(x, z)) return 'Aurelia'; if (inHal(x, z)) return halRegion(x, z); if (inVey(x, z)) return veyRegion(x, z); { const l = landAt(x, z); if (l) return l.region(x - l.x, z - l.z); }
   if (x > 690 && x < 915 && Math.abs((x - 664.5) * 0.5 - (z - 692.6) * 0.866) < 14) return 'Lantern Bridge';
   if (x > 340 && x < 870 && z > -560 && z < -20) return 'Island Raceway';

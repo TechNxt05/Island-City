@@ -98,6 +98,7 @@ import { Jobs } from './jobs';
 import { Garage } from './garage';
 import { Sports } from './sports';
 import { Skyport } from './skyport';
+import { Airstrips } from '../world/airstrips';
 import { buildHuts } from '../world/huts';
 import { Showroom } from './showroom';
 import { Interact } from './interact';
@@ -118,7 +119,7 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
 export class Game {
   engine: Engine; scene: Scene; mats!: Mats; phys!: Physics; bank!: Bank; cast!: Cast; fx!: Fx; sky!: Sky; water!: Water; wakes!: Wakes; sealife: SeaLife | null = null; player!: Player; camera!: CameraRig; input: Input; fleet!: Fleet; bus = new Bus();
   partners = new Partners(this);
-  private line!: Line; rail!: Rail; state!: State; traffic!: Traffic; peds!: Peds; paths = new Paths(this); police!: Police; races!: Races; combat!: Combat; isle!: Isle; manners!: Manners; life!: Life; drops = new Drops(this); skyport = new Skyport(this); riders = new Riders(this); cabin = new Cabin(this); bonnet = new Bonnet(this); entry!: Entry; bystanders!: Bystanders; homes = new Homes(this); scenic = new Scenic(this); travel = new Travel(this); sea = new Sailing(this); resort = new Resort(this); romance = new Romance(this); lifeMenus!: LifeMenus; /** The ring of weapons. */ arsenal!: Arsenal; private cellSet!: Set<AbstractMesh>; story!: Story; jobs!: Jobs; garage!: Garage; showroom = new Showroom(this); sports = new Sports(this); interact!: Interact; audio!: Sound; map!: GameMap; hud!: Hud; touch!: Touch; menus!: Menus; signals!: Signals; glow!: Glow; wheel!: Wheel; markers!: Markers;
+  private line!: Line; rail!: Rail; state!: State; traffic!: Traffic; peds!: Peds; paths = new Paths(this); police!: Police; races!: Races; combat!: Combat; isle!: Isle; manners!: Manners; life!: Life; drops = new Drops(this); airstrips = new Airstrips(this); skyport = new Skyport(this); riders = new Riders(this); cabin = new Cabin(this); bonnet = new Bonnet(this); entry!: Entry; bystanders!: Bystanders; homes = new Homes(this); scenic = new Scenic(this); travel = new Travel(this); sea = new Sailing(this); resort = new Resort(this); romance = new Romance(this); lifeMenus!: LifeMenus; /** The ring of weapons. */ arsenal!: Arsenal; private cellSet!: Set<AbstractMesh>; story!: Story; jobs!: Jobs; garage!: Garage; showroom = new Showroom(this); sports = new Sports(this); interact!: Interact; audio!: Sound; map!: GameMap; hud!: Hud; touch!: Touch; menus!: Menus; signals!: Signals; glow!: Glow; wheel!: Wheel; markers!: Markers;
   /** Vehicles that clean-up must leave alone. */
   reserved = new Set<Vehicle>(); inside: { room: Room; back: V3; yaw: number } | null = null; started = false; startedAt = 0; frozen = false; lastAggro = -99; debug = new URLSearchParams(location.search).has('debug');
   onRecord: ((race: string, value: number) => void) | null = null; hasSave = false; private gems: { m: AbstractMesh; y: number }[] = []; private chute: AbstractMesh | null = null; private hurtAt = -99; private saveT = 30; private weatherT = 200; busy = false; private titleAt: V3 = { x: 0, y: 7, z: 190 };
@@ -286,7 +287,7 @@ export class Game {
     const goal = this.goals()[0]?.p ?? null; if (this.races.active) this.map.route = this.races.def!.line; else this.map.update(dt, goal); this.beacons(dt);
   }
   /** Trains move on the clock, so they are placed once per frame and carry their passenger with them. */
-  private ride(dt: number) { this.riders.update(dt); this.skyport.update(dt); const v = Math.min(this.sky.viewDist, 900), m = this.isle.mono; if (this.inside) { this.rail.hide(); return; } this.rail.update(v, dt); if (m) { if (this.isle.near) m.update(v, dt); else m.hide(); } }
+  private ride(dt: number) { this.riders.update(dt); this.airstrips.update(dt); this.skyport.update(dt); const v = Math.min(this.sky.viewDist, 900), m = this.isle.mono; if (this.inside) { this.rail.hide(); return; } this.rail.update(v, dt); if (m) { if (this.isle.near) m.update(v, dt); else m.hide(); } }
   /** What E does at a station or on a train. */
   trainOption() { return this.rail.option() ?? (this.isle.near ? this.isle.mono?.option() ?? null : null); }
   private beacons(dt: number) {
