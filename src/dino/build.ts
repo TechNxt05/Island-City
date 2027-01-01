@@ -1,3 +1,4 @@
+import { buildClinic } from '../world/clinics';
 import { Spacing } from '../world/spacing';
 import type { Game } from '../game/game';
 import type { RGB } from '../gfx/geo';
@@ -33,7 +34,7 @@ export function* buildIsle(g: Game, mono: Line): Generator<null> {
   for (let j = 0; j < n; j++) { for (let i = 0; i < n; i++) { const q = isleGround(i * CELL - DINO.half, j * CELL - DINO.half); f.heights[j * n + i] = q.h; f.surface[j * n + i] = q.s; } if (j % 3 === 2) yield null; }
   yield* g.map.drawTile('dino'); fields.push(f); yield null; const P = g.preset; g.phys.world.createCollider(RAPIER.ColliderDesc.heightfield(n - 1, n - 1, rapierHeights(f), { x: f.half * 2, y: 1, z: f.half * 2 }).setTranslation(f.cx, 0, f.cz).setCollisionGroups(GROUPS.static).setFriction(0.9)); yield null;
   for (const m of groundCells(g.scene, g.mats, P.ground, f, isleColor(f))) { if (m) g.addCells([m]); yield null; }
-  const s = new Statics(g.phys); buildings(s); yield null; grounds(s); yield null; buildLine(s, mono, heightAt, (x, z) => { const a = x - DINO.x, b = z - DINO.z; return TRACKS.some((t) => lineDist(a, b, t).d < 7) || (Math.abs(b - 90) < 8 && a > 480); }, (i) => [BOARD.centre, BOARD.lagoon, BOARD.dock][['Visitor centre', 'Lagoon lookout', 'Island dock'].indexOf(mono.stops[i].name)]); yield null; for (const _ of plants(s, P.trees, mono)) yield null; for (const m of s.pieces(g.scene, g.mats, P.near)) { g.addCells([m], true); yield null; }
+  const s = new Statics(g.phys); buildings(s); yield null; grounds(s); yield null; buildClinic(s, 'dino'); yield null; buildLine(s, mono, heightAt, (x, z) => { const a = x - DINO.x, b = z - DINO.z; return TRACKS.some((t) => lineDist(a, b, t).d < 7) || (Math.abs(b - 90) < 8 && a > 480); }, (i) => [BOARD.centre, BOARD.lagoon, BOARD.dock][['Visitor centre', 'Lagoon lookout', 'Island dock'].indexOf(mono.stops[i].name)]); yield null; for (const _ of plants(s, P.trees, mono)) yield null; for (const m of s.pieces(g.scene, g.mats, P.near)) { g.addCells([m], true); yield null; }
 }
 const GREY: RGB = [176, 178, 180], WOOD: RGB = [122, 88, 58], ROOF: RGB = [92, 64, 44], DARK: RGB = [52, 56, 62], AMBER: RGB = [240, 176, 52], RED: RGB = [196, 62, 48];
 function buildings(s: Statics) {

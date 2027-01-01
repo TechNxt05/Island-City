@@ -96,7 +96,7 @@ export function airportGround(plain: Strip, white: Strip, road = -470) {
   const { x, z0, z1, w } = RUNWAY;
   plain.rect(x - w / 2, z0, x + w / 2, z1, 0.05); plain.rect(TAXI.x - TAXI.w / 2, z0 + 30, TAXI.x + TAXI.w / 2, z1 - 30, 0.05);
   for (const z of [z0 + 40, 60, 240, z1 - 40]) plain.rect(x + w / 2, z - 10, TAXI.x - TAXI.w / 2, z + 10, 0.048);
-  plain.rect(TAXI.x + TAXI.w / 2, -110, -520, 420, 0.046); plain.rect(-520, 148, road, 172, 0.05);
+  plain.rect(TAXI.x + TAXI.w / 2, -110, -520, 420, 0.046); plain.ribbon([-520, -512, -504, -496, -488, -480, -470].filter((q) => q <= road).concat(road === -470 ? [] : [road]).map((q) => ({ x: q, y: 0, z: 160 })), 24, 0.05, false, 12, 0, 7);
   for (let z = z0 + 50; z < z1 - 50; z += 24) white.rect(x - 0.6, z, x + 0.6, z + 13, 0.07);
   for (const z of [z0 + 8, z1 - 30]) for (let k = -5; k <= 5; k++) if (k) white.rect(x + k * 3.2 - 0.9, z, x + k * 3.2 + 0.9, z + 22, 0.07);
   for (const s of [-1, 1]) white.rect(x + s * (w / 2 - 1.2) - 0.25, z0, x + s * (w / 2 - 1.2) + 0.25, z1, 0.07);

@@ -1,3 +1,4 @@
+import { CLINIC_PLACES } from '../world/clinicPlan';
 import type { Game } from './game';
 import type { Geo, RGB } from '../gfx/geo';
 import { GLOW } from '../gfx/geo';
@@ -13,7 +14,7 @@ import { clamp, dist2, smooth, type V3 } from '../core/math';
 export interface Doorway { id: string; x: number; y: number; z: number; yaw: number; kind: 'glass' | 'wood' }
 interface Live { w: Doorway; k: number; to: number; node: TransformNode; still: InstancedMesh[]; left: InstancedMesh; right: InstancedMesh | null }
 /** Places in the town with a pair of glass doors of their own. */
-const GLASS = ['hospital', 'diner', 'clothes', 'bank', 'jewel', 'store1', 'store2', 'store3', 'club', 'casino', 'bar', 'hotel', 'office', 'mall', 'gym', ...Object.keys(SHOPS)];
+const GLASS = ['hospital', 'diner', 'clothes', 'bank', 'jewel', 'store1', 'store2', 'store3', 'club', 'casino', 'bar', 'hotel', 'office', 'mall', 'gym', ...CLINIC_PLACES.map((p) => p.id), ...Object.keys(SHOPS)];
 const WARM: RGB = [255, 222, 170], STEEL: RGB = [52, 56, 62];
 /** Frame and a glimpse of the lit hall behind. The wall is at z = 0 and the street towards +z. */
 function surround(g: Geo, hx: number, h: number, col: RGB) {

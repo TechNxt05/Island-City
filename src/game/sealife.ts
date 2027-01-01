@@ -14,7 +14,7 @@ interface Fish { a: number; r: number; h: number; f: number; tint: number; size:
 interface Shoal { kind: 'reef' | 'silver'; x: number; y: number; z: number; yaw: number; t: number; fish: Fish[]; live: boolean; scare: number }
 interface Shark { x: number; y: number; z: number; yaw: number; pitch: number; ph: number; mood: 'roam' | 'circle' | 'strike' | 'leave' | 'dead'; t: number; health: number; live: boolean; turn: number }
 /** A shark only lives where the sea floor falls away: this deep, and this far from any shallows. */
-export const SHARK = { deep: 24, clear: 190, edge: 20, chance: 0.22, wait: 50 };
+export const SHARK = { deep: 24, clear: 190, edge: 20, chance: 0.4, wait: 36 };
 /** Dolphins stay at least this far from land, whales much further. `floor` is the depth they turn back at. */
 export const OFFSHORE = { dolphin: { deep: 15, clear: 100, floor: 12 }, whale: { deep: 30, clear: 200, floor: 24 } };
 /** True where the sea is at least `depth` deep in a whole ring of `r` metres, and at the place itself. */
@@ -67,7 +67,7 @@ export class SeaLife {
       if (!prey && (s.mood === 'circle' || s.mood === 'strike')) { s.mood = 'roam'; s.t = 0; }
       if (s.mood === 'roam' && prey && pd < 34 && s.t > 9) { s.mood = 'circle'; s.t = 0; if (!this.warned) { this.warned = 30; g.toast('Shark! Get out of the water, or fight it off', 'bad'); g.audio.beep(160, 0.5); } }
       if (s.mood === 'circle') { sp = 4.2; rate = 1.5; want = to + (pd > 13 ? 0.5 : 1.75); y = -0.75; if (s.t > 7 && pd < 26) { s.mood = 'strike'; s.t = 0; } }
-      else if (s.mood === 'strike') { sp = 7.6; rate = 2.6; want = to; y = p.y + 0.7; if (pd < 2.1 && Math.abs(s.y - p.y - 0.7) < 1.8) { g.hurt(26, true, true); g.fx.splash({ x: p.x, y: 0.1, z: p.z }, 26); g.audio.splash(); g.camera.kick(0.6); s.mood = 'leave'; s.t = 0; } else if (s.t > 6) { s.mood = 'leave'; s.t = 0; } }
+      else if (s.mood === 'strike') { sp = 7.6; rate = 2.6; want = to; y = p.y + 0.7; if (pd < 2.1 && Math.abs(s.y - p.y - 0.7) < 1.8) { g.fate = { title: 'Eaten', text: 'The shark got you' }; g.hurt(999); if (!pl.dead) g.fate = null; g.fx.splash({ x: p.x, y: 0.1, z: p.z }, 46); g.audio.splash(); g.camera.kick(0.9); s.mood = 'leave'; s.t = 0; } else if (s.t > 9) { s.mood = 'leave'; s.t = 0; } }
       else if (s.mood === 'leave') { sp = 6; rate = 1.6; want = to + Math.PI; y = -5; if (s.t > 7) { s.mood = 'roam'; s.t = 0; } }
       const k = this.steer(s, want, rate, SHARK.edge, dt, 16); s.turn += (k - s.turn) * damp(4, dt); s.x += Math.sin(s.yaw) * sp * dt; s.z += Math.cos(s.yaw) * sp * dt; const vy = (Math.max(floor, Math.min(-0.62, y)) - s.y) * damp(1.3, dt); s.y += vy; s.pitch += (clamp(vy / (sp * dt + 1e-4), -0.6, 0.6) - s.pitch) * damp(3, dt); s.ph += dt * (2 + sp * 0.75); this.herd.shark.put(s.x, s.y + g.water.heightAt(s.x, s.z) * clamp(1 + s.y * 0.15, 0, 1), s.z, s.yaw, s.pitch, -s.turn * 0.25, 1, s.ph, 0.7 + sp * 0.08); this.meet('shark', 'A shark. Keep your distance if you swim', d, 35);
     }

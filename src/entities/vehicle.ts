@@ -17,6 +17,7 @@ let nextId = 1;
 const SHIRTS: RGB[] = [[60, 84, 130], [190, 190, 186], [120, 44, 44], [52, 54, 60], [96, 116, 82], [186, 150, 96]];
 
 export class Vehicle {
+  /** Stands on a trailer or a truck, so nobody can board it. */ stowed = false;
   id = nextId++; def: VehicleDef; phys: Drivable; root: TransformNode; health: number; driver: Driver = 'none';
   /** Set once the vehicle has been taken by the player or belongs to a mission, so it is not cleaned up. */
   /** Seconds for which its driver stands still, because somebody is at the door. */ held = 0; keep = false; owned = false; dead = false; siren = false; horn = 0; burning = 0; lastHit = 0;
@@ -134,7 +135,7 @@ export class Vehicle {
     this.phys.step(dt);
   }
   afterStep() {
-    const b = this.phys.body; if (b.isSleeping()) { if (this.p0 !== this.p1) { this.p0 = this.p1; this.q0 = this.q1; } return; }
+    const b = this.phys.body; if (b.isSleeping() && !this.stowed) { if (this.p0 !== this.p1) { this.p0 = this.p1; this.q0 = this.q1; } return; }
     const at = b.translation(); if (!Number.isFinite(at.x + at.y + at.z)) { this.place({ ...this.p1, y: this.p1.y + 0.6 }, 0); return; } // never lose a vehicle to a bad collision
     const v = b.linvel(), ox = this.lastV.x - v.x, oz = this.lastV.z - v.z, dv = Math.hypot(v.x - this.lastV.x, (v.y - this.lastV.y) * (this.phys instanceof CarBody && this.phys.grounded > 0 ? 0.2 : 0.7) /* wheels soak up landings */, v.z - this.lastV.z); this.lastV = { x: v.x, y: v.y, z: v.z };
     this.p0 = this.p1; this.q0 = this.q1; this.p1 = b.translation(); this.q1 = b.rotation();

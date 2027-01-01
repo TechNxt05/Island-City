@@ -1,3 +1,4 @@
+import { buildClinic } from '../world/clinics';
 import type { Game } from '../game/game';
 import { Statics } from '../world/statics';
 import { Spacing } from '../world/spacing';
@@ -26,5 +27,5 @@ function* planting(s: Statics, density: number): Generator<null> {
 /** Mirabilia: the land, its wonders old and new, then everything that grows. */
 export function* buildMirabel(g: Game): Generator<null> {
   yield* raise(g, MIRABEL); const s = new Statics(g.phys), k = new Kit(s, MIR.x, 0, MIR.z); water(k, MERE, [44, 78, 84]); void SURF;
-  yield* arena(k, s); yield* pyramid(k, s); for (const f of [() => serpent(k), () => treasury(k), () => pharos(k), () => harbour(k)]) { f(); yield null; } yield* longWall(k); yield* twine(k, s); yield* loop(k, s); yield* dewdrop(k, g, s); yield* castle(k, s); yield* skyhold(k, s); yield* planting(s, g.preset.trees); yield* finish(g, s);
+  yield* arena(k, s); yield* pyramid(k, s); for (const f of [() => serpent(k), () => treasury(k), () => pharos(k), () => harbour(k)]) { f(); yield null; } yield* longWall(k); yield* twine(k, s); yield* loop(k, s); yield* dewdrop(k, g, s); yield* castle(k, s); yield* skyhold(k, s); buildClinic(s, 'mir'); yield null; yield* planting(s, g.preset.trees); yield* finish(g, s);
 }

@@ -13,6 +13,9 @@ export function sidestep<T extends Bulk>(at: V3, d: { x: number; z: number }, bo
   return hit;
 }
 
+/** Something long, such as an animal or somebody lying down: a row of circles along `yaw`, from `back` to `front` metres of its middle, each with radius `r` to its skin. */
+export function row(out: Bulk[], x: number, y: number, z: number, yaw: number, back: number, front: number, r: number) { const n = Math.max(1, Math.ceil((front - back) / Math.max(0.35, r * 0.9))), sx = Math.sin(yaw), sz = Math.cos(yaw); for (let i = 0; i <= n; i++) { const k = back + ((front - back) * i) / n; out.push({ x: x + sx * k, y, z: z + sz * k, r: r + 0.3 }); } }
+
 /** What one person can do to a standing vehicle, in newtons: a stroll against it, or leaning in with everything. */
 export const EFFORT = { walk: 190, run: 620 };
 /** Speed in m/s at which nobody can push any harder. */

@@ -27,7 +27,7 @@ export const mossy = (rock: RGB, amount = 1) => (p: V3, n: V3): RGB => { const k
 /** A round, uneven boulder. */
 export function boulder(s: Statics, x: number, y: number, z: number, rx: number, ry: number, rz: number, col: (p: V3, n: V3) => RGB, seed: number, solid = true) {
   const at = (u: number, v: number): V3 => { const t = -u * Math.PI * 2, p = v * Math.PI, a = Math.sin(p) * Math.cos(t), b = Math.cos(p), c = Math.sin(p) * Math.sin(t), k = 0.84 + 0.34 * noise(a * 1.9 + seed * 3.1, b * 1.7 + c * 1.9 + seed) + 0.1 * noise(a * 5 + seed, c * 5 + b * 4); return { x: x + a * rx * k, y: y + b * ry * k, z: z + c * rz * k }; };
-  s.near(x, z).sheet(16, 9, at, col, SURF.rock, true); s.far(x, z).sheet(8, 5, at, col, SURF.rock, true); if (solid) s.phys.ellipsoid(x, y, z, rx * 0.96, ry * 0.96, rz * 0.96);
+  s.near(x, z).sheet(16, 9, at, col, SURF.rock, true); s.far(x, z).sheet(8, 5, at, col, SURF.rock, true); if (solid) s.phys.hull(at);
 }
 /** Still water: a flat sheet a little larger than its bed. */
 export function water(k: Kit, p: Pond, col: RGB, reach = 1.13) { const at = k.at(p.x, 0, p.z), N = 40, q = (i: number, r: number) => ({ x: at.x + Math.cos((i / N) * 6.2832) * p.rx * r, y: p.y, z: at.z + Math.sin((i / N) * 6.2832) * p.rz * r }); k.s.both(at.x, at.z, (g) => { g.surf = SURF.lake; for (let i = 0; i < N; i++) g.quad(q(i, 0), q(i + 1, 0), q(i + 1, reach), q(i, reach), col); g.surf = 0; }); }

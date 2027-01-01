@@ -1,7 +1,7 @@
 import type { V2 } from '../core/math';
-import { AMBIENT, BRIDGE, DECKS, HALF, placeById } from './layout';
+import { AMBIENT, BRIDGE, DECKS, HALF, PADS, placeById } from './layout';
 import { navPath } from './roads';
-import { heightAt } from './terrain';
+import { heightAt, surfaceAt } from './terrain';
 import { beyond } from './edge';
 import { DINO, isleGround } from '../dino/layout';
 import { HAL, halGround } from '../resort/isleplan';
@@ -22,11 +22,11 @@ function overBridge(x: number, z: number) { const { a, b } = BRIDGE, dx = b.x - 
 /** The bridges of the canal city, which stand on their own over the water. */
 const overCanal = (x: number, z: number) => (x > CAUSEWAY.x0 - 6 && x < CAUSEWAY.x1 + 8 && Math.abs(z - CAUSEWAY.z) < 6) || BRIDGES.some((b) => Math.abs((b.along === 'x' ? x - b.x : z - b.z)) < b.len / 2 + 6 && Math.abs((b.along === 'x' ? z - b.z : x - b.x)) < 5.7);
 export const ISLES: Isle[] = [
-  { id: 'main', name: 'Island City', x: 0, z: 0, half: HALF, pier: spot('marina'), dock: 'marina', fare: 20, about: 'Lands at the marina', ground: (x, z) => (onDeck(x, z) ? { h: 4, s: 1 } : { h: heightAt(x, z), s: 0 }) },
+  { id: 'main', name: 'Island City', x: 0, z: 0, half: HALF, pier: spot('marina'), dock: 'marina', fare: 20, about: 'Lands at the marina', ground: (x, z) => (onDeck(x, z) ? { h: 4, s: 2 } : { h: heightAt(x, z), s: surfaceAt(x, z) ? 1 : 0 }) },
   { id: 'dino', name: 'Dino Island', x: DINO.x, z: DINO.z, half: DINO.half, pier: spot('dinodock'), dock: 'dinodock', fare: 40, about: 'Living dinosaurs in a wild park', ground: isleGround },
   { id: 'hal', name: HAL.name, x: HAL.x, z: HAL.z, half: HAL.half, pier: spot('haldock'), dock: 'haldock', fare: 20, about: 'Four parks full of rides, and a great castle', ground: halGround },
   { id: 'vey', name: VEY.name, x: VEY.x, z: VEY.z, half: VEY.half, pier: spot('veydock'), dock: 'veydock', fare: 25, about: 'A snowy mountain, a sled run and two beaches', ground: veyGround },
-  ...LANDS.map((l): Isle => ({ id: l.id as IsleId, name: l.name, x: l.x, z: l.z, half: l.half, pier: spot(l.id + ':dock'), dock: l.id + ':dock', fare: 30, about: l.about, ground: (x, z) => (l.id === 'lan' && overCanal(x, z) ? { h: 2, s: 1 } : l.ground(x, z)) })),
+  ...LANDS.map((l): Isle => ({ id: l.id as IsleId, name: l.name, x: l.x, z: l.z, half: l.half, pier: spot(l.id + ':dock'), dock: l.id + ':dock', fare: 30, about: l.about, ground: (x, z) => (l.id === 'lan' && overCanal(x, z) ? { h: 2, s: 2 } : l.ground(x, z)) })),
 ];
 /* the airports count as ground, as far as the square of their island reaches */ const bare = new Map<IsleId, Isle['ground']>(); for (const q of ISLES) { const own = q.ground; bare.set(q.id, own); if (q.id !== 'main') q.ground = (x, z) => { const f = onField(x + q.x, z + q.z); return f ? { h: f.top, s: 1 } : own(x, z); }; }
 /** Height of an island itself, without its airport. */ export const soil = (id: IsleId, x: number, z: number) => { const q = isleById(id); return Math.abs(x - q.x) < q.half && Math.abs(z - q.z) < q.half ? bare.get(id)!(x - q.x, z - q.z).h : -30; };
@@ -34,39 +34,61 @@ export const isleById = (id: IsleId) => ISLES.find((q) => q.id === id)!;
 /** The island a point belongs to, or null out at sea. The city island comes last because its square reaches over a neighbour. */
 export function isleOf(x: number, z: number): Isle | null { const f = onField(x, z); if (f) return isleById(f.id); for (const q of [...ISLES.slice(1), ISLES[0]]) if (Math.abs(x - q.x) < q.half && Math.abs(z - q.z) < q.half) return q.ground(x - q.x, z - q.z).h > -3 || Math.hypot(x - q.x, z - q.z) < q.half * 0.8 ? q : null; return null; }
 
+/** The island somebody is on, or the closest one to a swimmer. */
+export function nearestIsle(p: V2): IsleId { const on = isleOf(p.x, p.z); if (on && !atSea(p)) return on.id; let best: IsleId = on?.id ?? 'main', bd = Infinity; for (const q of ISLES) { const w = walks(q); for (let k = 0; k < w.cost.length; k += 3) if (w.cost[k]) { const d = Math.hypot(((k % w.n) + 0.5) * w.step - q.half + q.x - p.x, (((k / w.n) | 0) + 0.5) * w.step - q.half + q.z - p.z); if (d < bd) { bd = d; best = q.id; } } } return best; }
 /** Shortest way over a grid of costs, where 0 is blocked. Answers with cells, or nothing if there is no way. */
-export function search(cost: Float32Array, n: number, from: number, to: number): number[] {
+export function search(cost: Float32Array, n: number, from: number, to: number, look?: (k: number) => void, least = 0.5): number[] {
   const g = new Float32Array(n * n).fill(Infinity), prev = new Int32Array(n * n).fill(-1), done = new Uint8Array(n * n), heap: [number, number][] = [[0, from]], tx = to % n, tz = (to / n) | 0; g[from] = 0;
   const push = (e: [number, number]) => { let i = heap.push(e) - 1; while (i) { const p = (i - 1) >> 1; if (heap[p][0] <= e[0]) break; heap[i] = heap[p]; i = p; } heap[i] = e; }, pop = () => { const top = heap[0], e = heap.pop()!; if (heap.length) { let i = 0; for (;;) { let c = i * 2 + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++; if (heap[c][0] >= e[0]) break; heap[i] = heap[c]; i = c; } heap[i] = e; } return top[1]; };
   while (heap.length) {
     const c = pop(); if (c === to) break; if (done[c]) continue; done[c] = 1; const x = c % n, z = (c / n) | 0;
-    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) { if ((!dx && !dz) || x + dx < 0 || z + dz < 0 || x + dx >= n || z + dz >= n) continue; const k = (z + dz) * n + x + dx, w = cost[k]; if (!w || done[k] || (dx && dz && (!cost[z * n + x + dx] || !cost[(z + dz) * n + x]))) continue; const d = g[c] + ((w + cost[c]) / 2) * (dx && dz ? 1.4142 : 1); if (d < g[k]) { g[k] = d; prev[k] = c; push([d + Math.hypot(x + dx - tx, z + dz - tz) * 0.5, k]); } }
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) { if ((!dx && !dz) || x + dx < 0 || z + dz < 0 || x + dx >= n || z + dz >= n) continue; const k = (z + dz) * n + x + dx; if (done[k]) continue; look?.(k); const w = cost[k]; if (!w || (dx && dz && (!cost[z * n + x + dx] || !cost[(z + dz) * n + x]))) continue; const d = g[c] + ((w + cost[c]) / 2) * (dx && dz ? 1.4142 : 1); if (d < g[k]) { g[k] = d; prev[k] = c; push([d + Math.hypot(x + dx - tx, z + dz - tz) * least, k]); } }
   }
   if (from !== to && prev[to] < 0) return []; const out = [to]; while (out[0] !== from) out.unshift(prev[out[0]]); return out;
 }
 /** The nearest open cell to a point, or -1. */
-function open(cost: Float32Array, n: number, i: number, j: number, far: number) { let best = -1, bd = far * far + 1; for (let b = Math.max(0, Math.ceil(j - far)); b <= Math.min(n - 1, j + far); b++) for (let a = Math.max(0, Math.ceil(i - far)); a <= Math.min(n - 1, i + far); a++) { const d = (a - i) ** 2 + (b - j) ** 2; if (cost[b * n + a] && d < bd) { bd = d; best = b * n + a; } } return best; }
+function open(cost: Float32Array, n: number, i: number, j: number, far: number, look?: (k: number) => void) { let best = -1, bd = far * far + 1; for (let b = Math.max(0, Math.ceil(j - far)); b <= Math.min(n - 1, j + far); b++) for (let a = Math.max(0, Math.ceil(i - far)); a <= Math.min(n - 1, i + far); a++) { const d = (a - i) ** 2 + (b - j) ** 2; if (d < bd && cost[b * n + a]) { look?.(b * n + a); if (!cost[b * n + a]) continue; bd = d; best = b * n + a; } } return best; }
 /** Drops the points a straight line can do without, as long as it costs no more than the way found. */
-function pull(cells: number[], cost: Float32Array, n: number) {
-  const out = [cells[0]]; let i = 0; while (i < cells.length - 1) { let k = Math.min(cells.length - 1, i + 24); for (; k > i + 1; k--) { const a = cells[i], b = cells[k], ax = a % n, az = (a / n) | 0, bx = b % n, bz = (b / n) | 0, m = Math.ceil(Math.hypot(bx - ax, bz - az) * 2); let line = 0, way = 0, ok = true; for (let s = 0; s <= m && ok; s++) { const w = cost[Math.round(az + ((bz - az) * s) / m) * n + Math.round(ax + ((bx - ax) * s) / m)]; if (!w) ok = false; line += w / 2; } if (!ok) continue; for (let q = i; q < k; q++) { const c = cells[q], e = cells[q + 1]; way += ((cost[c] + cost[e]) / 2) * Math.hypot((e % n) - (c % n), ((e / n) | 0) - ((c / n) | 0)); } if (line <= way * 1.08 + 0.6) break; } out.push(cells[k]); i = k; } return out;
+function pull(cells: number[], cost: Float32Array, n: number, look?: (k: number) => void) {
+  const out = [cells[0]]; let i = 0; while (i < cells.length - 1) { let k = Math.min(cells.length - 1, i + 24); for (; k > i + 1; k--) { const a = cells[i], b = cells[k], ax = a % n, az = (a / n) | 0, bx = b % n, bz = (b / n) | 0, m = Math.ceil(Math.hypot(bx - ax, bz - az) * 2); let line = 0, way = 0, ok = true; for (let s = 0; s <= m && ok; s++) { const c = Math.round(az + ((bz - az) * s) / m) * n + Math.round(ax + ((bx - ax) * s) / m); look?.(c); const w = cost[c]; if (!w) ok = false; line += w / 2; } if (!ok) continue; for (let q = i; q < k; q++) { const c = cells[q], e = cells[q + 1]; way += ((cost[c] + cost[e]) / 2) * Math.hypot((e % n) - (c % n), ((e / n) | 0) - ((c / n) | 0)); } if (line <= way * 1.08 + 0.6) break; } out.push(cells[k]); i = k; } return out;
 }
 
-const STEP = 8, grounds = new Map<IsleId, { n: number; cost: Float32Array }>();
+/** How wide the patches are that walking is worked out on. The canal city has narrow quays. */
+const stepOf = (q: Isle) => (q.id === 'lan' ? 4 : 8), PATH = 0.3;
+interface Walks { n: number; step: number; cost: Float32Array; /** 1 once the walls here have been looked at. */ seen: Uint8Array; /** Where in a patch there is room to stand, in quarters of it. */ off: Int8Array; free: Uint8Array }
+const grounds = new Map<IsleId, Walks>();
+/** Asks whether somebody could stand at a point: true, false, or null while nothing is built there yet. Set by the game. */
+export const walls: { room: ((x: number, h: number, z: number, isle: IsleId) => boolean | null) | null } = { room: null };
 /** What each patch of an island costs to walk over. Paths are easiest, steep slopes hard, water and cliffs shut. */
-function walks(q: Isle) {
-  const had = grounds.get(q.id); if (had) return had; const n = Math.floor((q.half * 2) / STEP), H = new Float32Array(n * n), S = new Uint8Array(n * n), cost = new Float32Array(n * n); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const e = q.ground((i + 0.5) * STEP - q.half, (j + 0.5) * STEP - q.half); H[j * n + i] = e.h; S[j * n + i] = e.s ? 1 : 0; }
-  for (let j = 1; j < n - 1; j++) for (let i = 1; i < n - 1; i++) { const k = j * n + i; if (S[k]) { cost[k] = 0.5; continue; } if (H[k] < 0.2) continue; const rise = Math.max(Math.abs(H[k + 1] - H[k - 1]), Math.abs(H[k + n] - H[k - n])) / (STEP * 2); if (rise < 1.1) cost[k] = 1 + rise * rise * 9; }
-  const made = { n, cost }; grounds.set(q.id, made); return made;
+function walks(q: Isle): Walks {
+  const had = grounds.get(q.id); if (had) return had; const step = stepOf(q), n = Math.floor((q.half * 2) / step), H = new Float32Array(n * n), S = new Uint8Array(n * n), cost = new Float32Array(n * n), free = new Uint8Array(n * n); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const e = q.ground((i + 0.5) * step - q.half, (j + 0.5) * step - q.half); H[j * n + i] = e.h; S[j * n + i] = e.s ? 1 : 0; /* bridges and decks stand on their own */ if (e.s > 1) free[j * n + i] = 1; }
+  for (let j = 1; j < n - 1; j++) for (let i = 1; i < n - 1; i++) { const k = j * n + i; if (S[k]) { cost[k] = PATH; continue; } if (H[k] < 0.2) continue; const rise = Math.max(Math.abs(H[k + 1] - H[k - 1]), Math.abs(H[k + n] - H[k - n])) / (step * 2); if (rise < 1.1) cost[k] = 1 + rise * rise * 9; }
+  const made = { n, step, cost, seen: new Uint8Array(n * n), off: new Int8Array(n * n), free }; grounds.set(q.id, made); return made;
+}
+const TRY = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]];
+/** Looks for walls in a patch the first time a way comes through it, and shuts it if there is no room. */
+function looker(q: Isle, w: Walks) {
+  const ask = walls.room; if (!ask) return undefined; return (k: number) => { if (w.seen[k] || !w.cost[k]) return; if (w.free[k]) { w.seen[k] = 1; return; } const x = ((k % w.n) + 0.5) * w.step - q.half, z = (((k / w.n) | 0) + 0.5) * w.step - q.half; for (let t = 0; t < 5; t++) { const a = x + TRY[t][0] * w.step * 0.3, b = z + TRY[t][1] * w.step * 0.3, ok = ask(a + q.x, q.ground(a, b).h, b + q.z, q.id); if (ok == null) return; if (ok) { w.seen[k] = 1; w.off[k] = t; return; } } w.seen[k] = 1; w.cost[k] = 0; };
 }
 /** A way on foot from one point of an island to another. Falls back to a straight line if the ground offers none. */
 export function footWay(q: Isle, a: V2, b: V2): V2[] {
-  const { n, cost } = walks(q), I = (v: number, o: number) => (v - o + q.half) / STEP - 0.5, s = open(cost, n, I(a.x, q.x), I(a.z, q.z), 9), e = open(cost, n, I(b.x, q.x), I(b.z, q.z), 9); if (s < 0 || e < 0) return [a, b]; const c = search(cost, n, s, e); if (!c.length) return [a, b];
-  return [a, ...pull(c, cost, n).slice(1, -1).map((k) => ({ x: ((k % n) + 0.5) * STEP - q.half + q.x, z: (((k / n) | 0) + 0.5) * STEP - q.half + q.z })), b];
+  const w = walks(q), { n, cost, step } = w, look = looker(q, w), I = (v: number, o: number) => (v - o + q.half) / step - 0.5, far = 72 / step, s = open(cost, n, I(a.x, q.x), I(a.z, q.z), far, look), e = open(cost, n, I(b.x, q.x), I(b.z, q.z), far, look); if (s < 0 || e < 0) return [a, b]; const c = search(cost, n, s, e, look, PATH); if (!c.length) return [a, b];
+  return [a, ...pull(c, cost, n, look).slice(1, -1).map((k) => { const t = TRY[w.off[k]]; return { x: ((k % n) + 0.5 + t[0] * 0.3) * step - q.half + q.x, z: (((k / n) | 0) + 0.5 + t[1] * 0.3) * step - q.half + q.z }; }), b];
 }
+/** A point of a way. `off` marks that the stretch up to it has no road or path. */
+export type Step = V2 & { off?: boolean };
+/** Cuts a way where roads and paths end, so the map can show the rest as a walk. */
+export function marked(q: Isle, pts: V2[]): Step[] {
+  const out: Step[] = []; if (!pts.length) return out; out.push({ ...pts[0] }); const on = (x: number, z: number) => q.ground(x - q.x, z - q.z).s > 0 || (q.id === 'main' && ((x > -778 && x < -470 && z > -110 && z < 420 && (x < -520 || Math.abs(z - 160) < 12)) || [[3, 0], [-3, 0], [0, 3], [0, -3]].some(([a, b]) => surfaceAt(x + a, z + b) > 0) || PADS.some((p) => p.ground !== 'grass' && Math.abs(x - p.x) < p.hx && Math.abs(z - p.z) < p.hz)));
+  for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i], L = Math.hypot(b.x - a.x, b.z - a.z), m = Math.max(1, Math.round(L / 7)); if (L < 0.05) continue; for (let k = 1; k <= m; k++) { const t = (k - 0.5) / m, off = !on(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t), p: Step = { x: a.x + ((b.x - a.x) * k) / m, z: a.z + ((b.z - a.z) * k) / m, off }, last = out[out.length - 1]; if (k > 1 && !!last.off === off) Object.assign(last, p); else out.push(p); } }
+  return out;
+}
+/** Where dry land is left behind on the straight line from a point of an island to one in the water. */
+function beachTo(q: Isle, to: V2): V2 { const w = walks(q); let best = q.pier, bd = Math.hypot(q.pier.x - to.x, q.pier.z - to.z); for (let k = 0; k < w.cost.length; k++) { if (!w.cost[k]) continue; const x = ((k % w.n) + 0.5) * w.step - q.half + q.x, z = (((k / w.n) | 0) + 0.5) * w.step - q.half + q.z, d = Math.hypot(x - to.x, z - to.z); if (d < bd) { bd = d; best = { x, z }; } } return best; }
 /** Roads first on the city island, with a walk at the end where the road stops short. */
 export function landWay(q: Isle, a: V2, b: V2): V2[] {
   if (q.id !== 'main') { const f = airfield(q.id), A = onField(a.x, a.z), B = onField(b.x, b.z); if (A && B) return [a, b]; if (A) return [...exitWay(f, a).slice(0, -1), ...footWay(q, shoreOf(f), b)]; if (B) return [...footWay(q, a, shoreOf(f)), ...exitWay(f, b).slice(0, -1).reverse()]; return footWay(q, a, b); } const p = navPath(a, b), end = p[p.length - 2], start = p[0], far = Math.hypot(a.x - b.x, a.z - b.z); if (!end) return footWay(q, a, b); const lead = Math.hypot(start.x - a.x, start.z - a.z), tail = Math.hypot(end.x - b.x, end.z - b.z);
-  if (far < lead + tail) return footWay(q, a, b); return [...(lead > 45 ? footWay(q, a, start).slice(0, -1) : []), ...p.slice(0, -1), ...(tail > 45 ? footWay(q, end, b).slice(1) : [b])];
+  if (far < lead + tail) return footWay(q, a, b); return [...(lead > 14 ? footWay(q, a, start).slice(0, -1) : []), ...p.slice(0, -1), ...(tail > 14 ? footWay(q, end, b).slice(1) : [b])];
 }
 
 const SEA = 40, SX = -3560, SZ = -2860, SN = 150; let sea: Float32Array | null = null, wideSea: Float32Array | null = null;
@@ -96,13 +118,15 @@ export const counter = (q: Isle, by: By): V2 => (by === 'flight' ? spot(q.id ===
 /** Every leg between two points for somebody on foot, in a car, or already in a boat or an aircraft. */
 export function plan(from: V2, to: V2, kind: string | undefined, by: By): Plan {
   const A = isleOf(from.x, from.z), B = isleOf(to.x, to.z), wet = atSea(to), name = B?.name ?? 'the marked spot', legs: Leg[] = [];
-  const land = (q: Isle, a: V2, b: V2) => legs.push({ how: 'land', pts: landWay(q, a, b) });
+  const land = (q: Isle, a: V2, b: V2) => legs.push({ how: 'land', pts: marked(q, landWay(q, a, b)) });
   if (kind === 'plane' || kind === 'heli') return { legs: [{ how: 'air', pts: [from, to] }], then: A === B ? '' : `Fly to ${name}${kind === 'plane' && B && B.id !== 'main' ? `. Land at ${airfield(B.id).name}` : ''}`, board: null };
   if (kind === 'boat' || kind === 'sub') { if (wet || !B) return { legs: [{ how: 'sea', pts: seaWay(from, to) }], then: '', board: null }; legs.push({ how: 'sea', pts: seaWay(from, B.pier) }); land(B, B.pier, to); return { legs, then: `Sail to the pier${A === B ? '' : ` of ${B.name}`}`, board: null }; }
-  if (!A) { const near = ISLES.reduce((m, q) => (Math.hypot(q.pier.x - from.x, q.pier.z - from.z) < Math.hypot(m.pier.x - from.x, m.pier.z - from.z) ? q : m)); return { legs: [{ how: 'sea', pts: [from, near.pier] }], then: `Swim to ${near.name}`, board: null }; }
+  if (!A) { const near = ISLES.reduce((m, q) => (Math.hypot(q.pier.x - from.x, q.pier.z - from.z) < Math.hypot(m.pier.x - from.x, m.pier.z - from.z) ? q : m)); return { legs: [{ how: 'sea', pts: Math.hypot(near.pier.x - from.x, near.pier.z - from.z) > 160 ? seaWay(from, near.pier) : [from, near.pier] }], then: `Swim to ${near.name}`, board: null }; }
+  /* a spot in the water close to this island: go to the shore, or to a boat if it is a long swim */
+  if (wet && (A === B || !B) && by !== 'fly') { const edge = beachTo(A, to), swim = Math.hypot(edge.x - to.x, edge.z - to.z), b = swim > 120 ? waiting(A, 'boat') : null; if (b) { land(A, from, beachTo(A, b)); legs.push({ how: 'sea', pts: seaWay(b, to) }); return { legs, then: 'Take a boat and sail to the marked spot', board: null }; } land(A, from, edge); legs.push({ how: 'sea', pts: [edge, to] }); return { legs, then: 'Swim out to the marked spot', board: null }; }
   if (A === B || (!B && by !== 'boat' && by !== 'fly')) { land(A, from, to); return { legs, then: '', board: null }; }
   const own = by === 'boat' || by === 'fly' ? waiting(A, by) : null;
-  if (own) { land(A, from, own); if (by === 'fly') legs.push({ how: 'air', pts: [own, to] }); else if (B && !wet) { legs.push({ how: 'sea', pts: seaWay(own, B.pier) }); land(B, B.pier, to); } else legs.push({ how: 'sea', pts: seaWay(own, to) }); return { legs, then: by === 'fly' ? `Take the helicopter and fly to ${name}` : `Take a boat at the pier and sail to ${name}`, board: null }; }
+  if (own) { land(A, from, by === 'boat' ? beachTo(A, own) : own); if (by === 'fly') legs.push({ how: 'air', pts: [own, to] }); else if (B && !wet) { legs.push({ how: 'sea', pts: seaWay(own, B.pier) }); land(B, B.pier, to); } else legs.push({ how: 'sea', pts: seaWay(own, to) }); return { legs, then: by === 'fly' ? `Take the helicopter and fly to ${name}` : `Take a boat at the pier and sail to ${name}`, board: null }; }
   /* ferries and flights all call at Island City, so two far islands need two crossings */
   const way: 'ferry' | 'flight' = by === 'flight' || by === 'fly' ? 'flight' : 'ferry', next = A.id === 'main' ? B! : ISLES[0], hop = (a: V2, b: V2) => legs.push(way === 'ferry' ? { how: 'sea', pts: seaWay(a, b) } : { how: 'air', pts: [a, b] }), out = counter(A, way); land(A, from, out); hop(out, counter(next, way)); if (B && next !== B) hop(counter(next, way), counter(B, way)); if (B) land(B, counter(B, way), to);
   return { legs, then: `Board the ${way === 'ferry' ? 'ferry' : 'flight'} to ${next.name}`, board: { by: way, to: next.id } };

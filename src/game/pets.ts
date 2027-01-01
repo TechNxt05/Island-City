@@ -9,6 +9,7 @@ import { GROUPS } from '../physics/physics';
 import { heightAt } from '../world/terrain';
 import { DOORSTEPS } from '../world/doorsteps';
 import { PENS } from '../world/shopRooms';
+import { row, type Bulk } from '../entities/solid';
 import { clamp, damp, dist2, wrapAngle, type V3 } from '../core/math';
 import { CATS, DOGS, LEVELS, MOST_PETS, PET_DEFS, TREATS, TRICKS, ballAt, care, freeNames, gaitOf, heel, knows, level, pace, turnTo, type Care, type Pet, type PetDef, type PetKind, type Trick } from './petRules';
 import type { Ped } from './peds';
@@ -141,5 +142,6 @@ export class Pets {
   }
   private ownerOf = new Map<Local, unknown>();
   /** For tests: who is about. */
+  /** Every cat and dog about, as solid bodies. Your own gives way at your side. */ solid(out: Bulk[], p: V3) { for (const b of [...(this.me && this.me.v < 0.3 ? [this.me] : []), ...this.room.map((q) => q.b), ...this.locals.map((l) => l.b)]) if (b.on && Math.abs(b.x - p.x) < 3 && Math.abs(b.z - p.z) < 3 && Math.abs(b.y - p.y) < 1.4) { const L = b.d.long * b.scale, w = Math.max(0.1, L * 0.14); row(out, b.x, b.y, b.z, b.yaw, -L * 0.36, L * 0.36, w); } }
   get about() { return { me: this.me && { kind: this.me.d.id, x: this.me.x, y: this.me.y, z: this.me.z, v: this.me.v, rest: this.me.rest, on: this.me.on }, room: this.room.length, locals: this.locals.map((l) => ({ k: l.b.d.id, x: l.b.x, y: l.b.y, z: l.b.z, ped: !!l.ped })), ready: this.ready }; }
 }

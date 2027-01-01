@@ -17,10 +17,28 @@ export const HERDS: Herd[] = [
   ['panda', 4, -276, 58, 26], ['stag', 2, -62, 22, 26], ['deer', 6, -98, 48, 34], ['deer', 4, -212, -14, 26], ['bear', 2, -52, -132, 22], ['fox', 2, -26, 44, 24], ['wolf', 3, -150, 84, 28],
   ['sheep', 9, 176, -96, 32], ['sheep', 8, 268, -78, 34], ['sheep', 6, 312, -126, 26], ['horse', 4, 212, 8, 34], ['cow', 4, 302, -28, 26], ['alpaca', 4, 214, -80, 20],
 ];
-export type Act = 'graze' | 'alert' | 'flee' | 'warn' | 'rest';
+/** What an animal does when somebody comes too near. Hunters stalk, chase and eat. Proud ones put up with you for a while, warn you, and then charge. The rest never hurt anybody. */
+export type Temper = 'hunter' | 'proud' | 'gentle';
+const HUNTS: Beast[] = ['lion', 'lioness', 'tiger', 'wolf'], PROUD: Partial<Record<Beast, number>> = { elephant: 60, rhino: 55, bear: 50, giraffe: 38, stag: 26, horse: 30, cow: 18 };
+export const temperOf = (b: Beast): Temper => (HUNTS.includes(b) ? 'hunter' : PROUD[b] ? 'proud' : 'gentle');
+/** Health a charge costs. */ export const blow = (b: Beast) => PROUD[b] ?? 0;
+/** The chase: metres at which hunters set off, seconds and metres after which they give up, and how fast they are fresh and tired. */
+export const CHASE = { range: 15, time: 15, far: 46, roam: 120, fresh: 7.3, tired: 5.6, wind: 7, rest: 14 };
+export type Act = 'graze' | 'alert' | 'flee' | 'warn' | 'rest' | 'stalk' | 'hunt' | 'tired' | 'eat' | 'charge';
 export interface Around { dist: number; /** Metres per second of the player. */ speed: number; crouch: boolean; vehicle: boolean; loud: boolean; /** The player is elsewhere: up in the air, under water or indoors. */ off: boolean }
 /** How near you can come before it takes notice. Creeping up works; engines do not. */
 export const notice = (d: BeastDef, a: Around) => (d.mood === 'shy' ? 15 : d.mood === 'bold' ? 12 : 8) * (a.vehicle ? 1.35 : a.crouch ? 0.45 : a.speed > 4 ? 1.3 : 1) + d.wide;
+/** How much of its patience a proud animal loses in one second. Standing close wears it down, running about, engines and shots much more; keeping away calms it. */
+export function temper(d: BeastDef, a: Around): number {
+  if (a.off) return -0.5; const gap = a.dist - d.long * 0.5; let k = a.loud ? 0.9 : 0; if (gap < 1.6) k += a.crouch ? 0.1 : 0.3; else if (gap < 3.4) k += a.crouch ? 0 : 0.12; if (gap < 5 && (a.speed > 4 || a.vehicle)) k += 0.25; return k || (gap > 7 ? -0.12 : -0.03);
+}
+/** The moves of hunters and of proud animals. `roam` is how far it has come from home, `anger` runs from 0 to 1. Nothing when it behaves as any other animal. */
+export function prowl(d: BeastDef, m: Act, t: number, a: Around, roam: number, anger: number): Act | null {
+  const kind = temperOf(d.id); if (kind === 'gentle') return null; if (m === 'eat') return t < 6 ? m : 'tired'; if (m === 'flee') return t < 6 ? m : 'tired'; if (m === 'tired') return t < CHASE.rest ? m : 'graze'; if (a.off) return m === 'hunt' || m === 'stalk' || m === 'charge' ? 'tired' : null;
+  if (kind === 'proud') { if (m === 'charge') return t > 5 ? 'alert' : m; if (anger >= 1 && a.dist < 16) return 'charge'; if (m === 'warn') return t < 2.6 ? m : 'alert'; if (anger > 0.45 && a.dist < 11 && !(m === 'alert' && t < 1.5)) return 'warn'; return null; }
+  /* a shot sends hunters running, and nobody gets at people in a car */ if (a.loud) return 'flee'; if (a.vehicle) return m === 'hunt' || m === 'stalk' ? 'tired' : null;
+  const reach = CHASE.range * (a.crouch ? 0.45 : a.speed > 4 ? 1.35 : 1); if (m === 'hunt') return t > CHASE.time || a.dist > CHASE.far || roam > CHASE.roam ? 'tired' : m; if (m === 'stalk') return a.dist < 6 || (a.dist < reach && t > 1.6) ? 'hunt' : a.dist > reach * 1.9 ? 'graze' : m; return a.dist < reach ? 'stalk' : null;
+}
 /** What it does next. `t` is how long it has been doing the present thing. */
 export function next(d: BeastDef, m: Act, t: number, a: Around): Act {
   if (a.off) return m === 'rest' && t < 30 ? m : m === 'graze' ? m : 'graze'; const see = a.dist < notice(d, a), close = a.dist < notice(d, a) * 0.5;

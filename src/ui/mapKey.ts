@@ -26,7 +26,7 @@ export const KEY: { title: string; lines: KeyLine[] }[] = [
 ];
 const OF: Record<string, string> = { store1: 'store', nestattic: 'nestroom', nestloft: 'nestroom', nestcottage: 'nestroom', nestchalet: 'nestroom', nestbeach: 'nestroom', store2: 'store', store3: 'store', football: 'cricket', tennis: 'cricket', viewlake: 'view', viewalba: 'view', viewwest: 'view', vieweast: 'view', azure: 'palace', lodge: 'palace', coral: 'palace', emerald: 'palace', nova: 'palace', police: 'policehq', dinodock: 'marina', dinocentre: 'centre', rail1: 'station', rail2: 'station', mono1: 'station', mono2: 'station', mono3: 'station' };
 /** The key line a place belongs to. */
-export const kindOf = (id: string) => OF[id] ?? (id.endsWith(':airport') ? 'airport' : id);
+export const kindOf = (id: string) => OF[id] ?? (id.endsWith(':airport') ? 'airport' : id.endsWith('clinic') ? 'hospital' : id);
 export const lineOf = (kind: string) => { for (const g of KEY) for (const l of g.lines) if (l.kind === kind) return l; return null; };
 const h2 = (n: number) => String(n).padStart(2, '0') + ':00';
 /** Opening hours in words, or an empty string for places that never close. */

@@ -6,6 +6,7 @@ import type { Character } from '../entities/character';
 import type { Strike } from '../entities/rig';
 import { heightAt, normalAt } from '../world/terrain';
 import { sandy } from '../world/ground';
+import { row, type Bulk } from '../entities/solid';
 import { LOUNGERS, NETS } from '../world/shore';
 import { HAL, inHal } from '../resort/isleplan';
 import { veyRegion } from '../veyra/plan';
@@ -148,6 +149,8 @@ class Party {
 const SAY: Partial<Record<BeachKind, string>> = { volley: 'Join the volleyball', football: 'Join the football', cricket: 'Field for the cricket', frisbee: 'Join the frisbee' };
 /** The people on every beach: games, sunbathing, sandcastles and swimmers. Only the nearest groups exist, and they are the same ones every time one comes back. */
 export class Beach {
+  /** Those who lie or lean back here, who take up more room than somebody standing. */
+  lying(out: Bulk[], p: V3) { for (const q of this.list) { if (q.s.kind !== 'sun' && q.s.kind !== 'lounge') continue; for (const m of q.mates) { if (!m.c.posing || !m.c.root.isEnabled() || Math.abs(m.x - p.x) > 4 || Math.abs(m.z - p.z) > 4) continue; const w = m.c.root.position; if (q.s.kind === 'lounge') row(out, m.x, p.y, m.z, m.yaw, -0.75, 0.85, 0.34); else if (m.i === 1) row(out, m.x, p.y, m.z, m.yaw, 0, 0.5, 0.3); else row(out, w.x, p.y, w.z, m.yaw, -1.75, 0.05, 0.24); } } }
   list: Party[] = []; private cells = new Map<string, Site | null>(); private wait = 0; private ban = new Map<string, number>(); private fixed: Site[] | null = null; near = false;
   constructor(private g: Game) { const off = (x: number, z: number, r: number) => { for (const p of this.list) if (!p.gone && dist2(p.s.x, p.s.z, x, z) < r) this.break(p); }; g.bus.on('explode', ({ at }) => off(at.x, at.z, 70)); g.bus.on('crime', ({ type }) => { if (type === 'shots' || type === 'shootPed') off(g.focus.x, g.focus.z, 45); }); }
   private break(p: Party) { p.scatter(); this.ban.set(p.s.key, this.g.time + 90); }

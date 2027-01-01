@@ -43,7 +43,7 @@ export class Fleet {
   surface(v: Vehicle, x: number, z: number, y: number) { const off = v.def.handling?.offroad ?? 1, s = surfaceAt(x, z), wet = (1 - this.g.sky.wet * 0.16) * (1 - this.g.sky.cover * 0.2 * (1 - off * 0.4)); if (s === 1 || s === 3 || onPavedPad(x, z) || y > heightAt(x, z) + 0.6) return wet; return (s === 2 ? lerp(0.82, 1, off) : lerp(0.6, 1, off)) * wet; }
   step(dt: number) { for (const v of this.list) { const p = v.pos; v.step(dt, v.phys instanceof CarBody ? this.surface(v, p.x, p.z, p.y) : 1); if (v.phys instanceof CarBody) v.soil(dt, !surfaceAt(p.x, p.z) && !onTarmac(p.x, p.z) && !onPavedPad(p.x, p.z), this.g.sky.wet); if (v.phys instanceof CarBody) v.raise = p.y > heightAt(p.x, p.z) + 0.5 ? 0 : surfaceAt(p.x, p.z) ? 0.07 : onTarmac(p.x, p.z) ? 0.055 : 0; } }
   afterStep(dt: number) {
-    const g = this.g; for (const v of [...this.list]) {
+    const g = this.g; g.garage?.carry(); for (const v of [...this.list]) {
       v.afterStep(); const p = v.pos;
       if (v.phys instanceof CarBody && !v.dead && p.y + 0.9 < g.water.heightAt(p.x, p.z)) { v.damage(dt * 60); if (v.health <= 0) v.wreck(); }
       if (v.health <= 0 && !v.dead) { v.burning += dt; if (v.burning > 4) this.explode(v); }

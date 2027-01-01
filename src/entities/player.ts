@@ -41,6 +41,8 @@ export class Player {
   private change(s: string) { if (s === this.worn) return; this.worn = s; if (this.cast.redress(this.char, s)) return this.wearShades(this.shades); const on = this.char.root.isEnabled(); this.char.dispose(); this.char = this.cast.make(s); this.wearShades(this.shades); this.char.setVisible(on); if (this.vehicle) this.attach(this.vehicle); }
   /** The last move ran into something other than the ground itself. */
   struck() { for (let i = 0; i < this.ctl.numComputedCollisions(); i++) { const c = this.ctl.computedCollision(i), n = c?.normal1; if (c?.collider && n && Math.abs(n.y) < 0.5 && c.collider.shape.type !== RAPIER.ShapeType.HeightField) return true; } return false; }
+  /** Nothing but level ground was touched by the last move. */
+  private floorOnly() { for (let i = 0; i < this.ctl.numComputedCollisions(); i++) { const n = this.ctl.computedCollision(i)?.normal1; if (n && Math.abs(n.y) < 0.9) return false; } return true; }
   /** Deep snow holds the legs back: 1 on firm ground. */ slow = 1;
   get speed() { return Math.hypot(this.vel.x, this.vel.z); }
   /** Height of the eyes above the feet, for this person in these shoes. */
@@ -94,7 +96,9 @@ export class Player {
     }
     this.air = deep > 2 ? Math.max(0, this.air - dt / 28) : Math.min(1, this.air + dt / 3);
     const step = { x: v.x * dt, z: v.z * dt }, near = this.dead || this.stun > 0 || this.swimming ? null : this.folk?.(), wall = near?.length ? sidestep(this.pos, step, near, dt, clamp((this.squeeze - 1.6) / 0.6, 0, 1)) : null; this.squeeze = wall && mag > 0.3 ? this.squeeze + dt : Math.max(0, this.squeeze - dt * 1.5);
-    this.ctl.computeColliderMovement(this.col, { x: step.x, y: v.y * dt, z: step.z }, undefined, GROUPS.player); const d = this.ctl.computedMovement(), g = this.ctl.computedGrounded(); this.lean(dt, mag, run);
+    this.ctl.computeColliderMovement(this.col, { x: step.x, y: v.y * dt, z: step.z }, undefined, GROUPS.player); let d = this.ctl.computedMovement(), g = this.ctl.computedGrounded();
+    /* now and then the flat floor under the feet swallows a step, most of all on wide decks and quays. Then the step is taken again without pressing down. */ if (this.grounded && g && v.y <= 0 && Math.hypot(step.x, step.z) > 1e-3) { const far = (q: V3) => (q.x * step.x + q.z * step.z) / (step.x * step.x + step.z * step.z); if (far(d) < 0.9 && this.floorOnly()) for (const up of [0, 0.004, 0.02]) { this.ctl.computeColliderMovement(this.col, { x: step.x, y: up, z: step.z }, undefined, GROUPS.player); const q = this.ctl.computedMovement(); if (far(q) > far(d) + 0.05) d = q; if (far(d) > 0.9 || !this.floorOnly()) break; } }
+    this.lean(dt, mag, run);
     this.going += (Math.hypot(d.x, d.z) / dt - this.going) * damp(18, dt); /* how far the way one faces, which a current along the wall does not hide */ this.ahead += ((d.x * Math.sin(this.yaw) + d.z * Math.cos(this.yaw)) / dt - this.ahead) * damp(18, dt);
     if (g && !this.grounded && !this.swimming) { const drop = this.fallFrom - this.pos.y; if (drop > 5) this.onFall?.(drop); } if (g) this.fallFrom = this.pos.y; else this.fallFrom = Math.max(this.fallFrom, this.pos.y);
     this.grounded = g; if (v.y > 0 && d.y < v.y * dt * 0.3) v.y = 0; this.pos = { x: this.pos.x + d.x, y: this.pos.y + d.y, z: this.pos.z + d.z }; this.body.setNextKinematicTranslation({ x: this.pos.x, y: this.pos.y + TALL / 2, z: this.pos.z });

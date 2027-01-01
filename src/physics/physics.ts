@@ -52,6 +52,10 @@ export class Physics {
   }
   /** A rounded rock. */
   ellipsoid(x: number, y: number, z: number, rx: number, ry: number, rz: number) { const p: number[] = []; for (let j = 0; j <= 4; j++) for (let i = 0; i < (j % 4 ? 8 : 1); i++) { const b = (j / 4) * Math.PI, t = (i / 8) * Math.PI * 2; p.push(x + Math.sin(b) * Math.cos(t) * rx, y + Math.cos(b) * ry, z + Math.sin(b) * Math.sin(t) * rz); } const h = RAPIER.ColliderDesc.convexHull(new Float32Array(p)); if (h) this.world.createCollider(h.setCollisionGroups(GROUPS.static).setFriction(0.8)); }
+  /** A rock in the very shape it is drawn in. `at` gives the surface for u round and v from top to bottom, both 0 to 1. */
+  hull(at: (u: number, v: number) => V3, round = 12, down = 7) { const p: number[] = []; for (let j = 0; j <= down; j++) for (let i = 0; i < (j % down ? round : 1); i++) { const q = at(i / round, j / down); p.push(q.x, q.y, q.z); } const h = RAPIER.ColliderDesc.convexHull(new Float32Array(p)); if (h) this.world.createCollider(h.setCollisionGroups(GROUPS.static).setFriction(0.8)); }
+  /** A bent sheet, such as a cliff, solid exactly where it is drawn. */
+  sheet(nu: number, nv: number, at: (u: number, v: number) => V3) { const p: number[] = [], n: number[] = []; for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { const q = at(i / nu, j / nv); p.push(q.x, q.y, q.z); } for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = j * (nu + 1) + i, b = a + nu + 1; n.push(a, b, a + 1, a + 1, b, b + 1); } this.world.createCollider(RAPIER.ColliderDesc.trimesh(new Float32Array(p), new Uint32Array(n)).setCollisionGroups(GROUPS.static).setFriction(0.8)); }
   /** A solid slope along x: from its foot at `a` up to its head at `b`, as wide as their z apart. */
   wedge(a: [number, number, number], b: [number, number, number]) { const p: number[] = []; for (const z of [a[2], b[2]]) p.push(a[0], a[1], z, b[0], a[1], z, b[0], b[1], z); const h = RAPIER.ColliderDesc.convexHull(new Float32Array(p)); if (h) this.world.createCollider(h.setCollisionGroups(GROUPS.static).setFriction(0.8)); }
   cylinder(x: number, y: number, z: number, hh: number, r: number) {

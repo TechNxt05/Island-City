@@ -57,10 +57,12 @@ export const sylHeight = (x: number, z: number) => sylGround(x, z).h;
 /** Level of the pool at a point. */
 export const sylWater = (x: number, z: number) => { for (const p of PONDS) if (pondAt(p, x, z) < 1.1) return p.y; return null; };
 export const shore = (x: number, z: number, dx: number, dz: number, level = 0.6) => shoreOf(sylHeight, x, z, dx, dz, level);
+/** Jeeps that wait at the gate of the sanctuary and at the lodge, free to take. */
+export const JEEPS = [[73, 105, 0.3], [79, 113, 0.5], [58, 100, -0.1], [90, 52, 2.2], [18, 178, 0.4]].map(([x, z, yaw], i) => ({ def: 'cruiser', x: SYL.x + x, z: SYL.z + z, yaw, paint: ['#c9b27a', '#6f7f4f', '#c9b27a', '#8a6a44', '#6f7f4f'][i] }));
 export const SPOTS: Spot[] = [
   { id: 'dock', name: 'Sylvara dock', about: 'Boats and the ferry home.', x: 388, z: 66, yaw: -Math.PI / 2, icon: 'boat', color: '#7fe0d0' }, { id: 'lodge', name: 'Fernlight Lodge', about: 'Rangers, cabins and every trail.', x: 70, z: 74, yaw: Math.PI, icon: 'home', color: '#ffb46a' },
   { id: 'hollow', name: 'Emerald Hollow', about: 'The great falls and a pool to swim in.', x: -144, z: -99, yaw: -2.6, icon: 'eye', color: '#5fe0a0' }, { id: 'petal', name: 'Petal Pond', about: 'Cherry trees. They bloom in spring.', x: -4, z: -3, yaw: -2.4, icon: 'flag', color: '#ff9fc4' },
-  { id: 'wild', name: 'Wildheart Sanctuary', about: 'Elephants, giraffes, zebras, lions and more, all free.', x: 20, z: 168, yaw: 0, icon: 'eye', color: '#ffc94d' }, { id: 'bamboo', name: 'Whisper Bamboo', about: 'Pandas live in this wood.', x: -240, z: 56, yaw: -1.4, icon: 'eye', color: '#a8f07f' },
+  { id: 'wild', name: 'Wildheart Sanctuary', about: 'Elephants, giraffes, zebras, lions and more, all free. Jeeps wait at the gate.', x: 20, z: 168, yaw: 0, icon: 'eye', color: '#ffc94d' }, { id: 'bamboo', name: 'Whisper Bamboo', about: 'Pandas live in this wood.', x: -240, z: 56, yaw: -1.4, icon: 'eye', color: '#a8f07f' },
   { id: 'downs', name: 'Tamsin Downs', about: 'Green hills, sheep, and a lake under snowy peaks.', x: 230, z: -52, yaw: 2.6, icon: 'eye', color: '#c8f0a0' },
 ];
 export function sylRegion(x: number, z: number) {
